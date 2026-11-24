@@ -153,6 +153,32 @@ questions and preview and price approvals use `ask`. It ends on
 acknowledgements after delivery and creates new work only for an explicit new
 request. See [`packs/sales-desk/README.md`](../packs/sales-desk/README.md).
 
+## The standard team
+
+The `standard` preset imports `priv/packs/standard`, a team of three depths:
+
+- the `concierge`, at depth 0, the only agent that talks with the person.
+  It answers, hands a feature to the coordinator, opens a round for the
+  investigator when nothing has to be built, and, when a work under way
+  already covers a message, `forward`s the message to it rather than opening
+  another. It never writes a file;
+- the `coordinator` and the `investigator`, at depth 1. The coordinator
+  gathers the requirements and writes them as the goal of the work it opens
+  through the workflow `delivery`; the investigator reads the project and
+  reports, or lays out options. Neither writes a file. A question from them,
+  or from depth 2, goes to whoever gave them the work;
+- the `implementer` and the `reviewer`, at depth 2 and workflow only: the
+  `delivery` workflow builds, then checks.
+
+The pack's depth layers deny `fs.write` at depths 0 and 1 and require
+`delivery` at depth 2, so no grant lets an agent above depth 2 write, and a
+work there that names an agent is refused. Joining a message to a work under
+way is the concierge's text: the core has no rule that refuses a new work
+when one covers the request. The preset sets what only a project may:
+`default_agent`, `max_retries` (an agent needs it to call `work` again after
+a refusal) and the model. See
+[`priv/packs/standard/README.md`](../priv/packs/standard/README.md).
+
 ## The system team
 
 The default preset imports the system team (`priv/packs/system`):

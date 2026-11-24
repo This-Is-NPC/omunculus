@@ -1,0 +1,14 @@
+scenario = "conversation"
+critical = false
+configurations = ["standard"]
+needs = ["sandbox.write"]
+
+# A feature goes to the coordinator and is built once, through delivery.
+[expect]
+outcome = ["done"]
+
+[human]
+"sandbox.write" = "grant"
+
+[person]
+facts = "You want one file, hello.txt, at the project's root, holding the word hello. You leave the rest to them."

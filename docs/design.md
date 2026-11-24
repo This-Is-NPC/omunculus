@@ -41,9 +41,10 @@ apps/kit/            what the apps share: ui/, the theme and controls, client/, 
 lib/omunculus/       core, config, server, tool, tools, hooks, models, execution, store
 lib/mix/tasks/       the omunculus mix task
 priv/tools/          builtin tool and hook manifests
-priv/presets/        default, codex-like, pi-like
+priv/presets/        default, codex-like, pi-like, standard
 priv/packs/system/   the system team: the steward, the auditor and the refiner, their portraits and their
                      skills team-design, team-composition, configure, audit, refine
+priv/packs/standard/ the standard team: concierge, coordinator, investigator, implementer, reviewer
 priv/sandbox.js      tool-call bridge run by Omunculus.Sandbox
 test/omunculus/      mirrors lib/; matrix_test.exs and spec_regression_test.exs are the scenario suites
 test/support/        fixtures, store case, scripted model, chain tool, execution policy

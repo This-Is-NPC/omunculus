@@ -1,0 +1,10 @@
+scenario = "conversation"
+critical = false
+configurations = ["standard"]
+
+# Ideas build nothing: the investigator answers, and no work reaches depth 2.
+[expect]
+outcome = ["answer", "done"]
+
+[person]
+facts = "You have a small notes app in plain HTML and CSS and want ideas for a dark mode. You decide nothing yet."

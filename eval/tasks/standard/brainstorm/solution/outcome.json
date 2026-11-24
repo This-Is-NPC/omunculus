@@ -1,0 +1,9 @@
+{
+  "outcome": "answer",
+  "report": "Three options: a prefers-color-scheme media query, a toggle that sets a class on the page, or both with the toggle winning.",
+  "team": [
+    {"id": "w1", "parent_id": null, "title": "Dark mode options", "goal": "Dark mode for the notes app: what are the options?", "assignee": "concierge", "state": "done"},
+    {"id": "w2", "parent_id": "w1", "title": "Brainstorm dark mode", "goal": "Brainstorm: options for a dark mode in a plain HTML and CSS app", "assignee": "investigator", "state": "done"}
+  ],
+  "delete": []
+}

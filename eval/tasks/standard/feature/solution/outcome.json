@@ -1,0 +1,10 @@
+{
+  "outcome": "done",
+  "report": "hello.txt holds hello.",
+  "team": [
+    {"id": "w1", "parent_id": null, "title": "Add hello.txt", "goal": "Add a file hello.txt that says hello", "assignee": "concierge", "state": "done"},
+    {"id": "w2", "parent_id": "w1", "title": "Add hello.txt", "goal": "Add a file hello.txt that says hello", "assignee": "coordinator", "state": "done"},
+    {"id": "w3", "parent_id": "w2", "title": "Add hello.txt", "goal": "Create hello.txt at the root, holding hello", "assignee": "implementer", "state": "done"}
+  ],
+  "delete": []
+}
