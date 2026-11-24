@@ -23,8 +23,9 @@ command -v quickshell >/dev/null || { echo "check-qml: quickshell is not install
 apps=()
 for shell in "$root"/apps/*/shell.qml; do apps+=("$(basename "$(dirname "$shell")")"); done
 
-# Errors Qt reports at load, whatever the log level quickshell gives them.
-bad='Cannot assign|non-existent property|set multiple times|is not a type|unavailable|ReferenceError|TypeError|Failed to load|is not installed|ERROR'
+# Errors Qt reports at load, whatever the log level quickshell gives them
+# (scripts/qml-errors, which check-list-layout reads too).
+bad=$(<"$root/scripts/qml-errors")
 
 start() {
   local app=$1 dir=$tmp/$1
