@@ -131,8 +131,25 @@ Exchanges between agents are not shown in the chat yet.
 
 ## The panel
 
-Not built yet: for each tab, the panel shows that it has nothing to show.
-What it will read is ready.
+The panel shows the tab the header toggles opened, with the tab's name and a
+close control above it (on a phone, the four tabs take the name's place).
+
+- **TREE** lists the project's works as NEEDS YOU, WORKING and DONE, each
+  group with its count and each entry with the agents it handed work down to.
+  DONE shows the latest three, with SHOW ALL for the rest. Picking a work puts
+  it in focus, which narrows the thread, and fills its row; picking it again
+  lets go. The fold of DONE is not kept: it is closed again when the panel
+  opens.
+- **FILES** lists the documents the chat's agents made, by work or by name,
+  and opens a file or version with its preview.
+- **COST** adds up what the chat used, by work and then by agent, naming the
+  model of each row.
+- **JOBS** lists the project's jobs with their next fire. It only lists: jobs
+  are made and changed elsewhere. It reads them each time it opens.
+
+FILES and COST cover the chat's conversation only; when the project has other
+conversations, a line says so. The panel draws the kit's views (`TreeOutline`,
+`ArtifactsView`, `CostView`, `JobsTable`) and rebuilds none of them.
 
 ## What the thread and the panel read
 
