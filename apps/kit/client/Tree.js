@@ -337,6 +337,15 @@ function stream(input) {
   return merged;
 }
 
+// A Progress build kept to the works `ids` (their nodes, with everything they
+// handed down) as its roots, for a tree of part of the works, such as one
+// group of `byState`. A work no node stands for is left out.
+function within(progress, ids) {
+  if (!progress) return progress;
+  const byWork = index(progress.flat);
+  return Object.assign({}, progress, { roots: ids.map(id => byWork[id]).filter(node => !!node) });
+}
+
 // The project's works by state, for the chat app's tree. input: a Progress
 // build of the works of every conversation of the project, and the snapshot
 // ({works, runs}) it was built from, which holds each work's workflow and

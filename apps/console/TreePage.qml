@@ -101,7 +101,7 @@ FocusScope {
       onChosen: work => team.picked = work
     }
     TreeOutline {
-      app: Omunculus
+      app: Omunculus.talk
       visible: team.flat.length > 0 && team.shape === "outline"
       Layout.fillWidth: true
       Layout.fillHeight: true

@@ -169,8 +169,9 @@ All are QML on Quickshell and share `apps/kit`:
   neither folder reads them. A view that reads the app's state, such as the
   requests, the progress, the tones and the drafts, takes it as one required
   property, `app`, and names the members it reads in a comment at its top; a
-  view that holds others hands them the same `app`, which the console sets to
-  its state. The kit never names an app. An app imports them with
+  view that holds others hands them the same `app`, which each app sets to
+  its `Conversation` (`apps/kit/client/Conversation.qml`): the console's is
+  `Omunculus.talk`, the chat's the same name. The kit never names an app. An app imports them with
   `import "kit/views"`.
 - `apps/kit/client`: `Http`, which makes each request to a socket through
   `curl` or saves its answer into a file, posts a message with files through
@@ -180,7 +181,9 @@ All are QML on Quickshell and share `apps/kit`:
   WebSocket through `curl` and gives its JSON events, `Registry`, which reads
   the projects the server lists with each one's works, setup, conversations
   and summaries, kept current from their streams, for the pages that list
-  projects and their state, and `Requests.js`, the helpers
+  projects and their state, `Conversation`, one conversation of one project
+  as a window shows it (below), `JobsClient`, the project's scheduled jobs,
+  and `Requests.js`, the helpers
   that read a request's status and participants, the decisions it gathers
   from below and the option a reply chose, the request holding a question
   as it climbs and the works it climbed from, whether the harness opened it
@@ -205,6 +208,26 @@ All are QML on Quickshell and share `apps/kit`:
   `ToastStack` shows them, with a pinned error while the server does not
   answer, which the three apps use; and `Model.js`, which reads the text a
   model event carries.
+
+`Conversation` is the state of one conversation and the calls on it, and the
+`app` of every view in `apps/kit/views`. Its inputs are properties: the
+`Http` it goes through, the project's `socket` and `project`, `me` (who the
+window acts as), the `notices` it tells, the app's `theme` (the colours
+`toneOf` reads), the project's `setup` and every project's `boardSetups`, and
+`canWrite`, `canCreate` (a first message may make the conversation) and `firstAgent` (with no default agent, start with the first talkable one); it knows no app. `open(id)` reads the conversation's history and
+snapshot and follows its WebSocket, `close()` leaves it with nothing of it, and
+`take(snapshot)` is where every snapshot arrives, from `refresh()` after each
+event or from a harness. It holds the works, runs, requests, inbox and prompts
+of the snapshot; the threads the events fold into (`thread(key)`, with
+`appended` and `edited` counting their changes); `progress`, `spend`, the
+drafts, folded cards and what is `sending`; and `send`, `note`, `reply`,
+`escalate`, `fold`, `copy`, `openAttachment` and `openArtifact`. `derive(works,
+runs, requests)` is the `Progress.build` of the conversation's state, for the
+conversation's own works or, in the chat's panel, a project's merged. What
+only an app does with it goes out as signals: `recorded(event)` (the console
+makes of each event a row of its log), `cleared()`, `replayed()`,
+`created(id)`, `openFailed(id)`, `summarized(id, summary)` and `acted()`. It refuses a message to a work that is not its own, and one before the project's setup is read. The first message of
+a conversation not made yet makes it.
 
 The chat app's rules, which the sidebar, the thread and the tree share:
 

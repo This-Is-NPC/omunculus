@@ -78,9 +78,51 @@ waits for you. The chat is the project's oldest conversation you may write in
 (`Chat.chat`); you may write when the project's capabilities include
 `conversation.create` and `conversation.send`.
 
-The thread and the panel are not built yet: the main area shows the project's
-name and that the conversation is not available yet, and the panel shows, for
-each tab, that it has nothing to show.
+## The thread
+
+Not built yet: the main area shows the project's name and that the
+conversation is not available yet. What it will read is ready.
+
+## The panel
+
+Not built yet: for each tab, the panel shows that it has nothing to show.
+What it will read is ready.
+
+## What the thread and the panel read
+
+The state singleton holds one `Conversation`, the kit's model of a conversation
+(`apps/kit/client/Conversation.qml`, [the kit](clients.md)), as `Omunculus.talk`:
+the chat of the project picked, and the `app` of every kit view the thread and
+the panel draw. It is opened on the project's chat once that is known and
+closed when you pick another project or leave; it reads and writes on the
+picked project's own socket. If the history cannot be read, it is closed and
+read again when you pick the project again or the server answers again. What
+the thread and the panel show comes from `talk` (`talk.conversationId`,
+`talk.loaded`).
+
+The chat is the project's oldest conversation, whoever may write in it: a
+project you may not write in, or whose permissions are not read yet, shows its
+chat read-only. You may send when the project's capabilities include
+`conversation.create` and `conversation.send`; until they are read, or when
+they cannot be (they are asked again), the singleton says why in
+`readOnlyReason`. The first message of a project with no chat makes the
+conversation, only once the project's conversations were read, so a chat
+already there is never doubled. The chat never asks whom to talk to: the
+message goes to the project's default agent, and with none to the first agent
+of depth 0 the project's config lists (the one the project's workflows do not
+reserve). With a work of the chat in focus (`Omunculus.sendWork`), a message
+goes to that work; focus on a work of another conversation only looks at it,
+and a message then goes to the chat.
+
+The panel's tree is `Omunculus.tree`: the project's works by state
+(`Tree.byState`), from the works of every conversation of the project: the
+chat's, which `talk` keeps current, and the others', read by the registry. The
+chat's runs and requests are all it has: the project's other conversations
+count in the tree by their works alone, their depth comes from the parent
+chain and what they ask of you is not seen there. The kit's `TreeOutline`
+draws it, one outline per group, from `Omunculus.projectProgress` with
+`roots` set to the group's works. COST, FILES and the artifacts cover the
+chat's conversation only.
 
 The panel docks beside the chat on a wide window (1100 px and over). On a
 medium one (700 to 1100 px) it lies over the right of the chat, under the

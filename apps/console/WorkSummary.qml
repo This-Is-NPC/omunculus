@@ -83,7 +83,7 @@ ColumnLayout {
   Repeater {
     model: Omunculus.asked(summary.key)
     delegate: RequestDecision {
-      app: Omunculus
+      app: Omunculus.talk
       required property var modelData
       Layout.fillWidth: true
       key: modelData.id

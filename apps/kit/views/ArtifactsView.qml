@@ -19,7 +19,7 @@ import "../ui"
 FocusScope {
   id: view
 
-  // What it reads from the app: base, client, conversationId, openArtifact(), progress, toneOf().
+  // What it reads from the app: base, call(), conversationId, openArtifact(), progress, toneOf().
   required property var app
 
   // Whether the page is on screen.
@@ -56,7 +56,7 @@ FocusScope {
     if (on === "")
       return
     loading = true
-    view.app.client.call("GET", view.app.base + "/conversations/" + on + "/artifacts", null, false, data => {
+    view.app.call("GET", view.app.base + "/conversations/" + on + "/artifacts", null, false, data => {
       if (on !== view.app.conversationId)
         return
       items = data.items

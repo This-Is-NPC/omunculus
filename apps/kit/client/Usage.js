@@ -7,6 +7,12 @@ function money(spent) {
   return "US$ " + (spent < 0.01 ? spent.toFixed(4) : spent.toFixed(2));
 }
 
+// A count of tokens, in thousands from a thousand and millions from a
+// million: 950, 12k, 5.7M.
+function tokens(count) {
+  return count >= 1e6 ? (count / 1e6).toFixed(1) + "M" : count >= 1000 ? Math.round(count / 1000) + "k" : String(count);
+}
+
 // What the server says nothing about: no calls, no dollars.
 const none = { replies: 0, input: 0, fresh: 0, cache_write: 0, cached: 0, output: 0, cost: 0, usd: null, models: [], unpriced: [] };
 

@@ -1,0 +1,447 @@
+{
+ "events": [
+  {
+   "cursor": "1",
+   "type": "prompt",
+   "at": "2026-11-24T16:49:56.237Z",
+   "actor": {
+    "kind": "human",
+    "issuer": "local",
+    "subject": "person"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "c9cef620223873f77854bad0f0862d48",
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "body": {
+    "message": "look at it",
+    "agent": "concierge"
+   }
+  },
+  {
+   "cursor": "2",
+   "type": "start-run",
+   "at": "2026-11-24T16:49:56.347Z",
+   "actor": {
+    "kind": "agent",
+    "id": "concierge"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "c9cef620223873f77854bad0f0862d48",
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "body": {
+    "agent": "concierge"
+   }
+  },
+  {
+   "cursor": "3",
+   "type": "model",
+   "at": "2026-11-24T16:49:56.400Z",
+   "actor": {
+    "kind": "agent",
+    "id": "concierge"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "c9cef620223873f77854bad0f0862d48",
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "body": {
+    "content": [
+     {
+      "type": "text",
+      "text": "I will look at the project and ask an investigator to read it."
+     }
+    ]
+   }
+  },
+  {
+   "cursor": "4",
+   "type": "tool",
+   "at": "2026-11-24T16:49:56.430Z",
+   "actor": {
+    "kind": "agent",
+    "id": "concierge"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "c9cef620223873f77854bad0f0862d48",
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "body": {
+    "name": "ls",
+    "args": {
+     "path": "."
+    },
+    "ok": true,
+    "output": "README.md"
+   }
+  },
+  {
+   "cursor": "5",
+   "type": "delegate",
+   "at": "2026-11-24T16:49:56.469Z",
+   "actor": {
+    "kind": "agent",
+    "id": "concierge"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "c9cef620223873f77854bad0f0862d48",
+   "work_id": "cb50ca84a296b9dba72cccfd48514b46",
+   "body": {
+    "title": "Look",
+    "parent_id": "11e973e0fbb0d3bb65d378642698d2b1",
+    "agent": "investigator"
+   }
+  },
+  {
+   "cursor": "6",
+   "type": "end-run",
+   "at": "2026-11-24T16:49:56.470Z",
+   "actor": {
+    "kind": "agent",
+    "id": "concierge"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "c9cef620223873f77854bad0f0862d48",
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "body": {}
+  },
+  {
+   "cursor": "7",
+   "type": "start-run",
+   "at": "2026-11-24T16:49:56.524Z",
+   "actor": {
+    "kind": "agent",
+    "id": "investigator"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "2a7e37be60830dfcca56a870b091a2f7",
+   "work_id": "cb50ca84a296b9dba72cccfd48514b46",
+   "body": {
+    "agent": "investigator"
+   }
+  },
+  {
+   "cursor": "8",
+   "type": "model",
+   "at": "2026-11-24T16:49:56.600Z",
+   "actor": {
+    "kind": "agent",
+    "id": "investigator"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "2a7e37be60830dfcca56a870b091a2f7",
+   "work_id": "cb50ca84a296b9dba72cccfd48514b46",
+   "body": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The project holds a README and nothing else."
+     }
+    ]
+   }
+  },
+  {
+   "cursor": "9",
+   "type": "end-run",
+   "at": "2026-11-24T16:49:56.637Z",
+   "actor": {
+    "kind": "agent",
+    "id": "investigator"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "2a7e37be60830dfcca56a870b091a2f7",
+   "work_id": "cb50ca84a296b9dba72cccfd48514b46",
+   "body": {}
+  },
+  {
+   "cursor": "10",
+   "type": "start-run",
+   "at": "2026-11-24T16:49:57.684Z",
+   "actor": {
+    "kind": "agent",
+    "id": "builder"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "fe153af3bb69618c87f055c40d0bb6bb",
+   "work_id": "54d8ffc366906c5bac88b87213c009d8",
+   "body": {
+    "agent": "builder"
+   }
+  },
+  {
+   "cursor": "11",
+   "type": "request",
+   "at": "2026-11-24T16:49:57.700Z",
+   "actor": {
+    "kind": "agent",
+    "id": "builder"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "fe153af3bb69618c87f055c40d0bb6bb",
+   "work_id": "54d8ffc366906c5bac88b87213c009d8",
+   "body": {
+    "reason": "Which footer text should the page carry?",
+    "requester": {
+     "kind": "agent",
+     "agent": "builder"
+    },
+    "arbiter": {
+     "kind": "human",
+     "issuer": "local",
+     "subject": "person"
+    },
+    "options": {}
+   },
+   "request_id": "q-footer"
+  },
+  {
+   "cursor": "12",
+   "type": "end-run",
+   "at": "2026-11-24T16:49:57.825Z",
+   "actor": {
+    "kind": "agent",
+    "id": "builder"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": "fe153af3bb69618c87f055c40d0bb6bb",
+   "work_id": "54d8ffc366906c5bac88b87213c009d8",
+   "body": {}
+  },
+  {
+   "cursor": "13",
+   "type": "notify",
+   "at": "2026-11-24T16:49:58.900Z",
+   "actor": {
+    "kind": "agent",
+    "id": "concierge"
+   },
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "run_id": null,
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "body": {
+    "body": "The page waits for your answer about the footer."
+   },
+   "inbox_id": "n-footer",
+   "request_id": "q-footer"
+  }
+ ],
+ "requests": [
+  {
+   "id": "q-footer",
+   "status": "pending",
+   "arbiter": {
+    "kind": "human",
+    "issuer": "local",
+    "subject": "person"
+   },
+   "requester": {
+    "kind": "agent",
+    "agent": "builder"
+   },
+   "work_id": "54d8ffc366906c5bac88b87213c009d8",
+   "run_id": "fe153af3bb69618c87f055c40d0bb6bb",
+   "conversation_id": "17d8c685b44d27dd5d567bf029946293",
+   "reason": "Which footer text should the page carry?",
+   "options": {},
+   "origins": {},
+   "created_at": "2026-11-24T16:49:57.700000Z"
+  }
+ ],
+ "inbox": [
+  {
+   "id": "n-footer",
+   "work_id": "11e973e0fbb0d3bb65d378642698d2b1",
+   "read_at": null,
+   "body": "The page waits for your answer about the footer."
+  }
+ ],
+ "usage": {
+  "agents": [
+   {
+    "replies": 3,
+    "input": 12000,
+    "fresh": 3000,
+    "cache_write": 0,
+    "cached": 9000,
+    "output": 900,
+    "cost": 0.012,
+    "usd": 0.012,
+    "models": [
+     "synthetic-model"
+    ],
+    "unpriced": [],
+    "agent": "concierge"
+   },
+   {
+    "replies": 2,
+    "input": 8000,
+    "fresh": 2000,
+    "cache_write": 0,
+    "cached": 6000,
+    "output": 600,
+    "cost": 0.02,
+    "usd": 0.02,
+    "models": [
+     "synthetic-model"
+    ],
+    "unpriced": [],
+    "agent": "builder"
+   }
+  ],
+  "works": [
+   {
+    "work": "11e973e0fbb0d3bb65d378642698d2b1",
+    "own": {
+     "replies": 3,
+     "input": 12000,
+     "fresh": 3000,
+     "cache_write": 0,
+     "cached": 9000,
+     "output": 900,
+     "cost": 0.012,
+     "usd": 0.012,
+     "models": [
+      "synthetic-model"
+     ],
+     "unpriced": []
+    },
+    "branch": {
+     "replies": 5,
+     "input": 20000,
+     "fresh": 5000,
+     "cache_write": 0,
+     "cached": 15000,
+     "output": 1500,
+     "cost": 0.032,
+     "usd": 0.032,
+     "models": [
+      "synthetic-model"
+     ],
+     "unpriced": []
+    },
+    "calls": [
+     {
+      "model": "synthetic-model",
+      "provider": "synthetic",
+      "fresh": 1000,
+      "cache_write": 0,
+      "cached": 3000,
+      "output": 300,
+      "usd": 0.004
+     }
+    ]
+   },
+   {
+    "work": "54d8ffc366906c5bac88b87213c009d8",
+    "own": {
+     "replies": 2,
+     "input": 8000,
+     "fresh": 2000,
+     "cache_write": 0,
+     "cached": 6000,
+     "output": 600,
+     "cost": 0.02,
+     "usd": 0.02,
+     "models": [
+      "synthetic-model"
+     ],
+     "unpriced": []
+    },
+    "branch": {
+     "replies": 2,
+     "input": 8000,
+     "fresh": 2000,
+     "cache_write": 0,
+     "cached": 6000,
+     "output": 600,
+     "cost": 0.02,
+     "usd": 0.02,
+     "models": [
+      "synthetic-model"
+     ],
+     "unpriced": []
+    },
+    "calls": [
+     {
+      "model": "synthetic-model",
+      "provider": "synthetic",
+      "fresh": 1000,
+      "cache_write": 0,
+      "cached": 3000,
+      "output": 300,
+      "usd": 0.01
+     }
+    ]
+   }
+  ],
+  "total": {
+   "replies": 5,
+   "input": 20000,
+   "fresh": 5000,
+   "cache_write": 0,
+   "cached": 15000,
+   "output": 1500,
+   "cost": 0.032,
+   "usd": 0.032,
+   "models": [
+    "synthetic-model"
+   ],
+   "unpriced": []
+  }
+ },
+ "jobs": [
+  {
+   "id": "job-daily",
+   "name": "daily summary",
+   "schedule": "daily at 7:00",
+   "state": "active",
+   "state_reason": "",
+   "next_fire": "2026-11-25T07:00:00Z",
+   "last_fire": {
+    "state": "succeeded",
+    "at": "2026-11-24T07:00:00Z"
+   },
+   "fires": {
+    "fires": 3,
+    "success_rate": 1,
+    "usd": 0.012
+   },
+   "owner": {
+    "kind": "agent",
+    "agent": "concierge"
+   },
+   "origin": {
+    "channel": "tool",
+    "author": {
+     "kind": "agent",
+     "agent": "concierge"
+    }
+   }
+  },
+  {
+   "id": "job-weekly",
+   "name": "weekly report",
+   "schedule": "daily at 7:00",
+   "state": "paused",
+   "state_reason": "",
+   "next_fire": "2026-11-25T07:00:00Z",
+   "last_fire": {
+    "state": "succeeded",
+    "at": "2026-11-24T07:00:00Z"
+   },
+   "fires": {
+    "fires": 3,
+    "success_rate": 1,
+    "usd": 0.012
+   },
+   "owner": {
+    "kind": "agent",
+    "agent": "concierge"
+   },
+   "origin": {
+    "channel": "tool",
+    "author": {
+     "kind": "agent",
+     "agent": "concierge"
+    }
+   }
+  }
+ ]
+}

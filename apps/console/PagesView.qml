@@ -718,7 +718,7 @@ Item {
 
           Composer {
             id: mainComposer
-            app: Omunculus
+            app: Omunculus.talk
             Layout.fillWidth: true
             onJobWanted: message => view.newJob(message, Omunculus.conversationId)
           }
@@ -763,7 +763,7 @@ Item {
 
         Composer {
           id: threadComposer
-          app: Omunculus
+          app: Omunculus.talk
           Layout.fillWidth: true
           onJobWanted: message => view.newJob(message, Omunculus.conversationId)
         }
@@ -801,7 +801,7 @@ Item {
         }
         Composer {
           id: newComposer
-          app: Omunculus
+          app: Omunculus.talk
           Layout.fillWidth: true
           starting: true
           onJobWanted: message => view.newJob(message, "")
@@ -871,7 +871,7 @@ Item {
         active: costStage.shown || costStage.visible
         focus: view.page === "cost"
         sourceComponent: CostView {
-          app: Omunculus
+          app: Omunculus.talk
           onLeave: view.back()
         }
       }
@@ -888,7 +888,7 @@ Item {
         active: artifactsStage.shown || artifactsStage.visible
         focus: view.page === "artifacts"
         sourceComponent: ArtifactsView {
-          app: Omunculus
+          app: Omunculus.talk
           shown: artifactsStage.shown
           onLeave: view.back()
         }
