@@ -1,12 +1,12 @@
 #!/usr/bin/env elixir
-# Fails when a QML file of the console or the kit writes a margin, a padding,
+# Fails when a QML file of the console, the chat or the kit writes a margin, a padding,
 # a spacing or a fixed height as a number instead of reading Theme.space,
 # Theme.size or Theme.type. 0 and 1 (a hairline) are allowed, as is Theme.qml.
 # scripts/check-spacing.allow lists the kit's drawn geometry (icons, traces,
 # a control's own parts): a file, or a file and a property of it.
 
 defmodule CheckSpacing do
-  @pathspecs ~w(apps/console/*.qml apps/kit/ui/*.qml apps/kit/views/*.qml)
+  @pathspecs ~w(apps/chat/*.qml apps/console/*.qml apps/kit/ui/*.qml apps/kit/views/*.qml)
   @allow "scripts/check-spacing.allow"
   # A property set, not read: `name:` at the start of a statement, after
   # `anchors.` or `Layout.` or not, never `item.spacing : 0` in a condition.

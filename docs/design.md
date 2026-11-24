@@ -262,7 +262,7 @@ apps/kit/run mailbox --config server.toml [--project <id>]
 apps/kit/run studio --config server.toml [--project <id>]
 mise run package                # the Arch packages of HEAD into target/arch/pkg
 mise run test:install           # install, use and remove them in a disposable container
-mise run up                     # the dev server; the apps open with dev:console, dev:studio, dev:mailbox
+mise run up                     # the dev server; the apps open with dev:chat, dev:console, dev:studio, dev:mailbox
 ```
 
 `<id>` is a placeholder for a project id of the registry. Before a commit,

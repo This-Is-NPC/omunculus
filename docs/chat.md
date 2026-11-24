@@ -1,0 +1,106 @@
+# The chat
+
+`apps/chat/` is your projects and one chat with each, a client of the server
+like the others, on the same kit. The sidebar's rows are projects, never
+conversations: you pick a project and talk to it. This page describes what the
+app does today: the sidebar, the main area's header and the frames that wait
+for the thread and the panel.
+
+## Requirements and launch
+
+It needs Quickshell, `curl` and a Wayland session, as the other apps do.
+`apps/kit/run chat --config <server.toml>` (the packaged launcher is
+`omunculus-chat`) opens it on the whole registry: it reads the projects the
+server lists. With `--project <id>`, or when the server serves one project
+only, it opens on that project's chat, as the other apps open on a project.
+From a checkout, `mise run dev:chat` opens it on `dev/server.toml`.
+
+## The sidebar
+
+From the top:
+
+- the app's name and a button that folds the sidebar to one mark per project
+  (`Ctrl+B`);
+- NEW PROJECT, which opens the dialog that registers a project with the
+  running server: its id and the path of its config file;
+- the search, which filters the projects by name as you type (`/` focuses it);
+- the projects in groups, each with its count;
+- who you are, and whether the server answers.
+
+There is no Settings entry yet: nothing stands behind it.
+
+A project is in exactly one group, decided by the server's data
+([the rule](clients.md), under the chat app's rules):
+
+| Group | The project |
+| --- | --- |
+| NEEDS YOU | a request waits on you, or a work broke with nobody to take it. The oldest wait is first |
+| WORKING | a run is open and nothing is asked of you. The latest activity is first |
+| QUIET | nothing runs. The latest activity is first |
+
+A project whose conversations are still being read waits in READING, under
+the three, until its group is known. What was already read still counts: a
+project that is known to need you is in NEEDS YOU while its other
+conversations are read.
+
+A row has the project's name, a line saying what is happening in it, and a mark
+at its right. Only what waits for you has the accent:
+
+| Row | Line | Mark |
+| --- | --- | --- |
+| a question waits | `seller asks you · 2 min` | accent dot |
+| a review, a permission or a decision waits | `review: publish the menu` | accent dot |
+| several wait | `2 wait for you · oldest 1 h` | accent dot |
+| a work broke | `stuck at build · tester` | accent warning |
+| a run ended in an error | `a run ended in an error` | accent warning |
+| working | `2 works · designer, surgeon` | filled dot |
+| quiet, delivered and not opened | `new: Report · done · 5 min` | ring, name in bold |
+| quiet | `last: Report · done · Yesterday` | none |
+| never said anything | `nothing said yet` | none |
+| the server does not answer | `server not reachable` | dash, dimmed |
+
+The project open is a filled row. Folded, each project is its first two
+letters with the same mark at a corner; the strip also holds the buttons to
+unfold, to start a project and to search, which unfolds the sidebar.
+
+What you looked at is kept by the app, in Quickshell's state directory
+(`seen.json`), as the server records no read mark: picking a project records
+its newest activity, and a project the app meets for the first time starts as
+seen. A project that did not answer is asked again every fifteen seconds.
+
+## The main area
+
+Picking a project opens its chat in the main area. Its header has the
+project's name, the line its row says, and the toggles TREE, FILES, COST and
+JOBS, which open the right panel on that tab and close it when pressed
+again; the open tab is a plain checked chip, as the accent is only for what
+waits for you. The chat is the project's oldest conversation you may write in
+(`Chat.chat`); you may write when the project's capabilities include
+`conversation.create` and `conversation.send`.
+
+The thread and the panel are not built yet: the main area shows the project's
+name and that the conversation is not available yet, and the panel shows, for
+each tab, that it has nothing to show.
+
+The panel docks beside the chat on a wide window (1100 px and over). On a
+medium one (700 to 1100 px) it lies over the right of the chat, under the
+header, so the chat keeps its width.
+
+## On a phone
+
+Under 700 px wide the sidebar is the first screen. Picking a project shows its
+chat with a back control in the header, and the panel rises from the bottom
+over the chat, with the four tabs in its own top line; pressing outside it, or
+its close button, lowers it.
+
+## Keys
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+B | fold or unfold the sidebar |
+| / | search the projects |
+
+## What it keeps
+
+Quickshell's state directory holds `seen.json`. Nothing reaches the server,
+but a project you register through NEW PROJECT.

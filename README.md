@@ -6,7 +6,7 @@ a run opens, the model calls tools inside a Bubblewrap sandbox until it
 ends, every step is recorded as an event, and the store applies what those
 tools emit — works handed down to other agents, questions to you, grants.
 It runs from the command line, or behind an optional HTTP server that the
-console, the mailbox and the studio apps open on.
+console, the chat, the mailbox and the studio apps open on.
 
 There are no pictures of it working yet; [the screens](docs/screens.md#pictures)
 say why and walk every screen in words.
@@ -24,7 +24,7 @@ You get:
 
 - the `omunculus` package: the server, the command line, the builtin tools
   and the system pack, with a systemd user service;
-- the `omunculus-apps` package: the console, the mailbox and the studio,
+- the `omunculus-apps` package: the console, the chat, the mailbox and the studio,
   with a launcher each (`APPS=0` skips it);
 - no domain packs: you [import](docs/how-to-import-a-pack.md) the ones you
   want.

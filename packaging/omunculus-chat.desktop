@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Omunculus Chat
+Comment=Your projects, and one chat with each
+Exec=sh -c 'exec omunculus-chat --config "$HOME/.config/omunculus/server.toml"'
+Icon=omunculus
+Terminal=false
+Categories=Development;
+Keywords=omunculus;agents;ai;
