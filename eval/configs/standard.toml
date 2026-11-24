@@ -1,0 +1,7 @@
+# The standard team (priv/packs/standard) alone, imported by the pack tool. What
+# the pack leaves to the project is here: the agent the person talks to.
+[eval]
+packs = [{ path = "../priv/packs/standard" }]
+
+[policy]
+default_agent = "concierge"

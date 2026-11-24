@@ -354,7 +354,7 @@ Runs without a project config.
 
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | The preset's name: a bundled one (default, codex-like, pi-like) unless from names another folder; recorded in the receipt preset &lt;name&gt; applied. |
+| `name` | string | yes | The preset's name: a bundled one (default, codex-like, pi-like, standard) unless from names another folder; recorded in the receipt preset &lt;name&gt; applied. |
 | `from` | string | no | A folder that holds omunculus.toml, for a preset that is not bundled. |
 
 ### `omunculus process`

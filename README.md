@@ -40,6 +40,11 @@ omunculus](docs/how-to-install-and-remove.md) has the steps.
 folder to a first message answered, without a network. [The map of the
 documentation](docs/README.md) lists every page by the question it answers.
 
+Four presets come with it: `default` (a concierge, a worker and a reviewer,
+with the system team), `codex-like`, `pi-like` and `standard` (a concierge,
+a coordinator and an investigator, an implementer and a reviewer; only the
+implementer writes). `omunculus preset <name>` applies one.
+
 ## The big ideas
 
 **A project is a file and a store.** All configuration is the TOML: agents,

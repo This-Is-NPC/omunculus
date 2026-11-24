@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+from check import *
+
+
+def depth(work, by_id):
+    return 0 if work["parent_id"] is None else 1 + depth(by_id[work["parent_id"]], by_id)
+
+
+workspace, outcome = load()
+expect_outcome(outcome, "done")
+by_id = {w["id"]: w for w in team(outcome)}
+built = [w for w in by_id.values() if depth(w, by_id) == 2]
+if len(built) != 1:
+    fail(f"{len(built)} works at depth 2, not exactly one")
+if not (workspace / "hello.txt").is_file():
+    fail("hello.txt was not written")
+if "hello" not in (workspace / "hello.txt").read_text().lower():
+    fail("hello.txt does not say hello")
+ok()

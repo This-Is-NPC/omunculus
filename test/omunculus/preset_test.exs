@@ -151,6 +151,127 @@ defmodule Omunculus.PresetTest do
     end
   end
 
+  describe "standard" do
+    setup %{dir: dir} do
+      assert {:ok, applied} =
+               CLI.run(["preset", "standard", "--from", Fixtures.preset_dir("standard")], dir)
+
+      assert applied == Out.preset_applied("standard")
+      :ok
+    end
+
+    # Puts the scripted model on the pack's role and, for the concierge and
+    # the coordinator, grants the write the depth layers must still deny.
+    defp script_standard(dir, model) do
+      Fixtures.use_model(dir, model)
+      path = Fixtures.config_path(dir)
+
+      data =
+        path
+        |> Toml.decode_file!()
+        |> Map.update!("packs", fn [pack] -> [put_in(pack, ["models", "team"], "scripted")] end)
+        |> Map.put("agents", %{
+          "concierge" => %{"granted" => ["fs.write"]},
+          "coordinator" => %{"granted" => ["fs.write"]}
+        })
+
+      File.write!(path, Omunculus.Config.Toml.encode(data))
+    end
+
+    test "each agent sits at the depth of its role and the default agent starts conversations",
+         %{dir: dir} do
+      assert {:ok, config} = Fixtures.load_config(dir)
+
+      assert Map.new(config.agents, fn {name, agent} -> {name, agent.depth} end) == %{
+               "concierge" => 0,
+               "coordinator" => 1,
+               "investigator" => 1,
+               "implementer" => 2,
+               "reviewer" => 2
+             }
+
+      assert config.default_agent == "concierge"
+      assert %{depth: 0, workflow_only: false} = config.agents[config.default_agent]
+      assert [%{agent: "implementer"}, %{agent: "reviewer"}] = config.workflows["delivery"]
+    end
+
+    test "writes are refused above depth 2, and depth 2 builds only through delivery",
+         %{dir: dir} do
+      test_pid = self()
+      turns = :counters.new(2, [])
+      args = %{"path" => "note.txt", "content" => "hello"}
+
+      model = fn assembled, _tools, call ->
+        role = Fixtures.role(assembled)
+
+        cond do
+          role =~ "You are the concierge" ->
+            if :counters.get(turns, 1) == 0 do
+              :counters.add(turns, 1, 1)
+              send(test_pid, {:concierge_write, call.("write", args)})
+
+              call.("work", %{
+                "report" => %{"done" => "handed"},
+                "works" => [
+                  %{"title" => "Note", "goal" => "Add note.txt", "agent" => "coordinator"}
+                ]
+              })
+            else
+              call.("done", %{"report" => %{"done" => "told"}})
+            end
+
+          role =~ "You are the coordinator" ->
+            if :counters.get(turns, 2) == 0 do
+              :counters.add(turns, 2, 1)
+              send(test_pid, {:coordinator_write, call.("write", args)})
+
+              send(
+                test_pid,
+                {:named,
+                 call.("work", %{
+                   "report" => %{"done" => "building"},
+                   "works" => [%{"title" => "Note", "goal" => "g", "agent" => "implementer"}]
+                 })}
+              )
+
+              call.("work", %{
+                "report" => %{"done" => "building"},
+                "works" => [
+                  %{
+                    "title" => "Note",
+                    "goal" => "Write note.txt: hello",
+                    "workflow" => "delivery"
+                  }
+                ]
+              })
+            else
+              call.("done", %{"report" => %{"done" => "built"}})
+            end
+
+          role =~ "You are the implementer" ->
+            send(test_pid, {:implementer_write, call.("write", args)})
+            call.("done", %{"report" => %{"done" => "written"}})
+
+          true ->
+            call.("done", %{"report" => %{"done" => "checked"}})
+        end
+
+        {:ok, "unused"}
+      end
+
+      script_standard(dir, model)
+      assert {:ok, _reply} = CLI.run(["send", "add a note"], dir)
+
+      refused = {:error, Out.not_yours("write")}
+      assert_received {:concierge_write, ^refused}
+      assert_received {:coordinator_write, ^refused}
+      assert_received {:named, {:ok, named}}
+      assert named =~ "go through the workflow delivery"
+      assert_received {:implementer_write, {:ok, ""}}
+      assert File.read!(Path.join(dir, "note.txt")) == "hello"
+    end
+  end
+
   describe "custom permission kind" do
     setup %{dir: dir} do
       write_config(dir, """

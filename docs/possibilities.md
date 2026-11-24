@@ -619,6 +619,7 @@ daemons, extra stores, or extra contracts. The model still calls `tools.*`,
 the store still applies `emit`, and a layer of config still never widens
 another.
 
-The shipped folders — `priv/presets/default`, `codex-like`, `pi-like` — are
-three of these shapes already filled in, including `[execution]`. Start from
-one of them, then delete or add tables until the file matches the job.
+The shipped folders — `priv/presets/default`, `codex-like`, `pi-like`,
+`standard` — are four of these shapes already filled in, including
+`[execution]`. Start from one of them, then delete or add tables until the
+file matches the job.
