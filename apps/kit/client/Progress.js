@@ -79,6 +79,27 @@ function live(progress, thread, front) {
     ? { chain: [], agent: node.agent, doing: node.doing, since: node.since, round: node.round || 0 } : null;
 }
 
+// Whether the agent of `live` (Progress.live) already shows its work in the
+// newest streaming turn of the `model` of its thread: the thread then says it,
+// and the live line need not.
+function speaking(live, model) {
+  for (let row = model.count - 1; row >= 0; row--) {
+    const entry = model.get(row);
+    if (entry.kind === "turn" && entry.streaming && entry.who === live.agent
+        && (entry.text !== "" || entry.partial !== "" || entry.files !== "[]" || JSON.parse(entry.steps).some(line => !(line.hook && line.ok))))
+      return true;
+  }
+  return false;
+}
+
+// Who works for `thread` as its live line says it (`live`), or null when no
+// one does or that agent's own turn streams in the `model` of the thread,
+// which says it already.
+function working(progress, thread, front, model) {
+  const now = live(progress, thread, front);
+  return now && !speaking(now, model) ? now : null;
+}
+
 // How a run reads in one line, from its status and the lines the runs command
 // printed under it: {state, text} in the words of a work's state and capitals.
 function outcome(status, lines) {
