@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/client/Requests.js" as Requests
 import "kit/ui"
+import "kit/views"
 
 // TeamRow is an exchange between agents, where it was asked: a system row of
 // who asked whom and who decides, each agent named in its tone, the people
@@ -163,6 +164,7 @@ Item {
       active: row.decidable && row.open && row.pending && row.deciding
       visible: active
       sourceComponent: RequestDecision {
+        app: Omunculus
         key: row.key
         stamp: row.stamp
         closable: true

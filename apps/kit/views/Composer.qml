@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Jobs.js" as Jobs
-import "kit/ui/Breakpoints.js" as Breakpoints
-import "kit/ui"
+import "../client/Jobs.js" as Jobs
+import "../ui/Breakpoints.js" as Breakpoints
+import "../ui"
 
 // Composer is where you write: in the main thread, to the root agent; in a
 // work, to that work's agent, or a note its agents read without a new run,
@@ -21,6 +21,9 @@ import "kit/ui"
 ColumnLayout {
   id: composer
 
+  // What it reads from the app: agent, busy(work), composerDrafts, conversationId, note(), send(), unaddressed, work(id).
+  required property var app
+
   property bool compact: Breakpoints.tight(width)
   // The work written to, or "" for the main thread.
   property string work: ""
@@ -29,11 +32,11 @@ ColumnLayout {
   property bool starting: false
   // Whether the agent written to has a run open: the front agent's own,
   // in the main thread; the work's own in a work.
-  readonly property bool busy: work === "" ? Omunculus.busy("") : Omunculus.busy(work)
+  readonly property bool busy: work === "" ? composer.app.busy("") : composer.app.busy(work)
   // The agent written to, "" when none is known yet.
-  readonly property string addressee: work === "" ? Omunculus.agent : (Omunculus.work(work) || {}).assignee || ""
+  readonly property string addressee: work === "" ? composer.app.agent : (composer.app.work(work) || {}).assignee || ""
   // Whether the message has no agent to go to yet.
-  readonly property bool unaddressed: work === "" && Omunculus.unaddressed
+  readonly property bool unaddressed: work === "" && composer.app.unaddressed
   // Whether the box holds nothing to send.
   readonly property bool empty: entry.text.trim() === ""
   // Whether a message is on its way to the server: the box is already empty
@@ -49,11 +52,11 @@ ColumnLayout {
 
   // A message on its way is not in the box, whatever opens.
   Connections {
-    target: Omunculus
+    target: composer.app
     enabled: composer.work === "" && !composer.starting
     function onConversationIdChanged() {
       if (!composer.sending)
-        entry.text = Omunculus.composerDrafts[Omunculus.conversationId] || ""
+        entry.text = composer.app.composerDrafts[composer.app.conversationId] || ""
     }
   }
 
@@ -89,7 +92,7 @@ ColumnLayout {
     const picked = files.take()
     entry.clear()
     composer.sending = true
-    Omunculus.send(value, composer.work, picked, () => {
+    composer.app.send(value, composer.work, picked, () => {
       composer.sending = false
     }, () => {
       // Refused: the words come back, ahead of anything typed since.
@@ -104,7 +107,7 @@ ColumnLayout {
     const value = take()
     if (!value)
       return
-    Omunculus.note(value, composer.work)
+    composer.app.note(value, composer.work)
     noting = false
   }
 
@@ -147,7 +150,7 @@ ColumnLayout {
         framed: false
         placeholderText: composer.noting ? "a note for its agents, without a run" : composer.work === "" ? composer.addressee ? "say to " + composer.addressee + " what you need" : "say what you need" : "write to " + (composer.addressee || "this work")
         onSubmitted: composer.noting ? composer.note() : composer.submit()
-        onTextChanged: if (composer.work === "" && !composer.starting && Omunculus.conversationId !== "") Omunculus.composerDrafts[Omunculus.conversationId] = text
+        onTextChanged: if (composer.work === "" && !composer.starting && composer.app.conversationId !== "") composer.app.composerDrafts[composer.app.conversationId] = text
         Keys.onEscapePressed: event => {
           if (composer.noting)
             composer.noting = false

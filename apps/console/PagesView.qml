@@ -6,6 +6,7 @@ import "kit/client/Requests.js" as Requests
 import "kit/client/Shortcuts.js" as Shortcuts
 import "kit/ui/Breakpoints.js" as Breakpoints
 import "kit/ui"
+import "kit/views"
 
 // PagesView is the window's pages, one on screen at a time, in three levels.
 // The registry's: the projects of the server, where one opens at its
@@ -717,6 +718,7 @@ Item {
 
           Composer {
             id: mainComposer
+            app: Omunculus
             Layout.fillWidth: true
             onJobWanted: message => view.newJob(message, Omunculus.conversationId)
           }
@@ -761,6 +763,7 @@ Item {
 
         Composer {
           id: threadComposer
+          app: Omunculus
           Layout.fillWidth: true
           onJobWanted: message => view.newJob(message, Omunculus.conversationId)
         }
@@ -798,6 +801,7 @@ Item {
         }
         Composer {
           id: newComposer
+          app: Omunculus
           Layout.fillWidth: true
           starting: true
           onJobWanted: message => view.newJob(message, "")
@@ -866,7 +870,10 @@ Item {
         anchors.fill: parent
         active: costStage.shown || costStage.visible
         focus: view.page === "cost"
-        sourceComponent: CostView { onLeave: view.back() }
+        sourceComponent: CostView {
+          app: Omunculus
+          onLeave: view.back()
+        }
       }
     }
 
@@ -881,6 +888,7 @@ Item {
         active: artifactsStage.shown || artifactsStage.visible
         focus: view.page === "artifacts"
         sourceComponent: ArtifactsView {
+          app: Omunculus
           shown: artifactsStage.shown
           onLeave: view.back()
         }

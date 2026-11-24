@@ -1,5 +1,5 @@
 import QtQuick
-import "kit/ui"
+import "../ui"
 
 // SpeechTurn is one thing said in the conversation, in a box under a heading
 // of its speaker's tone dot, name and time, with the files attached with it
@@ -10,6 +10,9 @@ import "kit/ui"
 // the one before.
 Item {
   id: turn
+
+  // What it reads from the app: inline(), openAttachment(), toneOf().
+  required property var app
 
   required property string who
   required property string text
@@ -25,7 +28,7 @@ Item {
   property string subject: ""
 
   readonly property var attached: JSON.parse(files)
-  readonly property color tone: turn.note ? Theme.dim : Omunculus.toneOf(who)
+  readonly property color tone: turn.note ? Theme.dim : turn.app.toneOf(who)
   // At most this wide: the whole width on a narrow window, about three
   // quarters otherwise, and about 70 characters at most per line.
   readonly property real widest: Math.min(620, turn.width < Theme.size.measureFrom ? turn.width : turn.width * Theme.size.measure)
@@ -83,7 +86,7 @@ Item {
           // Yours sits on the right, its lines read from the left.
           horizontalAlignment: Text.AlignLeft
           plain: turn.mine
-          source: turn.mine ? turn.text : Omunculus.inline(turn.text)
+          source: turn.mine ? turn.text : turn.app.inline(turn.text)
           color: Theme.foreground
           font.pixelSize: Theme.type.body.size
           lineHeight: Theme.type.body.lineHeight
@@ -107,7 +110,7 @@ Item {
       delegate: FileChip {
         required property var modelData
         file: modelData
-        onClicked: Omunculus.openAttachment(modelData)
+        onClicked: turn.app.openAttachment(modelData)
       }
     }
   }

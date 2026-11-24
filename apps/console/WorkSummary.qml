@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/client/Time.js" as Time
 import "kit/ui"
+import "kit/views"
 
 // WorkSummary is a work as the map's inspector and the work's page show it:
 // its title and goal, where it works, its workflow and stage, the work it
@@ -82,6 +83,7 @@ ColumnLayout {
   Repeater {
     model: Omunculus.asked(summary.key)
     delegate: RequestDecision {
+      app: Omunculus
       required property var modelData
       Layout.fillWidth: true
       key: modelData.id

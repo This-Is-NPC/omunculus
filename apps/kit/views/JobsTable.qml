@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "kit/client/Jobs.js" as Jobs
-import "kit/client/Requests.js" as Requests
-import "kit/ui"
+import "../client/Jobs.js" as Jobs
+import "../client/Requests.js" as Requests
+import "../ui"
 
 // JobsTable lists jobs in the DataTable, the live ones first, each with its
 // schedule in words, its state as an icon and a word, its next and last fire,

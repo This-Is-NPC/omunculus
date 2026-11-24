@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import "kit/client/Jobs.js" as Jobs
 import "kit/client/Requests.js" as Requests
 import "kit/ui"
+import "kit/views"
 
 // JobsView lists the project's scheduled jobs and opens a selected row at its
 // page. Its filters are the job's states, ALL being every job but the

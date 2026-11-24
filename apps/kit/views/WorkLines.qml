@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "kit/client/Progress.js" as Progress
-import "kit/client/Tree.js" as Tree
-import "kit/ui"
+import "../client/Progress.js" as Progress
+import "../client/Tree.js" as Tree
+import "../ui"
 
 // WorkLines is a "you", "front", "work", "fold" or "fork" row of Tree.stream
 // as the hierarchy draws it, in the chat and in the tree: a LineageRow, or the
@@ -12,6 +12,9 @@ import "kit/ui"
 // opened(work) the arrow of a work, chosen(work) a work or a lane picked.
 Loader {
   id: lines
+
+  // What it reads from the app: toneOf().
+  required property var app
   required property var row
   property real unit: Theme.size.gutter
   property real origin: 0
@@ -48,7 +51,7 @@ Loader {
       unit: lines.unit
       origin: lines.origin
       agent: lines.row.front.agent
-      tone: Omunculus.toneOf(agent)
+      tone: lines.app.toneOf(agent)
       title: lines.row.front.doing
       state: look.state
       stateText: look.text
@@ -69,7 +72,7 @@ Loader {
       unit: lines.unit
       origin: lines.origin
       agent: node.agent
-      tone: Omunculus.toneOf(node.agent)
+      tone: lines.app.toneOf(node.agent)
       title: node.title
       // Folded, what it handed down.
       meta: lines.row.kids > 0 && !lines.row.open ? Progress.below(Progress.kidsOf(node)) : ""
@@ -98,7 +101,7 @@ Loader {
       unit: lines.unit
       origin: lines.origin
       agent: Array.from(new Set(nodes.map(node => node.agent))).join(", ")
-      tone: Omunculus.toneOf(last.agent)
+      tone: lines.app.toneOf(last.agent)
       title: (nodes.length > 1 ? nodes.length + " folded" + Theme.type.meta.separator : "") + last.title
       meta: lines.row.entries + (lines.row.entries === 1 ? " entry" : " entries")
       state: look.state
@@ -124,7 +127,7 @@ Loader {
       origin: lines.origin
       summary: lines.row.summary
       lanes: lines.row.nodes.map(node => ({
-        work: node.work, agent: node.agent, tone: Omunculus.toneOf(node.agent), title: node.title,
+        work: node.work, agent: node.agent, tone: lines.app.toneOf(node.agent), title: node.title,
         state: Tree.stateOf(node).state, stateText: Tree.stateOf(node).text
       }))
       onOpened: work => lines.chosen(work)

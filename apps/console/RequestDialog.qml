@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "kit/ui"
+import "kit/views"
 
 // RequestDialog is one request's decision, opened from a page: its card, to
 // choose an option, answer in words or, escalating, raise it with the words
@@ -41,6 +42,7 @@ ModalDialog {
         contentHeight: card.implicitHeight
 
         RequestDecision {
+          app: Omunculus
           id: card
           width: scroll.width
           key: dialog.key

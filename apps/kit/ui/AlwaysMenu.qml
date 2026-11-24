@@ -1,5 +1,4 @@
 import QtQuick
-import "kit/ui"
 
 // AlwaysMenu is the "Always…" button of a permission: a menu of the wider
 // scopes a grant is saved for in the project settings, one pick saving it.

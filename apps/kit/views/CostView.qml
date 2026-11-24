@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/ui"
-import "kit/ui/Breakpoints.js" as Breakpoints
-import "kit/client/Tree.js" as Tree
-import "kit/client/Usage.js" as Usage
+
+import "../ui/Breakpoints.js" as Breakpoints
+import "../client/Tree.js" as Tree
+import "../client/Usage.js" as Usage
+import "../ui"
 
 // CostView is what the conversation open has used and cost. At the top, BY
 // WORK and BY AGENT, and its cost in dollars at the right; under them what it
@@ -23,17 +24,20 @@ import "kit/client/Usage.js" as Usage
 FocusScope {
   id: view
 
+  // What it reads from the app: progress, spend, tokens(), toneOf().
+  required property var app
+
   signal leave()
 
   // "work" or "agent".
   property string by: "work"
 
-  readonly property var all: Omunculus.spend.total
-  readonly property var agents: Object.keys(Omunculus.spend.agents).sort((a, b) => {
-    const used = name => Omunculus.spend.agents[name].input + Omunculus.spend.agents[name].output
+  readonly property var all: view.app.spend.total
+  readonly property var agents: Object.keys(view.app.spend.agents).sort((a, b) => {
+    const used = name => view.app.spend.agents[name].input + view.app.spend.agents[name].output
     return used(b) - used(a) || a.localeCompare(b)
-  }).map(name => Object.assign({ name: name }, Omunculus.spend.agents[name]))
-  readonly property var total: Omunculus.spend.total
+  }).map(name => Object.assign({ name: name }, view.app.spend.agents[name]))
+  readonly property var total: view.app.spend.total
   // Whether any call has a price, so there are dollars to show.
   readonly property bool priced: view.total.usd > 0 || view.agents.some(entry => entry.usd !== null)
 
@@ -42,22 +46,22 @@ FocusScope {
   // The works, every one open, with their dollars and shares.
   readonly property var works: {
     const opened = {}
-    for (const node of Omunculus.progress ? Omunculus.progress.flat : [])
+    for (const node of view.app.progress ? view.app.progress.flat : [])
       opened[node.work] = true
-    return Usage.byWork(Tree.rows(Omunculus.progress, opened, null), Omunculus.spend)
+    return Usage.byWork(Tree.rows(view.app.progress, opened, null), view.app.spend)
   }
 
   // An entry's replies, tokens read and tokens written.
   function replies(tally) { return tally.replies + (tally.replies === 1 ? " reply" : " replies") }
-  function read(tally) { return Omunculus.tokens(tally.input) + " read" + (tally.cached > 0 ? " (" + Omunculus.tokens(tally.cached) + " from cache)" : "") }
-  function written(tally) { return Omunculus.tokens(tally.output) + " written" }
+  function read(tally) { return view.app.tokens(tally.input) + " read" + (tally.cached > 0 ? " (" + view.app.tokens(tally.cached) + " from cache)" : "") }
+  function written(tally) { return view.app.tokens(tally.output) + " written" }
   // The three as one line.
   function used(tally) { return [replies(tally), read(tally), written(tally)].join(Theme.type.meta.separator) }
   // An entry's cost, "-" when none of its calls has a price.
   function spent(entry) { return entry.usd === null || entry.usd === undefined ? "-" : Usage.money(entry.usd) }
   // One call of a work: its model, with the provider's id when it differs, tokens and dollars.
   function callLine(call) {
-    return [(call.model || "-") + (call.provider && call.provider !== call.model ? " (" + call.provider + ")" : ""), Omunculus.tokens(call.fresh + call.cache_write + call.cached) + " read", Omunculus.tokens(call.output) + " written", spent(call)].join(Theme.type.meta.separator)
+    return [(call.model || "-") + (call.provider && call.provider !== call.model ? " (" + call.provider + ")" : ""), view.app.tokens(call.fresh + call.cache_write + call.cached) + " read", view.app.tokens(call.output) + " written", spent(call)].join(Theme.type.meta.separator)
   }
 
   Keys.onEscapePressed: leave()
@@ -155,7 +159,7 @@ FocusScope {
           readonly property real room: width - Theme.space.cell * 2
           readonly property real indent: (row.depth + 1) * workList.unit
           readonly property string share: Math.round(modelData.share * 100) + "%"
-          readonly property color tone: Omunculus.toneOf(modelData.agent)
+          readonly property color tone: view.app.toneOf(modelData.agent)
 
           width: workList.width
           height: (workList.stacked ? stack.implicitHeight : Theme.size.rule) + Theme.space.row
@@ -329,7 +333,7 @@ FocusScope {
       idOf: entry => entry.name
       columns: [{ title: "Agent", weight: 0.16 }, { title: "Model", weight: 0.2 }, { title: "Replies", weight: 0.1 }, { title: "Read", weight: 0.26 }, { title: "Written", weight: 0.12 }, { title: "Cost", weight: 0.16 }]
       cells: entry => [entry.name, view.modelsOf(entry), view.replies(entry), view.read(entry), view.written(entry), view.spent(entry)]
-      tone: (entry, column) => column === 0 ? Omunculus.toneOf(entry.name) : column === 1 ? Theme.dim : column === 5 && view.spent(entry) === "-" ? Theme.dim : ""
+      tone: (entry, column) => column === 0 ? view.app.toneOf(entry.name) : column === 1 ? Theme.dim : column === 5 && view.spent(entry) === "-" ? Theme.dim : ""
       stacked: [[0], [1], [2, 3], [4]]
       status: 5
       emptyText: "Nothing used yet."

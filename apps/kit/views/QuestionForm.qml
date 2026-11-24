@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Questions.js" as Questions
-import "kit/ui/focus.js" as Focus
-import "kit/ui"
+import "../client/Questions.js" as Questions
+import "../ui/focus.js" as Focus
+import "../ui"
 
 // QuestionForm answers a numbered list of questions item by item. Each item
 // is its number, its question wrapped in sentence case at a readable measure,
@@ -22,11 +22,14 @@ import "kit/ui"
 ColumnLayout {
   id: form
 
+  // What it reads from the app: draftOf(), inline().
+  required property var app
+
   // The parsed questions, as {intro, items:[{n, text}], outro}.
   required property var parsed
   property bool sending: false
   // What the person wrote and where the keyboard was is kept under this key in
-  // Omunculus.drafts, so a form rebuilt takes both back.
+  // form.app.drafts, so a form rebuilt takes both back.
   property string draftKey: ""
   // The card's fill, and how far past the form's sides the card's inside
   // reaches, so the floating actions cover the card's width.
@@ -192,7 +195,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Layout.maximumWidth: 620
     visible: form.parsed.intro !== ""
-    source: Omunculus.inline(form.parsed.intro)
+    source: form.app.inline(form.parsed.intro)
     color: Theme.foreground
     font.pixelSize: Theme.type.cardBody.size
     lineHeight: Theme.type.cardBody.lineHeight
@@ -215,7 +218,7 @@ ColumnLayout {
       onYChanged: form.place()
       // A form rebuilt takes back the words and the keyboard.
       Component.onCompleted: {
-        const draft = Omunculus.draftOf(form.draftKey)
+        const draft = form.app.draftOf(form.draftKey)
         if (draft.answers[row.index])
           field.text = draft.answers[row.index]
         if (draft.at === row.index)
@@ -261,10 +264,10 @@ ColumnLayout {
           Keys.onPressed: Typing.mark()
           onTextChanged: {
             form.edits++
-            Omunculus.draftOf(form.draftKey).answers[row.index] = text
+            form.app.draftOf(form.draftKey).answers[row.index] = text
           }
           onActiveFocusChanged: {
-            const draft = Omunculus.draftOf(form.draftKey)
+            const draft = form.app.draftOf(form.draftKey)
             if (activeFocus) {
               draft.at = row.index
               Qt.callLater(form.reveal, row)
@@ -301,7 +304,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Layout.maximumWidth: 620
     visible: form.parsed.outro !== ""
-    source: Omunculus.inline(form.parsed.outro)
+    source: form.app.inline(form.parsed.outro)
     color: Theme.foreground
     font.pixelSize: Theme.type.cardBody.size
     lineHeight: Theme.type.cardBody.lineHeight

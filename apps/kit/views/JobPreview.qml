@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Jobs.js" as Jobs
-import "kit/ui"
+import "../client/Jobs.js" as Jobs
+import "../ui"
 
 // JobPreview says what a schedule would do, as the server computes it: the
 // schedule in words, its next three fires and the estimated cost of a fire
@@ -11,6 +11,9 @@ import "kit/ui"
 // A schedule the server refuses shows its sentence under the lines.
 ColumnLayout {
   id: preview
+
+  // What it reads from the app: jobs.preview().
+  required property var app
 
   property var fields: ({})
   // What the job sends and where its replies go, as Jobs.lines gives them, to
@@ -45,7 +48,7 @@ ColumnLayout {
     interval: 350
     onTriggered: {
       const turn = preview.sent
-      Omunculus.jobs.preview(preview.request, data => {
+      preview.app.jobs.preview(preview.request, data => {
         if (turn === preview.sent)
           preview.result = data
       }, reason => {

@@ -17,7 +17,9 @@ OpenAPI document the server publishes at `/openapi.json`.
   tracked line of `apps/` that names `lib/`, `priv/`, `omunculus.toml` or
   the store, a line of `lib/` or `priv/` that names `apps/`, a line of
   `apps/kit/ui` that imports the client, an import under `apps/` whose path
-  leaves its folder, and any link under `apps/` but an app's `kit` link. Since
+  leaves its folder, a line of `apps/kit/ui` or `apps/kit/client` that
+  imports the views, an import of `apps/kit/views` that leaves its folder but
+  for the ui and the client, and any link under `apps/` but an app's `kit` link. Since
   Quickshell imports only from within the folder an app runs, an app reaches
   no other app and the kit reaches no app.
 - Apps call each other only through Quickshell IPC
@@ -158,6 +160,17 @@ All are QML on Quickshell and share `apps/kit`:
   the accent that the pointer turns over, an inline code span sits on a tint, Tab reaches, Left and Right pick
   and Enter opens with `xdg-open`, only http and https. It knows nothing of
   Omunculus.
+- `apps/kit/views`: the views of a conversation, for the apps that show one:
+  `Composer`, `SpeechTurn`, `AgentTurn` (with `ToolCalls`), `TeamNote`,
+  `WorkLines`, `TreeOutline`, `RequestDecision` (with `QuestionForm` and
+  `JobPreview`), `CostView`, `ArtifactsView` and `JobsTable`. They are built
+  from `apps/kit/ui` and read the client's JS helpers (`../client/Tree.js`);
+  neither folder reads them. A view that reads the app's state, such as the
+  requests, the progress, the tones and the drafts, takes it as one required
+  property, `app`, and names the members it reads in a comment at its top; a
+  view that holds others hands them the same `app`, which the console sets to
+  its state. The kit never names an app. An app imports them with
+  `import "kit/views"`.
 - `apps/kit/client`: `Http`, which makes each request to a socket through
   `curl` or saves its answer into a file, posts a message with files through
   `post-with-files` and saves and opens an attached file through

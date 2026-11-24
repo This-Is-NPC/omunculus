@@ -6,7 +6,7 @@
 # a control's own parts): a file, or a file and a property of it.
 
 defmodule CheckSpacing do
-  @pathspecs ~w(apps/console/*.qml apps/kit/ui/*.qml)
+  @pathspecs ~w(apps/console/*.qml apps/kit/ui/*.qml apps/kit/views/*.qml)
   @allow "scripts/check-spacing.allow"
   # A property set, not read: `name:` at the start of a statement, after
   # `anchors.` or `Layout.` or not, never `item.spacing : 0` in a condition.
