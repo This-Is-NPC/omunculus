@@ -32,7 +32,7 @@ Singleton {
   Project {
     id: connection
     onReached: {
-      root.loadProjects()
+      listing.loadProjects()
       if (root.registry)
         return
       root.loadConversations()
@@ -45,6 +45,11 @@ Singleton {
   readonly property var me: connection.identity
   // The project's client, for what the kit asks one of.
   readonly property Project client: connection
+  Registry {
+    id: listing
+    client: connection
+    onConversationsStale: root.loadConversations()
+  }
   // Whether the window is on no project yet, only on the server's registry.
   readonly property alias registry: connection.registry
   property alias socket: connection.socket
@@ -66,8 +71,6 @@ Singleton {
   // The project capabilities the member holds, such as project.manage_config.
   property var capabilities: []
   property var conversations: []
-  // Conversation id -> {title, running, waiting}, read from its snapshot.
-  property var summaries: ({})
   property string conversationId: ""
   // The agent the conversation on screen is with: the one its first message
   // named, or the one picked for a new or an empty one; every message names it again.
@@ -200,32 +203,21 @@ Singleton {
   // the views count from it.
   property real tick: Date.now() / 1000
 
-  // The registry: every project the window's socket lists, as {id, socket},
-  // by id, and by project id its works, its setup as the config route gives
-  // it, its conversations, and the runs open on its works (run id -> work
-  // id), all kept from each project's stream while the registry is watched;
-  // and the ids of those whose socket did not answer. A work on the board
+  // The registry, read by the kit: every project the window's socket lists,
+  // with its works, setup, conversations and summaries. A work on the board
   // carries its `project`.
-  property var boardProjects: []
-  property var boardWorks: ({})
-  property var boardSetups: ({})
-  property var boardConversations: ({})
-  property var boardRuns: ({})
-  property var unreachable: ({})
-  // Whether the registry is watched, the window entered, and whether its
-  // projects' streams are read, once the projects are known.
-  property bool registryWanted: false
-  property bool watching: false
-  // Each project as a row of the projects page, in its order, and how many
-  // conversations need you in the projects the window is not on.
-  readonly property var projectRows: Projects.sort(Projects.rows({
-    projects: boardProjects, conversations: boardConversations, works: boardWorks, summaries: summaries,
-    unreachable: new Set(Object.keys(unreachable)), current: project
-  }))
-  readonly property int elsewhere: Projects.elsewhere(projectRows)
-  readonly property var board: [].concat(...boardProjects.map(place => boardWorks[place.id] || []))
-  // The works an agent runs on now, each as "project/work id".
-  readonly property var boardBusy: [].concat(...Object.keys(boardRuns).map(id => Object.values(boardRuns[id]).map(work => id + "/" + work)))
+  property alias boardProjects: listing.boardProjects
+  property alias boardWorks: listing.boardWorks
+  property alias boardSetups: listing.boardSetups
+  property alias boardConversations: listing.boardConversations
+  property alias watching: listing.watching
+  // Conversation id -> {title, running, waiting}, read from its snapshot.
+  property alias summaries: listing.summaries
+  readonly property alias projectRows: listing.projectRows
+  readonly property alias elsewhere: listing.elsewhere
+  readonly property alias board: listing.board
+  readonly property alias boardBusy: listing.boardBusy
+  readonly property alias projects: listing
 
   readonly property var running: runs.filter(run => run.status === "open")
   readonly property var waiting: requests.filter(request => Requests.pending(request) && Requests.forYou(request, me))
@@ -299,42 +291,8 @@ Singleton {
       if (on !== project)
         return
       conversations = data.items.slice().sort((a, b) => b.created_at.localeCompare(a.created_at))
-      summarize({ id: project, socket: socket }, conversations.map(item => item.id))
+      listing.summarize({ id: project, socket: socket }, conversations.map(item => item.id))
     })
-  }
-
-  // Reads each conversation's snapshot in turn, on its project's socket, for
-  // its line in the history and its name on the board.
-  function summarize(place, ids) {
-    if (ids.length === 0)
-      return
-    const rest = () => summarize(place, ids.slice(1))
-    const base = "/v1/projects/" + place.id + "/conversations/" + ids[0]
-    const keep = (data, ended) => {
-      const next = Object.assign({}, summaries)
-      next[ids[0]] = Projects.summary(data, ended, me)
-      summaries = next
-      rest()
-    }
-    http.call(place.socket, "GET", base + "/snapshot", null, false, data => {
-      if (Projects.unsettled(Projects.summary(data, "", me)))
-        lastEnd(place, base, "", "", ended => keep(data, ended))
-      else
-        keep(data, "")
-    }, rest)
-  }
-
-  // Reads the events of a conversation after `cursor`, a page at a time, and
-  // gives `done` why its last run to end failed, "" when it did not.
-  function lastEnd(place, base, cursor, ended, done) {
-    http.call(place.socket, "GET", base + "/events" + (cursor !== "" ? "?after=" + cursor : ""), null, false, data => {
-      const events = data.events
-      const error = events.some(event => event.type === "end-run") ? Projects.ended(events) : ended
-      if (events.length < 500)
-        done(error)
-      else
-        lastEnd(place, base, events[events.length - 1].cursor, error, done)
-    }, () => done(ended))
   }
 
   // What a conversation is called: what was first said in it, or when it began.
@@ -342,122 +300,6 @@ Singleton {
     const said = (summaries[id] || {}).title
     const began = [].concat(conversations, ...Object.values(boardConversations)).find(item => item.id === id)
     return said || (began ? "conversation of " + Time.began(began.created_at, Date.now()) : "a conversation")
-  }
-
-  // Reads the projects of the registry, in the order of their ids; while
-  // the registry is watched, each one not read yet is read in full.
-  function loadProjects() {
-    connection.call("GET", "/v1/projects", null, false, data => {
-      const listed = data.items.slice().sort((a, b) => a.id.localeCompare(b.id))
-      const read = new Set(watching ? boardProjects.map(place => place.id) : [])
-      if (JSON.stringify(listed) !== JSON.stringify(boardProjects))
-        boardProjects = listed
-      if (!registryWanted)
-        return
-      listed.filter(place => !read.has(place.id)).forEach(readProject)
-      watching = true
-    })
-  }
-
-  // Follows every project while the window is entered, from what each
-  // project's stream sends from its start.
-  function watchRegistry(on) {
-    registryWanted = on
-    watching = false
-    if (!on)
-      return
-    boardRuns = {}
-    loadProjects()
-  }
-
-  function readProject(place) {
-    loadWorks(place)
-    loadBoardConversations(place, true)
-    http.setup(place.socket, place.id, read => keep("boardSetups", place.id, read))
-  }
-
-  function loadWorks(place) {
-    http.call(place.socket, "GET", "/v1/projects/" + place.id + "/works", null, false, data => {
-      const works = data.items.map(work => Object.assign({ project: place.id }, work))
-      keep("boardWorks", place.id, works)
-    }, () => {})
-  }
-
-  // Reads a project's conversations, and, with `all`, each one's summary;
-  // a socket that does not answer marks its project not reachable.
-  function loadBoardConversations(place, all) {
-    http.call(place.socket, "GET", "/v1/projects/" + place.id + "/conversations", null, false, data => {
-      keep("boardConversations", place.id, data.items)
-      if (unreachable[place.id]) {
-        const rest = Object.assign({}, unreachable)
-        delete rest[place.id]
-        unreachable = rest
-      }
-      if (all)
-        summarize(place, data.items.map(item => item.id))
-    }, () => keep("unreachable", place.id, true))
-  }
-
-  // What an event of a project's stream changes: the runs open, the
-  // project's works, the summary of the conversation it is of, and, for a
-  // new conversation, the project's conversations.
-  function boardEvent(place, event) {
-    if (event.type === "run.delta")
-      return
-    if (event.type === "start-run" || event.type === "end-run") {
-      const runs = Object.assign({}, boardRuns[place.id] || {})
-      if (event.type === "start-run")
-        runs[event.run_id] = event.work_id || ""
-      else
-        delete runs[event.run_id]
-      keep("boardRuns", place.id, runs)
-    }
-    if (event.type === "conversation")
-      staleConversations[place.id] = place
-    if (event.conversation_id)
-      staleSummaries[event.conversation_id] = place
-    staleWorks[place.id] = place
-    boardTimer.restart()
-  }
-  // The projects whose works or conversations are read again, and the
-  // conversations summarized again (id -> its project), once events pause.
-  property var staleWorks: ({})
-  property var staleConversations: ({})
-  property var staleSummaries: ({})
-  Timer {
-    id: boardTimer
-    interval: 250
-    onTriggered: {
-      Object.values(root.staleWorks).forEach(place => root.loadWorks(place))
-      Object.values(root.staleConversations).forEach(place => {
-        root.loadBoardConversations(place, false)
-        if (place.id === root.project)
-          root.loadConversations()
-      })
-      const ids = {}
-      for (const [id, place] of Object.entries(root.staleSummaries))
-        (ids[place.id] = ids[place.id] || { place: place, list: [] }).list.push(id)
-      Object.values(ids).forEach(each => root.summarize(each.place, each.list))
-      root.staleWorks = {}
-      root.staleConversations = {}
-      root.staleSummaries = {}
-    }
-  }
-  Instantiator {
-    model: root.watching ? root.boardProjects : []
-    delegate: EventStream {
-      required property var modelData
-      // The cursor it resumes after.
-      property string cursor: ""
-      socket: modelData.socket
-      path: "/v1/projects/" + modelData.id + "/stream" + (cursor !== "" ? "?after=" + cursor : "")
-      onReceived: event => {
-        if (event.cursor)
-          cursor = event.cursor
-        root.boardEvent(modelData, event)
-      }
-      Component.onCompleted: start()
-    }
   }
 
   // Opens the window on another project the socket listed, as {id, socket},

@@ -20,7 +20,7 @@ the registry opens from PROJECTS.
 The `Omunculus` singleton holds the project as the window sees it and makes
 every request through `curl` on the project's local socket. Views only bind
 that singleton. The conversation's event stream is `curl` on its WebSocket,
-whose frames `EventStream` splits into events. It reads the snapshot again
+whose frames the kit's `EventStream` splits into events. It reads the snapshot again
 after each event. Every event is also a row of `eventLog` (`EventLog`, a
 `ListModel`), taken at any rate and moved into the rows by a 150 ms timer, so
 a burst costs one layout; it is emptied for another conversation. From the
@@ -48,8 +48,9 @@ imports only from within the folder it runs.
 
 ## How it reads the registry
 
-While the window is entered, at any level, `Omunculus` follows every project
-the window's socket lists (`GET /v1/projects`, `watchRegistry`): on its own
+While the window is entered, at any level, the kit's `Registry`
+(`apps/kit/client/Registry.qml`, reached as `Omunculus.projects`) follows every
+project the window's socket lists (`GET /v1/projects`, `watchRegistry`): on its own
 socket, its conversations (`GET /conversations`), each one's snapshot for
 its summary, its works (`GET /works`) and its setup, then its project
 stream. An event re-summarizes only the conversation it is of and reads

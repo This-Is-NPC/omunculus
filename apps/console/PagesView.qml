@@ -552,7 +552,7 @@ Item {
 
   focus: active
   onActiveChanged: {
-    Omunculus.watchRegistry(active)
+    Omunculus.projects.watchRegistry(active)
     if (active)
       focusEntry()
   }
@@ -990,7 +990,7 @@ Item {
     id: newProjectDialog
     client: Omunculus.client
     onRegistered: id => {
-      Omunculus.loadProjects()
+      Omunculus.projects.loadProjects()
       projectsList.selected = id
     }
   }

@@ -201,9 +201,9 @@ ShellRoot {
             // After the pages let the registry go.
             onShownChanged: if (shown) {
               forceActiveFocus()
-              Qt.callLater(() => Omunculus.watchRegistry(true))
+              Qt.callLater(() => Omunculus.projects.watchRegistry(true))
             }
-            Component.onCompleted: Omunculus.watchRegistry(true)
+            Component.onCompleted: Omunculus.projects.watchRegistry(true)
             Keys.onPressed: event => {
               if (!Typing.idle)
                 return
