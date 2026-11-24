@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Fails when the mailbox's thread list lays rows over one another. Runs a
-# render loop of the list at 390 px under quickshell, headless: threads
-# arrive, change height, move and leave, and each settled row must clear the
-# one above it and the section titles (scripts/check-list-layout.qml).
+# Fails when a list of the apps lays rows over one another: the mailbox's
+# thread list and the chat's project sidebar. Runs a render loop of each at
+# 390 px under quickshell, headless: rows arrive, change height, move and
+# leave, and each settled row must clear the one above it and the section
+# titles (scripts/check-list-layout.qml, scripts/check-sidebar-layout.qml).
+# The chat's loop then picks a project from a synthetic snapshot, opens each tab
+# of the panel and repeats on a phone, so the files loaded then are loaded, and
+# fails on any QML error in its log (scripts/qml-errors).
 set -euo pipefail
 
 root=${MISE_PROJECT_ROOT:-$(git rev-parse --show-toplevel)}
@@ -11,29 +15,47 @@ trap 'rm -rf "$tmp"' EXIT
 
 command -v quickshell >/dev/null || { echo "check-list-layout: quickshell is not installed" >&2; exit 1; }
 
-# The mailbox's own files, with the harness in place of its shell.
-mkdir -p "$tmp/app" "$tmp/run"
-chmod 700 "$tmp/run"
-for file in "$root"/apps/mailbox/*.qml; do
-  [ "${file##*/}" = shell.qml ] || ln -s "$file" "$tmp/app/"
-done
-ln -s "$root/apps/kit" "$tmp/app/kit"
-cp "$root/scripts/check-list-layout.qml" "$tmp/app/shell.qml"
+# Renders the list of `app` with `harness` in place of its shell; with `strict`,
+# a QML error in the log fails it.
+check() {
+  local app=$1 harness=$2 strict=${3:-} dir=$tmp/$1
+  mkdir -p "$dir/app" "$dir/run"
+  chmod 700 "$dir/run"
+  for file in "$root"/apps/"$app"/*.qml; do
+    [ "${file##*/}" = shell.qml ] || ln -s "$file" "$dir/app/"
+  done
+  ln -s "$root/apps/kit" "$dir/app/kit"
+  cp "$root/scripts/$harness" "$dir/app/shell.qml"
 
-XDG_RUNTIME_DIR=$tmp/run XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state XDG_CACHE_HOME=$tmp/cache \
-  QT_QPA_PLATFORM=offscreen OMUNCULUS_SOCKET= NO_COLOR=1 \
-  timeout 60 quickshell --no-color --path "$tmp/app" >"$tmp/log" 2>&1 || true
+  CHAT_SNAPSHOT=$root/test/support/fixtures/three_depth_snapshot.json \
+    XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config XDG_STATE_HOME=$dir/state XDG_CACHE_HOME=$dir/cache \
+    QT_QPA_PLATFORM=offscreen OMUNCULUS_SOCKET= NO_COLOR=1 \
+    timeout 60 quickshell --no-color --path "$dir/app" >"$dir/log" 2>&1 || true
 
-result=$(grep -o 'RESULT [0-9]* [0-9]*' "$tmp/log" || true)
-if [ -z "$result" ]; then
-  echo "check-list-layout: the render loop did not finish" >&2
-  sed 's/^/  /' "$tmp/log" >&2
-  exit 1
-fi
-read -r _ rows faults <<<"$result"
-if [ "$faults" -ne 0 ] || [ "$rows" -eq 0 ]; then
-  echo "check-list-layout: $faults faults in $rows rows" >&2
-  grep FAULT "$tmp/log" | sed 's/^/  /' >&2
-  exit 1
-fi
-echo "check-list-layout: $rows rows laid out clear of each other"
+  local result rows faults errors
+  errors=$(sed 's/\x1b\[[0-9;]*m//g' "$dir/log" | grep -E "$(<"$root/scripts/qml-errors")" || true)
+  if [ -n "$strict" ] && [ -n "$errors" ]; then
+    echo "check-list-layout: $app: QML errors" >&2
+    sed "s#file://$dir/app/#apps/$app/#; s#file://$root/##; s/^/  /" <<<"$errors" >&2
+    return 1
+  fi
+  result=$(grep -o 'RESULT [0-9]* [0-9]*' "$dir/log" || true)
+  if [ -z "$result" ]; then
+    echo "check-list-layout: the $app render loop did not finish" >&2
+    sed 's/^/  /' "$dir/log" >&2
+    return 1
+  fi
+  read -r _ rows faults <<<"$result"
+  if [ "$faults" -ne 0 ] || [ "$rows" -eq 0 ]; then
+    echo "check-list-layout: $app: $faults faults in $rows rows" >&2
+    grep FAULT "$dir/log" | sed 's/^/  /' >&2
+    return 1
+  fi
+  echo "check-list-layout: $app: $rows rows laid out clear of each other"
+}
+
+status=0
+# Not strict: the mailbox harness already logs "Unable to assign [undefined] to bool" (ThreadRow.qml:15).
+check mailbox check-list-layout.qml || status=1
+check chat check-sidebar-layout.qml strict || status=1
+exit $status
