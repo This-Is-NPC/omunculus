@@ -162,7 +162,11 @@ All are QML on Quickshell and share `apps/kit`:
   `curl` or saves its answer into a file, posts a message with files through
   `post-with-files` and saves and opens an attached file through
   `open-attachment`, the scripts beside it, `AgentImages`, which keeps the
-  agents' images in Quickshell's cache, and `Requests.js`, the helpers
+  agents' images in Quickshell's cache, `EventStream`, which reads a
+  WebSocket through `curl` and gives its JSON events, `Registry`, which reads
+  the projects the server lists with each one's works, setup, conversations
+  and summaries, kept current from their streams, for the pages that list
+  projects and their state, and `Requests.js`, the helpers
   that read a request's status and participants, the decisions it gathers
   from below and the option a reply chose, the request holding a question
   as it climbs and the works it climbed from, whether the harness opened it
