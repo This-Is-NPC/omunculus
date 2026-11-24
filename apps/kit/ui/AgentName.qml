@@ -1,7 +1,7 @@
 import QtQuick
 
 // AgentName is an agent as the hierarchy shows it everywhere: its dot and its
-// name, tracked, both in the agent's own `tone` (Omunculus.toneOf). Without
+// name, tracked, both in the agent's own `tone` (the app's toneOf). Without
 // the dot (`dot: false`) it is the name alone, for a row whose mark column
 // already holds the dot. It is as wide as its name, at most `limit`, the name
 // eliding to fit; give `limit` the room its place has.

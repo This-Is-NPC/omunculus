@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "kit/client/Tree.js" as Tree
-import "kit/ui/Breakpoints.js" as Breakpoints
-import "kit/ui"
+import "../client/Tree.js" as Tree
+import "../ui/Breakpoints.js" as Breakpoints
+import "../ui"
 
 // TreeOutline is the works as indented lineage rows (WorkLines), the chart's
 // tree in the grammar of the chat: you and the agent that talks with you at
@@ -10,6 +10,9 @@ import "kit/ui"
 // works as lanes. A row chosen emits chosen(work).
 ListView {
   id: outline
+
+  // What it reads from the app: progress, and what WorkLines reads.
+  required property var app
 
   // The work picked.
   property string picked: ""
@@ -21,13 +24,14 @@ ListView {
   readonly property real unit: Breakpoints.tight(width) ? Theme.size.mark : Theme.size.gutter
   clip: true
   boundsBehavior: Flickable.StopAtBounds
-  model: Tree.stream({ progress: Omunculus.progress, opened: folds, lead: true })
+  model: Tree.stream({ progress: outline.app.progress, opened: folds, lead: true })
     .filter(row => ["you", "front", "work", "fold", "fork"].includes(row.kind))
   Accessible.role: Accessible.Tree
   Accessible.name: "the works"
 
   delegate: WorkLines {
     required property var modelData
+    app: outline.app
     row: modelData
     width: outline.width
     unit: outline.unit

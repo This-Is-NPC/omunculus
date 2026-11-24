@@ -8,6 +8,7 @@ import "kit/client/Time.js" as Time
 import "kit/ui/Breakpoints.js" as Breakpoints
 import "kit/ui/focus.js" as Focus
 import "kit/ui"
+import "kit/views"
 
 // TimelineView is the chat: the conversation as a lineage stream, the rows of
 // Tree.stream. What you and the agent you write to said come first, in time
@@ -428,6 +429,7 @@ Item {
       Component {
         id: lines
         WorkLines {
+          app: Omunculus
           row: entry.row
           width: entry.width
           unit: root.unit
@@ -496,6 +498,7 @@ Item {
           Component {
             id: card
             RequestDecision {
+              app: Omunculus
               key: entry.row.id
               stamp: request ? Time.clock(request.created_at, Date.now()) : ""
               collapsible: true
@@ -541,6 +544,7 @@ Item {
       Component {
         id: speech
         SpeechTurn {
+          app: Omunculus
           width: parent ? parent.width : 0
           who: entry.record.who
           text: entry.record.text
@@ -557,6 +561,7 @@ Item {
       Component {
         id: teamNote
         TeamNote {
+          app: Omunculus
           width: parent ? parent.width : 0
           who: entry.record.who
           text: entry.record.text
@@ -569,6 +574,7 @@ Item {
       Component {
         id: turn
         AgentTurn {
+          app: Omunculus
           width: parent ? parent.width : 0
           run: entry.record.key
           who: entry.record.who

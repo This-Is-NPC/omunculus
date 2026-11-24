@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import "kit/ui"
 
 // TreeNode is one agent of the chart: its name in its tone (AgentName) and,
 // unless it is the person, its state as icon and word (StateMark). Working

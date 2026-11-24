@@ -1,10 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Calls.js" as Calls
-import "kit/client/Phrases.js" as Phrases
-import "kit/client/Progress.js" as Progress
-import "kit/ui"
+import "../client/Calls.js" as Calls
+import "../client/Phrases.js" as Phrases
+import "../client/Progress.js" as Progress
+import "../ui"
 
 // ToolCalls is what one run called, as a group under its words: system rows,
 // the log and not a message, dim and small, the step mark in the rows' mark
@@ -21,6 +21,9 @@ import "kit/ui"
 // hooks that ran without trouble are one row.
 Column {
   id: group
+
+  // What it reads from the app: me, noted, requests, toneOf().
+  required property var app
 
   // The run's steps, each {name, ok, text, args, output, outcome, hook?}.
   required property var steps
@@ -47,9 +50,9 @@ Column {
   readonly property var lone: count === 1 && summary.failed === 0 ? steps.find(step => !step.outcome && !step.hook) || null : null
   // A lone reply is named by whom it answers; the person's answers passed on
   // to a teammate say so.
-  readonly property var answered: lone && lone.name === "reply" ? Omunculus.requests.find(request => request.id === (lone.args || {}).request_id) || null : null
+  readonly property var answered: lone && lone.name === "reply" ? group.app.requests.find(request => request.id === (lone.args || {}).request_id) || null : null
   readonly property string loneText: !lone ? ""
-    : answered ? Phrases.replied(answered.requester && answered.requester.agent || "", Progress.given(Omunculus.requests, answered, Omunculus.noted, Omunculus.me))
+    : answered ? Phrases.replied(answered.requester && answered.requester.agent || "", Progress.given(group.app.requests, answered, group.app.noted, group.app.me))
     : Phrases.did(lone.name, lone.args)
   readonly property string failedPrefix: summary.failed + " failed"
   readonly property var header: Progress.fit([
@@ -101,7 +104,7 @@ Column {
           // A delegate torn down has no parent.
           anchors.verticalCenter: parent ? parent.verticalCenter : undefined
           text: (index > (group.who !== "" ? 1 : 0) ? "· " : "") + modelData
-          color: agent ? Omunculus.toneOf(group.who)
+          color: agent ? group.app.toneOf(group.who)
             : modelData.startsWith(group.failedPrefix) && group.summary.failed > 0 ? Theme.error
             : pointer.containsMouse ? Theme.foreground : Theme.dim
           font.pixelSize: Theme.type.log.size

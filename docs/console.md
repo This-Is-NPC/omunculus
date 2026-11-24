@@ -41,7 +41,10 @@ Every time shown is local, formatted by the kit's `Time.js`: a chat stamp is
 "21:59" today, "Yesterday 21:59" or "03 Nov 21:59".
 
 The theme and the controls more than one app uses are in `apps/kit/ui`, a
-copy of eco's overlay, Omarchy's voice session app. Every request goes
+copy of eco's overlay, Omarchy's voice session app, and the conversation's
+views (`Composer`, the turns, `RequestDecision`, `TreeOutline`, `CostView`,
+`ArtifactsView`, `JobsTable`) in `apps/kit/views`, which the console gives its
+state as their `app` property. Every request goes
 through `apps/kit/client`'s `Http`, which finds the scripts beside it. Each
 app reaches the kit through its `kit` link to `apps/kit/`, since Quickshell
 imports only from within the folder it runs.

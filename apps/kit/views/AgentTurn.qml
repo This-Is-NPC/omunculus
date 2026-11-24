@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Progress.js" as Progress
-import "kit/ui"
+import "../client/Progress.js" as Progress
+import "../ui"
 
 // AgentTurn is one run of an agent in the conversation. One that speaks is a
 // line of chat: on the left, under a heading of the agent's tone dot, its
@@ -17,6 +17,9 @@ import "kit/ui"
 // them or shows the run's work in the log.
 Item {
   id: turn
+
+  // What it reads from the app: closed(), copy(), inline(), openAttachment(), runs, runStarts, tick, toneOf(), and what ToolCalls reads.
+  required property var app
 
   // The run, and the work it ran on ("" for the conversation's own).
   required property string run
@@ -38,16 +41,16 @@ Item {
   readonly property var lines: JSON.parse(steps)
   readonly property var attached: JSON.parse(files)
   // When the run started and ended, in seconds; the end is 0 while it is open.
-  readonly property real started: Omunculus.runStarts[run] || 0
+  readonly property real started: turn.app.runStarts[run] || 0
   readonly property real ended: {
-    const record = Omunculus.runs.find(item => item.id === run)
+    const record = turn.app.runs.find(item => item.id === run)
     return record && record.finished_at ? Date.parse(record.finished_at) / 1000 : 0
   }
   readonly property string worked: started <= 0 ? ""
-    : streaming ? "Working " + Progress.span(Omunculus.tick - started)
+    : streaming ? "Working " + Progress.span(turn.app.tick - started)
     : ended > 0 ? "Worked " + Progress.span(ended - started) : ""
   readonly property string said: text + (partial !== "" ? (text !== "" ? "\n\n" : "") + partial : "")
-  readonly property color tone: Omunculus.toneOf(who)
+  readonly property color tone: turn.app.toneOf(who)
   // A run that has said and done nothing so far leaves no trace in the
   // conversation; the live line says that the team works.
   readonly property bool empty: said === "" && lines.every(line => line.hook && line.ok) && attached.length === 0
@@ -117,7 +120,7 @@ Item {
         width: Math.min(implicitWidth, turn.widest - 2 * turn.inset)
         // Drawn as it is while it streams, with its open marks closed, so the
         // words already read never move.
-        source: Omunculus.inline(turn.streaming ? Omunculus.closed(turn.said) : turn.said)
+        source: turn.app.inline(turn.streaming ? turn.app.closed(turn.said) : turn.said)
         color: Theme.foreground
         font.pixelSize: Theme.type.body.size
         lineHeight: Theme.type.body.lineHeight
@@ -135,12 +138,13 @@ Item {
         delegate: FileChip {
           required property var modelData
           file: modelData
-          onClicked: Omunculus.openAttachment(modelData)
+          onClicked: turn.app.openAttachment(modelData)
         }
       }
     }
 
     ToolCalls {
+      app: turn.app
       // Under words, the rows keep the bubble's measure; alone, the thread's width.
       width: turn.speaks ? turn.widest : turn.width
       steps: turn.lines
@@ -171,7 +175,7 @@ Item {
     MenuPopup {
       id: menu
       entries: [{ icon: "copy", text: "COPY" }, { icon: "list", text: "SHOW IN LOG" }]
-      onPicked: index => index === 0 ? Omunculus.copy(turn.text) : turn.logged(turn.work)
+      onPicked: index => index === 0 ? turn.app.copy(turn.text) : turn.logged(turn.work)
     }
   }
 }

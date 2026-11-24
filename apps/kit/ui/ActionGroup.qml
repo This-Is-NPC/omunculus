@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import "kit/ui"
 
 // ActionGroup holds the actions of one pending item, together under a
 // hairline: its buttons wrap inside the item at any width, each whole.

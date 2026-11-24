@@ -5,6 +5,7 @@ import "kit/client/Progress.js" as Progress
 import "kit/client/Tree.js" as Tree
 import "kit/ui/Breakpoints.js" as Breakpoints
 import "kit/ui"
+import "kit/views"
 
 // TreePage is the TREE page: where the conversation is in its workflow (the
 // stage path of its first work, StagePath), a CHART | OUTLINE toggle, the
@@ -100,6 +101,7 @@ FocusScope {
       onChosen: work => team.picked = work
     }
     TreeOutline {
+      app: Omunculus
       visible: team.flat.length > 0 && team.shape === "outline"
       Layout.fillWidth: true
       Layout.fillHeight: true

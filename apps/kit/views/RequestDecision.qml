@@ -1,13 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Jobs.js" as Jobs
-import "kit/client/Questions.js" as Questions
-import "kit/client/Events.js" as Events
-import "kit/client/Pending.js" as Pending
-import "kit/client/Requests.js" as Requests
-import "kit/ui/focus.js" as Focus
-import "kit/ui"
+import "../client/Jobs.js" as Jobs
+import "../client/Questions.js" as Questions
+import "../client/Events.js" as Events
+import "../client/Pending.js" as Pending
+import "../client/Requests.js" as Requests
+import "../ui/focus.js" as Focus
+import "../ui"
 
 // RequestDecision is one request, wherever it shows, as an item of one of
 // four kinds, each with its icon and word: REVIEW, of an action an account
@@ -44,33 +44,36 @@ import "kit/ui"
 SurfaceFrame {
   id: card
 
+  // What it reads from the app: agent, copy(), escalate(), fold(), folded, inline(), lastAgent, me, noted, progress, replies, reply(), requests, sending, toneOf(), work(id), workspaceOf(), and what QuestionForm and JobPreview read.
+  required property var app
+
   required property string key
   property string stamp: ""
   // Whether the card offers to close, as when it opened in place of another.
   property bool closable: false
   signal closed()
 
-  readonly property var request: Omunculus.requests.find(item => item.id === key) || null
-  readonly property var answer: Omunculus.replies[key] || null
+  readonly property var request: card.app.requests.find(item => item.id === key) || null
+  readonly property var answer: card.app.replies[key] || null
   readonly property bool open: request !== null && Requests.pending(request)
-  readonly property bool yours: open && Requests.forYou(request, Omunculus.me)
-  readonly property var work: request ? Omunculus.work(request.work_id || "") : null
+  readonly property bool yours: open && Requests.forYou(request, card.app.me)
+  readonly property var work: request ? card.app.work(request.work_id || "") : null
   // The questions it passes on when the harness opened it, each its asker's;
   // its own reason is then only how it came here.
-  readonly property var passed: request && Omunculus.noted[key] ? Requests.passedOn(request) : []
+  readonly property var passed: request && card.app.noted[key] ? Requests.passedOn(request) : []
   // The climb of its asker's works, the way down, the title and what it asks.
-  readonly property var place: Omunculus.workspaceOf(work ? work.workspace || "" : "")
-  readonly property string question: request ? Requests.question(request, Omunculus.noted[key]) : ""
+  readonly property var place: card.app.workspaceOf(work ? work.workspace || "" : "")
+  readonly property string question: request ? Requests.question(request, card.app.noted[key]) : ""
   readonly property var facts: request ? Pending.describe(request, {
-    me: Omunculus.me, flat: Omunculus.progress ? Omunculus.progress.flat : [], front: Omunculus.agent || Omunculus.lastAgent,
-    noted: Omunculus.noted, folder: place.root || "", text: Events.readable(question)
+    me: card.app.me, flat: card.app.progress ? card.app.progress.flat : [], front: card.app.agent || card.app.lastAgent,
+    noted: card.app.noted, folder: place.root || "", text: Events.readable(question)
   }) : null
   readonly property string asker: facts ? facts.asker : ""
   // Who passed it up, from the asker up, and how each level worded it.
   readonly property var climb: request ? Requests.chain(request).reverse() : []
   // The answered request this one repeats, and what you said to it.
-  readonly property var earlier: open ? Requests.repeated(request, Omunculus.requests, Omunculus.replies) : null
-  readonly property var earlierReply: earlier ? Omunculus.replies[earlier.id] : null
+  readonly property var earlier: open ? Requests.repeated(request, card.app.requests, card.app.replies) : null
+  readonly property var earlierReply: earlier ? card.app.replies[earlier.id] : null
   // Which of its own buttons the card offers, from its state and not from
   // their visibility, which follows the column that holds them.
   // A decision is sent by one of its options, which carry the words; SEND
@@ -97,14 +100,14 @@ SurfaceFrame {
   readonly property string formJson: kind === "needs-you" ? JSON.stringify(Questions.parse(question)) : ""
   readonly property var form: formJson === "" ? null : JSON.parse(formJson)
   // Where the answer is: sending, failed, or neither.
-  readonly property string delivery: (Omunculus.sending || {})[key] || ""
+  readonly property string delivery: (card.app.sending || {})[key] || ""
   readonly property bool busy: delivery === "sending"
   // Answered by you or on your behalf, and no longer waiting.
   readonly property bool settled: !open && answer !== null
   // What was done to it, as one sentence with its kind's icon and word
   // (ANSWERED, CHOSE, GRANTED, DENIED); null while it waits.
   readonly property var done: settled && request ? Pending.resolved(request, answer, {
-    flat: Omunculus.progress ? Omunculus.progress.flat : [], text: Events.readable(question), folder: place.root || ""
+    flat: card.app.progress ? card.app.progress.flat : [], text: Events.readable(question), folder: place.root || ""
   }) : null
   // The lines under the title, as [{name, value, tone, detail}]; those that
   // say who and where are `detail`, behind the toggle.
@@ -113,7 +116,7 @@ SurfaceFrame {
   // sends and, from the server, its schedule's next fires and its estimated cost.
   readonly property var proposal: request ? Jobs.proposal(request) : null
   readonly property var fields: !facts ? [] : (proposal ? Jobs.lines(proposal).filter(line => line.detail) : []).concat([
-    { name: "ASKS", value: facts.asker, tone: Omunculus.toneOf(facts.asker), detail: true },
+    { name: "ASKS", value: facts.asker, tone: card.app.toneOf(facts.asker), detail: true },
     { name: "PATH", value: facts.path.join(" › "), detail: true },
     { name: "WORK", value: facts.work, detail: true },
     { name: "UNBLOCKS", value: facts.unblocks, detail: true },
@@ -129,7 +132,7 @@ SurfaceFrame {
   // else by Pending.startsCollapsed.
   property bool collapsible: false
   readonly property bool collapsed: collapsible && request !== null
-    && (Omunculus.folded[key] !== undefined ? Omunculus.folded[key] : Pending.startsCollapsed(request, Omunculus.requests, Omunculus.me))
+    && (card.app.folded[key] !== undefined ? card.app.folded[key] : Pending.startsCollapsed(request, card.app.requests, card.app.me))
 
   // The recommended button of the one decision it gathers, when it has no
   // options of its own.
@@ -190,7 +193,7 @@ SurfaceFrame {
   function decide(option, body, path) {
     chosen = (path || []).join("/") + "|" + option
     sent(Focus.within(Window.activeFocusItem, card))
-    Omunculus.reply(key, option, body, path)
+    card.app.reply(key, option, body, path)
   }
 
   // Answers in words, choosing no option.
@@ -200,7 +203,7 @@ SurfaceFrame {
       return
     chosen = "words"
     sent(Focus.within(Window.activeFocusItem, card))
-    Omunculus.reply(key, "", body)
+    card.app.reply(key, "", body)
   }
 
   // Approves a review with the words as the action's text in place of its own.
@@ -221,7 +224,7 @@ SurfaceFrame {
       return
     chosen = "words"
     sent(Focus.within(Window.activeFocusItem, card))
-    Omunculus.escalate(key, reason)
+    card.app.escalate(key, reason)
   }
 
   // Opens the held action's text to rewrite, in the words box.
@@ -251,8 +254,8 @@ SurfaceFrame {
     const from = of || request
     if (!from)
       return ""
-    const job = Omunculus.work(from.work_id || "")
-    const where = Omunculus.workspaceOf(job ? job.workspace || "" : "")
+    const job = card.app.work(from.work_id || "")
+    const where = card.app.workspaceOf(job ? job.workspace || "" : "")
     return Requests.optionLabel(option, { who: Requests.label(from.requester), stage: job && job.stage ? job.stage : "", folder: where.name || "" })
   }
 
@@ -322,13 +325,13 @@ SurfaceFrame {
           visible: card.collapsible
           name: card.collapsed ? "chevron-down" : "chevron-up"
           tip: card.collapsed ? "expand" : "collapse"
-          onClicked: Omunculus.fold(card.key, !card.collapsed)
+          onClicked: card.app.fold(card.key, !card.collapsed)
         }
         IconButton {
           visible: card.question !== "" && !card.collapsed
           name: "copy"
           tip: "copy the question"
-          onClicked: Omunculus.copy(card.question)
+          onClicked: card.app.copy(card.question)
         }
         ActionMenu {
           visible: card.yours && card.kind !== "review" && !card.collapsed
@@ -387,7 +390,7 @@ SurfaceFrame {
         Layout.fillWidth: true
         Layout.maximumWidth: 620
         visible: card.open && !!card.facts && card.facts.body !== ""
-        source: card.facts ? Omunculus.inline(card.facts.body) : ""
+        source: card.facts ? card.app.inline(card.facts.body) : ""
         color: Theme.foreground
         font.pixelSize: Theme.type.body.size
         lineHeight: Theme.type.body.lineHeight
@@ -398,7 +401,7 @@ SurfaceFrame {
         Layout.fillWidth: true
         Layout.maximumWidth: 620
         visible: card.open && card.kind === "permission" && card.question.trim() !== ""
-        source: Omunculus.inline(Events.readable(card.question))
+        source: card.app.inline(Events.readable(card.question))
         color: card.dim
         font.pixelSize: Theme.type.body.size
         wrapMode: Text.Wrap
@@ -412,6 +415,7 @@ SurfaceFrame {
         active: card.open && card.proposal !== null
         visible: active
         sourceComponent: JobPreview {
+          app: card.app
           fields: card.proposal
           lines: Jobs.lines(card.proposal).filter(line => !line.detail)
           dim: card.dim
@@ -504,7 +508,7 @@ SurfaceFrame {
         visible: card.open && !card.yours
         Label {
           text: decides.decider.toUpperCase()
-          color: Omunculus.toneOf(decides.decider)
+          color: card.app.toneOf(decides.decider)
           font.pixelSize: Theme.type.meta.size
           font.letterSpacing: Theme.type.meta.tracking
         }
@@ -525,7 +529,7 @@ SurfaceFrame {
         Label {
           Layout.alignment: Qt.AlignRight
           text: card.answer ? (card.answer.who === "you" ? "YOU ANSWERED" : card.answer.who.toUpperCase() + " ANSWERED") : ""
-          color: Omunculus.toneOf(card.answer ? card.answer.who : "you")
+          color: card.app.toneOf(card.answer ? card.answer.who : "you")
           font.pixelSize: Theme.type.name.size
           font.letterSpacing: Theme.type.name.tracking
         }
@@ -562,6 +566,7 @@ SurfaceFrame {
         active: card.yours && card.form !== null && !card.escalating
         visible: active
         sourceComponent: QuestionForm {
+          app: card.app
           parsed: card.form
           fill: card.fill
           bleed: Theme.space.inset - card.border.width

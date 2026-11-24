@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/ui"
+import "../ui"
 
 // TeamNote is a note a work's agent left on its work, where it was left: a
 // quoted card, outlined, headed by the quote mark and NOTE FROM and the agent
@@ -14,6 +14,9 @@ import "kit/ui"
 // Prose: an address in it is a link.
 Item {
   id: note
+
+  // What it reads from the app: inline(), toneOf().
+  required property var app
 
   required property string who
   required property string text
@@ -73,7 +76,7 @@ Item {
           Layout.fillWidth: true
           Layout.minimumWidth: 0
           text: note.who.toUpperCase()
-          color: Omunculus.toneOf(note.who)
+          color: note.app.toneOf(note.who)
           font.pixelSize: Theme.type.kicker.size
           font.letterSpacing: Theme.type.kicker.tracking
           elide: Text.ElideRight
@@ -93,7 +96,7 @@ Item {
     Prose {
       id: words
       Layout.fillWidth: true
-      source: Omunculus.inline(note.text)
+      source: note.app.inline(note.text)
       color: Theme.foreground
       font.pixelSize: Theme.type.body.size
       lineHeight: Theme.type.body.lineHeight

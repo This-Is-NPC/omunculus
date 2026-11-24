@@ -1,11 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/client/Artifacts.js" as Artifacts
-import "kit/client/Time.js" as Time
-import "kit/client/Tree.js" as Tree
-import "kit/ui"
-import "kit/ui/Breakpoints.js" as Breakpoints
+import "../client/Artifacts.js" as Artifacts
+import "../client/Time.js" as Time
+import "../client/Tree.js" as Tree
+
+import "../ui/Breakpoints.js" as Breakpoints
+import "../ui"
 
 // ArtifactsView lists the documents the conversation's agents made, BY WORK
 // or BY NAME. By work, each work that made one is a lineage row, as in the
@@ -17,6 +18,9 @@ import "kit/ui/Breakpoints.js" as Breakpoints
 // the file or version. It reads them each time it comes on screen. Esc leaves.
 FocusScope {
   id: view
+
+  // What it reads from the app: base, client, conversationId, openArtifact(), progress, toneOf().
+  required property var app
 
   // Whether the page is on screen.
   property bool shown: false
@@ -35,25 +39,25 @@ FocusScope {
 
   // The works that made a file, as the tree shows them, with their files.
   readonly property var works: {
-    const flat = Omunculus.progress ? Omunculus.progress.flat : []
+    const flat = view.app.progress ? view.app.progress.flat : []
     const opened = {}
     for (const node of flat)
       opened[node.work] = true
-    return Artifacts.byWork(Tree.rows(Omunculus.progress, opened, Artifacts.kept(flat, view.versions)), view.versions)
+    return Artifacts.byWork(Tree.rows(view.app.progress, opened, Artifacts.kept(flat, view.versions)), view.versions)
   }
 
   function open(item) {
     if (item.kind !== "work")
-      Omunculus.openArtifact(item.name, item.version)
+      view.app.openArtifact(item.name, item.version)
   }
 
   function load() {
-    const on = Omunculus.conversationId
+    const on = view.app.conversationId
     if (on === "")
       return
     loading = true
-    Omunculus.client.call("GET", Omunculus.base + "/conversations/" + on + "/artifacts", null, false, data => {
-      if (on !== Omunculus.conversationId)
+    view.app.client.call("GET", view.app.base + "/conversations/" + on + "/artifacts", null, false, data => {
+      if (on !== view.app.conversationId)
         return
       items = data.items
       loading = false
@@ -68,7 +72,7 @@ FocusScope {
   onShownChanged: if (shown) load()
   Component.onCompleted: if (shown) load()
   Connections {
-    target: Omunculus
+    target: view.app
     function onConversationIdChanged() {
       view.items = []
       if (view.shown)
@@ -134,7 +138,7 @@ FocusScope {
           unit: list.unit
           linked: false
           agent: item.front ? item.row.front.agent : item.node ? item.node.agent : ""
-          tone: Omunculus.toneOf(agent)
+          tone: view.app.toneOf(agent)
           title: item.front ? item.row.front.doing : item.node ? item.node.title : ""
           meta: item.work ? item.modelData.files + (item.modelData.files === 1 ? " file" : " files") : ""
           state: item.look ? item.look.state : ""
@@ -232,7 +236,7 @@ FocusScope {
       tip: entry => entry.version.media_type || ""
       stacked: [[0], [1, 2, 3]]
       emptyText: "No document was made in this conversation."
-      onOpened: entry => Omunculus.openArtifact(entry.name, entry.version)
+      onOpened: entry => view.app.openArtifact(entry.name, entry.version)
       onBackRequested: view.leave()
     }
   }

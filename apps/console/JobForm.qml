@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import "kit/client/Jobs.js" as Jobs
 import "kit/ui/Breakpoints.js" as Breakpoints
 import "kit/ui"
+import "kit/views"
 
 // JobForm makes a job, or changes one: its name, the conversation it goes to
 // (a new one for each fire, or a fixed one), the agent or workflow it is sent
@@ -265,6 +266,7 @@ FocusScope {
           Layout.preferredWidth: 1
           title: "preview"
           JobPreview {
+            app: Omunculus
             id: preview
             width: parent.width
             fields: Jobs.formFields(form.draft)
