@@ -189,7 +189,10 @@ All are QML on Quickshell and share `apps/kit`:
   spent, and fits one-line stages and phrases to a width in characters;
   `Tree.js`, which lays those works out as the tree page's rows in the order
   they were made, what shows and what folds, words each work's state and
-  moves through it by key;
+  moves through it by key, and groups the project's works by state for the
+  chat app (`byState`) with the work in focus (`focus`, `inFocus`, `select`);
+  `Chat.js`, the rules the chat app shares: a project's group on the sidebar
+  (`Projects.group`), its chat, and a work's depth and kind;
   `Calls.js`, which groups a run's tool calls into rows and reads the diff
   of an edit or a write from its args; `Phrases.js`, which says a tool call
   in plain words and in brief; `Events.js`, which says any event in one
@@ -199,6 +202,32 @@ All are QML on Quickshell and share `apps/kit`:
   `ToastStack` shows them, with a pinned error while the server does not
   answer, which the three apps use; and `Model.js`, which reads the text a
   model event carries.
+
+The chat app's rules, which the sidebar, the thread and the tree share:
+
+- Project group: from every conversation of the project, "needs-you" when a
+  request waits on you or a work is broken with nobody to take it (its state is
+  `broken`, or it `waits` for nothing it names; a conversation whose last run
+  ended in an error with nothing running counts too), else
+  "working" while a run is open, else "quiet". A project that does not answer
+  is quiet, with the reason "unreachable". Quiet also carries the newest
+  work and its state, and `unread` when that is newer than the stamp the app
+  keeps of the last time the person looked: the server records no read mark.
+- Project chat: the oldest conversation of the project the person may write
+  in; with none, the first message creates one. No server data carries a
+  per-conversation `canWrite`: the app computes it for each conversation and
+  passes `false` when the person may not write there. The works of its other
+  conversations still count in the group and the tree; merging the works,
+  runs and requests of the several conversations is the caller's job.
+- Tree: the project's works in "needs-you" (the same rule as the group:
+  a work waits on you or is broken), "working" and "done". A healthy topic is
+  the chat itself and not an entry: the works below it are. A topic that
+  waits on you or is broken is an entry of its own.
+- Work kind: a work row has no depth. It is the depth of the runs that worked
+  on it (the lowest), else one more than its parent's, 0 for a root. Depth 0
+  is the "topic", the depth-0 agent's own work; below it a work that goes
+  through no workflow is a "round", the coordinator's own work included, and
+  one that goes through a workflow is an "item".
 
 Each app reaches the kit through a `kit` link to `apps/kit/`, since
 Quickshell imports only from within the folder it runs. The kit imports no

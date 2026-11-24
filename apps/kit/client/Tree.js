@@ -2,6 +2,7 @@
 .import "Progress.js" as Progress
 .import "Pending.js" as Pending
 .import "Requests.js" as Requests
+.import "Chat.js" as Chat
 
 // The TREE page's works, from a Progress build: the agent that talks with the
 // person at the root when its works are other agents', each work under the
@@ -47,12 +48,17 @@ function opensAlone(node) {
   return node.parent === "" || Progress.kidsOf(node).some(kid => !Progress.closed(kid.state));
 }
 
+// Whether a work waits on the person: it asks, or passed their answer up.
+function waitsForYou(node) {
+  return node.state === "needs-you" || (node.state === "waiting" && node.waitingOn === "you");
+}
+
 // What a work's state reads in the tree, as {state, text}: its own word, a
 // work waiting on a child or an agent says whom, "WAITING FOR YOU" when it or
 // the question it passed up waits on the person, "WORKING · ROUND 3" once it
 // was sent back.
 function stateOf(node) {
-  if (node.state === "needs-you" || (node.state === "waiting" && node.waitingOn === "you"))
+  if (waitsForYou(node))
     return { state: "needs-you", text: "WAITING FOR YOU" };
   if (node.state === "waiting")
     return { state: "waiting", text: "WAITING FOR " + (node.waitingOn || "the team").toUpperCase() };
@@ -329,4 +335,66 @@ function stream(input) {
       && before.who === row.who && row.at - before.at < (input.pause || 120) && !["note"].includes(row.role) && !["note"].includes(before.role);
   });
   return merged;
+}
+
+// The project's works by state, for the chat app's tree. input: a Progress
+// build of the works of every conversation of the project, and the snapshot
+// ({works, runs}) it was built from, which holds each work's workflow and
+// stage. Merging the works, runs and requests of the project's several
+// conversations into both is the caller's job. A healthy topic (the depth-0
+// agent's own work) is the chat itself: its works are the entries, each with
+// the agents below it; a topic that waits on you or is broken is an entry
+// itself, in "needs-you", and a root that is no topic is an entry too.
+// Returns {"needs-you", working, done}, each a list of nodes {work, title,
+// assignee, agent, kind, workflow, stage, state, depth, waitsForYou, broken,
+// kids}, in the order they were made. An entry is "needs-you" when a work in
+// its branch waits on you or is broken (`Chat.broken`, the same rule as the
+// project group), else "working" while one is not closed, else "done".
+function byState(progress, snapshot) {
+  const groups = { "needs-you": [], working: [], done: [] };
+  if (!progress) return groups;
+  const depths = Chat.depths(snapshot);
+  const rows = {};
+  for (const work of snapshot.works) rows[work.id] = work;
+  const make = node => {
+    const row = rows[node.work] || {};
+    return {
+      work: node.work, title: node.title, assignee: row.assignee || node.agent, agent: node.agent,
+      kind: Chat.kindAt(row, depths[node.work]), workflow: row.workflow || "", stage: row.stage || "",
+      state: node.state, depth: depths[node.work], waitsForYou: waitsForYou(node), broken: Chat.broken(row),
+      kids: kids(node).map(make)
+    };
+  };
+  const needs = entry => entry.waitsForYou || entry.broken || entry.kids.some(needs);
+  const open = entry => !Progress.closed(entry.state) || entry.kids.some(open);
+  const place = entry => groups[needs(entry) ? "needs-you" : open(entry) ? "working" : "done"].push(entry);
+  progress.roots.slice().sort((a, b) => a.created - b.created).forEach(root => {
+    const entry = make(root);
+    if (entry.kind === "topic" && !entry.waitsForYou && !entry.broken) entry.kids.forEach(place);
+    else place(entry);
+  });
+  return groups;
+}
+
+// The ids of a work and every work below it in the groups of `byState`, the
+// work in focus; null for "" or a work not in them: nothing is focused.
+function focus(groups, id) {
+  let found = null;
+  const walk = (entry, inside) => {
+    const here = inside || entry.work === id;
+    if (here) found = (found || []).concat([entry.work]);
+    entry.kids.forEach(kid => walk(kid, here));
+  };
+  if (id !== "") Object.values(groups).forEach(list => list.forEach(entry => walk(entry, false)));
+  return found;
+}
+
+// Whether `work` shows under the focus `ids` of `focus`: all do while none.
+function inFocus(ids, work) {
+  return ids === null || ids.includes(work);
+}
+
+// The work in focus after the person picks `id`: picking it again lets go.
+function select(current, id) {
+  return current === id ? "" : id;
 }

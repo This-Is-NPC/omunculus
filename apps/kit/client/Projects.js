@@ -1,6 +1,7 @@
 .pragma library
 .import "Requests.js" as Requests
 .import "Questions.js" as Questions
+.import "Chat.js" as Chat
 
 // The projects of a server's registry and their conversations as the start,
 // the projects page and the conversations page list them, from what was read
@@ -178,4 +179,36 @@ function meta(row, last, budget, separator) {
     [row.conversations + " conv."].concat(needs, failed)
   ].map(parts => parts.join(separator));
   return candidates.find(text => text.length <= budget) || candidates[candidates.length - 1];
+}
+
+// The group a project is in on the chat app's sidebar, from every conversation
+// of it. `project`: {reachable, conversations, works, summaries (conversation
+// id -> summary), seen (the stamp the person last looked at it, "" never)}.
+// Returns {group, reason, unread, last, reading}: `group` is "needs-you" when
+// a request waits on you or a work is broken with nobody to take it
+// (`Chat.broken` on the project's works; a conversation whose last run ended
+// in an error with nothing running counts too, which the works do not tell),
+// else "working" while a run is open, else "quiet"; a project whose socket
+// did not answer is "quiet" with reason "unreachable". `last` is {at, text},
+// the newest work and the state it is in, else the newest conversation;
+// `unread` is whether it is newer than `seen`; both are meaningful for quiet.
+// `reading` is set while a summary is not read: that group may be wrong.
+function group(project) {
+  const conversations = project.conversations || [];
+  const works = (project.works || []).filter(work => work.updated_at);
+  const newest = works.reduce((best, work) => !best || work.updated_at > best.updated_at ? work : best, null);
+  const opened = conversations.filter(each => each.created_at)
+    .reduce((best, each) => !best || each.created_at > best.created_at ? each : best, null);
+  const last = newest ? { at: newest.updated_at, text: (newest.title ? newest.title + " · " : "") + newest.state }
+    : opened ? { at: opened.created_at, text: "Conversation started" } : { at: "", text: "" };
+  const states = conversations.map(each => state((project.summaries || {})[each.id] || null));
+  const reading = project.reachable && (!project.conversations || states.includes(""));
+  const named = (name, reason) => ({
+    group: name, reason: reason, unread: name === "quiet" && reason === "" && last.at !== "" && last.at > (project.seen || ""),
+    last: last, reading: reading
+  });
+  if (!project.reachable) return named("quiet", "unreachable");
+  if (states.some(each => each === "needs-you" || each === "failed") || (project.works || []).some(Chat.broken)) return named("needs-you", "");
+  if (states.includes("working")) return named("working", "");
+  return named("quiet", "");
 }
