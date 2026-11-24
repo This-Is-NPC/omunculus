@@ -53,17 +53,34 @@ import "kit/ui"
 // idempotent, done, failed)` and `base`, for what no member gives. It calls
 // `openArtifact(name, version)` and `copy(text)`, and the kit's views it draws
 // (TreeOutline, ArtifactsView, CostView, JobsTable) call the rest.
-// What it shows now is that the tab has nothing to show yet.
+// TREE is PanelTree, FILES PanelFiles, COST PanelCost and JOBS PanelJobs: each
+// the kit's view over `talk`, only the open tab loaded.
 Item {
   anchors.fill: parent
 
-  Label {
-    anchors { fill: parent; margins: Theme.space.page }
-    horizontalAlignment: Text.AlignHCenter
-    verticalAlignment: Text.AlignVCenter
-    wrapMode: Text.WordWrap
-    text: "Nothing to show yet in " + Omunculus.panelTab.toUpperCase() + "."
-    color: Theme.dim
-    font.pixelSize: Theme.type.log.size
+  // Whether the project has conversations besides the chat, whose files and
+  // cost the tab does not cover.
+  readonly property bool others: (Omunculus.registry.boardConversations[Omunculus.project] || []).length > 1
+
+  ColumnLayout {
+    anchors.fill: parent
+    spacing: Theme.space.tight
+
+    Label {
+      visible: parent.parent.others && ["files", "cost"].includes(Omunculus.panelTab)
+      Layout.fillWidth: true
+      Layout.margins: Theme.space.inset
+      Layout.bottomMargin: 0
+      wrapMode: Text.WordWrap
+      text: "Covers the chat's conversation only."
+      color: Theme.dim
+      font.pixelSize: Theme.type.meta.size
+    }
+    Loader {
+      Layout.fillWidth: true
+      Layout.fillHeight: true
+      Layout.margins: Omunculus.panelTab === "tree" ? 0 : Theme.space.inset
+      source: ({ tree: "PanelTree.qml", files: "PanelFiles.qml", cost: "PanelCost.qml", jobs: "PanelJobs.qml" })[Omunculus.panelTab] || ""
+    }
   }
 }
