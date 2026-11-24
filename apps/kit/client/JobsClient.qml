@@ -7,7 +7,8 @@ import QtQuick
 QtObject {
   id: root
 
-  // The project's client, a Project.
+  // What the jobs are read through: a Project or a Conversation, anything with
+  // `project`, `socket`, `base`, `http` and `call()`.
   property var client: null
   // The jobs the window may read, each with its totals, and whether they were read.
   property var items: []

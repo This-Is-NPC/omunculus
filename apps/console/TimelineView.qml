@@ -429,7 +429,7 @@ Item {
       Component {
         id: lines
         WorkLines {
-          app: Omunculus
+          app: Omunculus.talk
           row: entry.row
           width: entry.width
           unit: root.unit
@@ -498,7 +498,7 @@ Item {
           Component {
             id: card
             RequestDecision {
-              app: Omunculus
+              app: Omunculus.talk
               key: entry.row.id
               stamp: request ? Time.clock(request.created_at, Date.now()) : ""
               collapsible: true
@@ -544,7 +544,7 @@ Item {
       Component {
         id: speech
         SpeechTurn {
-          app: Omunculus
+          app: Omunculus.talk
           width: parent ? parent.width : 0
           who: entry.record.who
           text: entry.record.text
@@ -561,7 +561,7 @@ Item {
       Component {
         id: teamNote
         TeamNote {
-          app: Omunculus
+          app: Omunculus.talk
           width: parent ? parent.width : 0
           who: entry.record.who
           text: entry.record.text
@@ -574,7 +574,7 @@ Item {
       Component {
         id: turn
         AgentTurn {
-          app: Omunculus
+          app: Omunculus.talk
           width: parent ? parent.width : 0
           run: entry.record.key
           who: entry.record.who

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "kit/client/Projects.js" as Projects
+import "kit/client/Usage.js" as Usage
 import "kit/ui"
 
 // A render loop of the chat's sidebar at 390 px: projects arrive in every state
@@ -9,9 +10,10 @@ import "kit/ui"
 // leave, and a second after each burst every row must sit under the one above
 // it, inside the sidebar, and clear of the group titles. Prints
 // "RESULT <rows checked> <faults>". Then the screens: a project from
-// the three-depth snapshot (CHAT_SNAPSHOT) is picked, each tab of the panel is
+// the three-depth snapshot (CHAT_SNAPSHOT) is picked, its chat's conversation
+// takes that snapshot as the server's would arrive, each tab of the panel is
 // opened, then on a medium window and on a phone (a tab switched in the sheet), so
-// the whole window, Thread and Panel included, loads;
+// the whole window, Thread and Panel included, loads with works at three depths;
 // scripts/check-list-layout fails on any QML error in the log. A view that
 // needs more state feeds it in `depth()` below.
 ShellRoot {
@@ -141,6 +143,7 @@ ShellRoot {
     }
 
     FileView { id: snapshotFile; path: Quickshell.env("CHAT_SNAPSHOT"); blockLoading: true; printErrors: false }
+    FileView { id: eventsFile; path: Quickshell.env("CHAT_EVENTS"); blockLoading: true; printErrors: false }
     readonly property string depthId: "three-depth"
     property int stage: 0
 
@@ -155,6 +158,61 @@ ShellRoot {
       registry.summaries = { [snapshot.conversation.id]: Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }) }
       registry.unreachable = {}
       Omunculus.seen = { [depthId]: "" }
+    }
+
+    // Everything the thread and the panel read is fed here, from two fixtures
+    // (test/support/fixtures/three_depth_snapshot.json and
+    // three_depth_events.json: events, the pending request, an inbox note, a
+    // usage and two jobs), by the paths the app takes: the history through
+    // `handle` as `open` replays it, the snapshot through `take`. A view that
+    // needs more data gets it from those fixtures, not from edits here. What a
+    // view fetches itself with `talk.call` (the artifacts list) is not fed.
+    function feed() {
+      const snapshot = JSON.parse(snapshotFile.text())
+      const more = JSON.parse(eventsFile.text())
+      const talk = Omunculus.talk
+      // The sockets here answer nothing, so the chat's own `open` fails and
+      // closes it: the reset it makes is made here.
+      if (Omunculus.conversationId !== snapshot.conversation.id) {
+        faults++
+        console.log("FAULT the project's chat is", Omunculus.conversationId, "not", snapshot.conversation.id)
+        return
+      }
+      talk.clear(snapshot.conversation.id)
+      talk.replaying = true
+      more.events.forEach(event => talk.handle(event))
+      talk.replaying = false
+      talk.loaded = true
+      talk.replayed()
+      talk.take(Object.assign({}, snapshot, { requests: more.requests, inbox: more.inbox }))
+      talk.spend = Usage.spend(more.usage)
+      talk.jobs.items = more.jobs
+      talk.jobs.loaded = true
+      treeCheck.start()
+    }
+
+    // How many levels the panel's tree has under `list`.
+    function levels(list) {
+      return list.reduce((deepest, entry) => Math.max(deepest, 1 + win.levels(entry.kids)), 0)
+    }
+    Timer {
+      id: treeCheck
+      interval: 400
+      onTriggered: {
+        const snapshot = JSON.parse(snapshotFile.text())
+        const groups = Object.values(Omunculus.tree)
+        const deepest = groups.reduce((most, list) => Math.max(most, win.levels(list)), 0)
+        const talk = Omunculus.talk
+        if (talk.thread("").count === 0 || talk.spend.total.usd <= 0 || talk.jobs.items.length === 0 || talk.requests.length === 0) {
+          win.faults++
+          console.log("FAULT the events did not reach the chat: entries", talk.thread("").count, "jobs", talk.jobs.items.length)
+        }
+        if (!Omunculus.talk.progress || Omunculus.talk.works.length !== snapshot.works.length || Omunculus.talk.prompts.length !== snapshot.prompts.length
+            || Omunculus.talk.runs.length !== snapshot.runs.length || deepest < 2 || !Omunculus.projectProgress) {
+          win.faults++
+          console.log("FAULT the fixture did not reach the chat: works", Omunculus.talk.works.length, "tree levels", deepest)
+        }
+      }
     }
 
     function resize(width) {
@@ -172,6 +230,8 @@ ShellRoot {
         depth()
         Omunculus.pick(depthId)
       } else if (at <= 4) {
+        if (at === 1)
+          feed()
         Omunculus.togglePanel(tabs[at - 1])
       } else if (at === 5) {
         Omunculus.closePanel()
@@ -185,6 +245,7 @@ ShellRoot {
       } else if (at === 8) {
         Omunculus.pick(depthId)
       } else if (at === 9) {
+        feed()
         Omunculus.togglePanel("tree")
       } else if (at === 10) {
         Omunculus.togglePanel("cost")

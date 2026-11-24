@@ -58,7 +58,7 @@ run = "scripts/check-format"
 [tasks."check:layout"]
 description = "Check that the mailbox's thread list and the chat's project sidebar lay no row over another: a headless render loop of each at 390 px, then the chat picks a project, opens each tab of its panel and does the same on a phone, failing on any QML error"
 run = "scripts/check-list-layout"
-sources = ["apps/chat/*.qml", "apps/mailbox/*.qml", "apps/kit/client/*.js", "apps/kit/ui/*.qml", "apps/kit/views/*.qml", "scripts/check-list-layout", "scripts/check-list-layout.qml", "scripts/check-sidebar-layout.qml", "scripts/qml-errors", "test/support/fixtures/three_depth_snapshot.json"]
+sources = ["apps/chat/*.qml", "apps/mailbox/*.qml", "apps/kit/client/*.js", "apps/kit/client/*.qml", "apps/kit/ui/*.qml", "apps/kit/views/*.qml", "scripts/check-list-layout", "scripts/check-list-layout.qml", "scripts/check-sidebar-layout.qml", "scripts/qml-errors", "test/support/fixtures/three_depth_snapshot.json", "test/support/fixtures/three_depth_events.json"]
 
 [tasks."check:links"]
 description = "Check that every relative link, image and anchor of the documentation resolves"

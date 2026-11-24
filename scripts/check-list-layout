@@ -4,7 +4,7 @@
 # 390 px under quickshell, headless: rows arrive, change height, move and
 # leave, and each settled row must clear the one above it and the section
 # titles (scripts/check-list-layout.qml, scripts/check-sidebar-layout.qml).
-# The chat's loop then picks a project from a synthetic snapshot, opens each tab
+# The chat's loop then picks a project from a synthetic snapshot and events, opens each tab
 # of the panel and repeats on a phone, so the files loaded then are loaded, and
 # fails on any QML error in its log (scripts/qml-errors).
 set -euo pipefail
@@ -28,6 +28,7 @@ check() {
   cp "$root/scripts/$harness" "$dir/app/shell.qml"
 
   CHAT_SNAPSHOT=$root/test/support/fixtures/three_depth_snapshot.json \
+    CHAT_EVENTS=$root/test/support/fixtures/three_depth_events.json \
     XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config XDG_STATE_HOME=$dir/state XDG_CACHE_HOME=$dir/cache \
     QT_QPA_PLATFORM=offscreen OMUNCULUS_SOCKET= NO_COLOR=1 \
     timeout 60 quickshell --no-color --path "$dir/app" >"$dir/log" 2>&1 || true

@@ -42,7 +42,7 @@ ModalDialog {
         contentHeight: card.implicitHeight
 
         RequestDecision {
-          app: Omunculus
+          app: Omunculus.talk
           id: card
           width: scroll.width
           key: dialog.key

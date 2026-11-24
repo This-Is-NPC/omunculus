@@ -30,6 +30,22 @@ defmodule Omunculus.GuiEventsTest do
     """)
   end
 
+  test "streamed Markdown closes its open marks and inline code loses its marks" do
+    run!("""
+    const closes = (text, want) => check(Events.closed(text) === want, text, Events.closed(text));
+    closes("plain words", "plain words");
+    closes("```js\\nlet a", "```js\\nlet a\\n```");
+    closes("```js\\nlet a\\n```", "```js\\nlet a\\n```");
+    closes("some **bold", "some **bold**");
+    closes("some `code", "some `code`");
+    closes("done **", "done");
+    closes("done `  ", "done");
+    closes("a **b** and `c`", "a **b** and `c`");
+    check(Events.inline("run `ls` now") === "run ls now", "inline", Events.inline("run `ls` now"));
+    check(Events.inline("a `b\\nc` d") === "a `b\\nc` d", "a mark across lines stays", "");
+    """)
+  end
+
   test "a model event's calls are read from every message shape" do
     run!("""
     const names = body => JSON.stringify(Model.calls(body));

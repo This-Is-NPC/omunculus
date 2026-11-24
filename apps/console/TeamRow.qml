@@ -164,7 +164,7 @@ Item {
       active: row.decidable && row.open && row.pending && row.deciding
       visible: active
       sourceComponent: RequestDecision {
-        app: Omunculus
+        app: Omunculus.talk
         key: row.key
         stamp: row.stamp
         closable: true

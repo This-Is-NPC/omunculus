@@ -22,6 +22,37 @@ import "kit/ui"
 //   me, client    who the person is, and the project client
 //   phone, size   the breakpoint flags: `phone` under 700 px, `size` "wide",
 //                 "medium" or "narrow"
+//   projectWorks  the works of every conversation of the project, the chat's
+//                 from `talk` and the others' from the registry; plain data
+//   tree          the project's works by state, as Tree.byState gives them,
+//                 {"needs-you", working, done}, kept current; it is built
+//                 from `projectWorks` with the chat's runs and requests only
+//   projectProgress where those works are (Conversation.derive), the progress
+//                 a TreeOutline draws: one outline per group, `app:
+//                 Omunculus.talk`, `progress: Omunculus.projectProgress`,
+//                 `roots: group.map(entry => entry.work)`
+//                 The project's other conversations have no runs or requests
+//                 here: their works' depth comes from the parent chain and
+//                 what they ask of the person is not seen in the tree.
+//                 COST, FILES and the artifacts cover the chat's conversation
+//                 only. What the panel shows reads `talk.conversationId` and
+//                 `talk.loaded`, not the singleton's `conversationId`.
+//                 Opening JOBS, the panel calls `talk.jobs.load()`.
+//   talk          the chat's conversation, the kit's Conversation
+//                 (kit/client/Conversation.qml): the one `app` of every kit
+//                 view drawn here (`app: Omunculus.talk`). The singleton opens
+//                 it on the project's chat and closes it when the project
+//                 changes or the person leaves; this file never opens,
+//                 closes or clears it.
+// From `talk` the panel reads: conversationId, `progress` (where the chat's
+// works are, null until derived), `works`, `work(id)`, `runs`, `requests`,
+// `spend` (what the chat used and cost, {agents, works, total}, read once
+// it is open), `tokens(count)`, `toneOf(name)`,
+// `workspaceOf(name)`, `jobs` (the kit's JobsClient: `items`, `loaded`,
+// `load()`, `find(ref)`, `history(ref, done)`), `call(method, path, body,
+// idempotent, done, failed)` and `base`, for what no member gives. It calls
+// `openArtifact(name, version)` and `copy(text)`, and the kit's views it draws
+// (TreeOutline, ArtifactsView, CostView, JobsTable) call the rest.
 // What it shows now is that the tab has nothing to show yet.
 Item {
   anchors.fill: parent

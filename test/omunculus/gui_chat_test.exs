@@ -229,4 +229,15 @@ defmodule Omunculus.GuiChatTest do
     check(sick["needs-you"].map(entry => entry.work).join() === "t", "a broken topic is an entry", sick);
     """)
   end
+
+  test "a tree of some works keeps them as its roots, with what they handed down" do
+    run!("""
+    const whole = progress(snapshot.runs);
+    const part = Tree.within(whole, [coordinator, "no-such-work"]);
+    check(part.roots.length === 1 && part.roots[0].work === coordinator, "one root, the unknown left out", part.roots.map(node => node.work));
+    check(Tree.kids(part.roots[0]).some(node => node.work === checker), "its works below stay", "");
+    check(part.flat === whole.flat && whole.roots.length === 1, "the whole is not changed", whole.roots.length);
+    check(Tree.within(null, [root]) === null, "no progress, none", "");
+    """)
+  end
 end

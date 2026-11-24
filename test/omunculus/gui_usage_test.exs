@@ -134,4 +134,19 @@ defmodule Omunculus.GuiUsageTest do
 
     assert {"", 0} = GuiModules.run(["Usage"], script)
   end
+
+  test "token counts read in thousands and millions" do
+    script = """
+    const expect = (got, want) => { if (got !== want) throw Error(JSON.stringify(got) + " != " + JSON.stringify(want)); };
+    expect(Usage.tokens(0), "0");
+    expect(Usage.tokens(950), "950");
+    expect(Usage.tokens(1000), "1k");
+    expect(Usage.tokens(12400), "12k");
+    expect(Usage.tokens(999999), "1000k");
+    expect(Usage.tokens(1000000), "1.0M");
+    expect(Usage.tokens(5700000), "5.7M");
+    """
+
+    assert {"", 0} = GuiModules.run(["Usage"], script)
+  end
 end

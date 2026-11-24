@@ -266,7 +266,7 @@ FocusScope {
           Layout.preferredWidth: 1
           title: "preview"
           JobPreview {
-            app: Omunculus
+            app: Omunculus.talk
             id: preview
             width: parent.width
             fields: Jobs.formFields(form.draft)

@@ -19,10 +19,15 @@ the registry opens from PROJECTS.
 
 The `Omunculus` singleton holds the project as the window sees it and makes
 every request through `curl` on the project's local socket. Views only bind
-that singleton. The conversation's event stream is `curl` on its WebSocket,
+that singleton. The conversation on screen is the kit's `Conversation`
+(`apps/kit/client/Conversation.qml`, `Omunculus.talk`), which the singleton
+creates on the window's project and hands to the kit's views as their `app`;
+the singleton forwards the names the console's pages read of it. The
+conversation's event stream is `curl` on its WebSocket,
 whose frames the kit's `EventStream` splits into events. It reads the snapshot again
 after each event. Every event is also a row of `eventLog` (`EventLog`, a
-`ListModel`), taken at any rate and moved into the rows by a 150 ms timer, so
+`ListModel`, which the singleton feeds from the conversation's `recorded`
+signal), taken at any rate and moved into the rows by a 150 ms timer, so
 a burst costs one layout; it is emptied for another conversation. From the
 state it derives, soon after each change, the `progress` (the kit's
 `Progress.build`): the conversation's state, one node per work nested under
@@ -698,7 +703,7 @@ project's level, third in its rail after CONVERSATIONS and BOARD (the digit 3
 and the IPC page `jobs` choose them); a job's page and the form are entered
 from JOBS or, for the form, from a conversation, and BACK restores where each
 was opened from. Every read and action goes through the project's jobs routes
-([the server](server.md#jobs)) by `JobsClient`, as the window's actor with
+([the server](server.md#jobs)) by the kit's `JobsClient`, as the window's actor with
 the channel `console`; a refusal shows in the server's own words, in a toast, or, in the
 form, under CREATE. What the pages say of a job is derived in
 `apps/kit/client/Jobs.js` (the schedule in words, the states, the figures, the

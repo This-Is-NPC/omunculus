@@ -7,15 +7,17 @@ import "kit/client/Chat.js" as Chat
 import "kit/client/Mailbox.js" as Mailbox
 import "kit/client/Sidebar.js" as Sidebar
 import "kit/client/Tree.js" as Tree
+import "kit/ui"
 import "kit/ui/Breakpoints.js" as Breakpoints
 
 // Omunculus is the chat app's one state: the server's registry, the project
 // the person picked, the one chat that project has, and what the thread and
-// the right panel share (the work in focus, the panel's tab). The kit's views
-// read it as their `app`. A project is a row of the sidebar; its works live in
-// the panel, not in the list. Every read goes through the kit's Registry; what
-// the app keeps itself, in Quickshell's state directory, is which projects the
-// person looked at (`seen.json`), as the server has no read mark.
+// the right panel share (the work in focus, the panel's tab). The picked
+// project's chat is `talk`, the kit's Conversation, which the kit's views take
+// as their `app`. A project is a row of the sidebar; its works live in the
+// panel, not in the list. Every read goes through the kit's Registry or
+// `talk`; what the app keeps itself, in Quickshell's state directory, is which
+// projects the person looked at (`seen.json`), as the server has no read mark.
 Singleton {
   id: root
 
@@ -78,23 +80,86 @@ Singleton {
   readonly property var current: entries.find(each => each.id === project) || null
   // The project's id and socket: where its thread and panel read.
   readonly property var place: current ? { id: current.id, socket: current.socket } : null
+  readonly property string socket: place ? place.socket : ""
+  // The project's setup, as the config route gives it; null until it is read.
+  readonly property var setup: listing.boardSetups[project] || null
   onProjectChanged: {
     focusId = ""
     panelTab = ""
+    talk.close()
+    talk.lastAgent = ""
+    madeId = ""
+    Qt.callLater(follow)
   }
 
   // Project id -> whether the person may start a conversation and write in it,
   // from the project's capabilities; no entry until they were read.
   property var writable: ({})
+  // Project id -> true while its capabilities could not be read: asked again.
+  property var unreadable: ({})
   // Whether the person may write in the project: a conversation of it is
-  // writable for all or none, as no server data tells it of one.
+  // writable for all or none, as no server data tells it of one. Until the
+  // capabilities are read, or when they cannot be, the project is readable and
+  // not writable.
   readonly property bool canWrite: writable[project] === true
-  // The project's chat, as Chat.chat picks it from its conversations:
-  // {conversation, create}. `conversation` is null while the project has none
-  // the person may write in; the first message then creates it.
-  readonly property var chat: Chat.chat((listing.boardConversations[project] || [])
-    .map(each => Object.assign({}, each, { canWrite: writable[project] })))
-  readonly property string conversationId: chat.conversation ? chat.conversation.id : ""
+  // Why the person cannot write in the project now, "" when they can.
+  readonly property string readOnlyReason: canWrite ? ""
+    : writable[project] === false ? "you may not write in this project"
+    : unreadable[project] ? "what you may do in this project could not be read; asking again"
+    : "reading what you may do in this project"
+  // Whether the project's conversations were read: until then a project with
+  // no chat may only have none listed yet, so no message makes one.
+  readonly property bool chatKnown: listing.boardConversations[project] !== undefined
+  // The project's chat, as Chat.chat picks it from its conversations: the
+  // oldest one, whoever may write in it, so what the person may read stays on
+  // screen. {conversation, create}: `conversation` is null while the project
+  // has none; the first message then creates it, if `canWrite` and `chatKnown`.
+  readonly property var chat: Chat.chat(listing.boardConversations[project] || [])
+  // The conversation the first message made, until the registry lists it.
+  property string madeId: ""
+  readonly property string conversationId: chat.conversation ? chat.conversation.id : madeId
+  onConversationIdChanged: Qt.callLater(follow)
+  onSocketChanged: Qt.callLater(follow)
+  // The server answers again: a chat that could not be read is read again.
+  onConnectedChanged: if (connected) Qt.callLater(follow)
+
+  // The chat of the project picked, the kit's Conversation on its socket: it
+  // is opened once the project's chat is known and closed when the project
+  // changes or the person leaves. With no chat yet, the first message makes
+  // it, to the project's default agent; with a work in focus, a message goes
+  // to that work (`talk.send(text, focusId, ...)`).
+  readonly property Conversation talk: Conversation {
+    http: connection.http
+    socket: root.socket
+    project: root.project
+    me: root.me
+    notices: connection.notices
+    theme: Theme
+    setup: root.setup
+    boardSetups: listing.boardSetups
+    canWrite: root.canWrite
+    canCreate: root.chatKnown
+    firstAgent: true
+    onCreated: id => root.madeId = id
+    onOpenFailed: root.talk.close()
+  }
+
+  // Opens `talk` on the project's chat when it has one that is not open; a
+  // chat the first message just made is open already.
+  function follow() {
+    if (project !== "" && conversationId !== "" && talk.conversationId !== conversationId)
+      talk.open(conversationId)
+  }
+
+  // Before the chat exists, its first message goes to the default agent, else
+  // to the first agent that talks with the person: the chat never asks.
+  Binding {
+    target: root.talk
+    property: "agent"
+    value: root.talk.startAgent
+    when: root.project !== "" && root.talk.conversationId === "" && root.talk.agent === ""
+    restoreMode: Binding.RestoreNone
+  }
 
   // The work in focus, "" for none, and the tab the right panel shows, "" while
   // it is closed: "tree", "files", "cost" or "jobs".
@@ -102,6 +167,41 @@ Singleton {
   property string panelTab: ""
   readonly property var panelTabs: ["tree", "files", "cost", "jobs"]
   readonly property bool panelOpen: panelTab !== ""
+
+  // The works of every conversation of the project picked: the registry's, but
+  // the chat's own, which `talk` holds fresher. Only the chat's runs and
+  // requests are read (`talk.runs`, `talk.requests`); the project's other
+  // conversations count by their works alone.
+  // While `talk` reads the chat, the registry's works of it stand in.
+  readonly property var projectWorks: {
+    const others = (listing.boardWorks[project] || []).filter(work => !talk.loaded || work.conversation_id !== talk.conversationId)
+    return talk.loaded ? others.concat(talk.works.map(work => Object.assign({ project: project }, work))) : others
+  }
+  // The work a message goes to: the one in focus when it is of the chat,
+  // else "", the chat itself; a work of another conversation is only looked at.
+  readonly property string sendWork: talk.work(focusId) ? focusId : ""
+  // The project's works by state for the panel's tree, as Tree.byState gives
+  // them: {"needs-you", working, done}; kept soon after what it derives from
+  // changes.
+  property var tree: Tree.byState(null, null)
+  // Where those works are, as Conversation.derive gives it: the progress a
+  // TreeOutline draws, with `roots` the works of a group.
+  property var projectProgress: null
+  function retree() {
+    treeTimer.stop()
+    projectProgress = talk.derive(projectWorks, talk.runs, talk.requests)
+    tree = Tree.byState(projectProgress, { works: projectWorks, runs: talk.runs })
+  }
+  onProjectWorksChanged: treeTimer.restart()
+  Connections {
+    target: root.talk
+    function onProgressChanged() { treeTimer.restart() }
+  }
+  Timer {
+    id: treeTimer
+    interval: 50
+    onTriggered: root.retree()
+  }
 
   // Picks the project `id`: records that the person looked at it and reads
   // what it lets them write.
@@ -111,6 +211,7 @@ Singleton {
     if (row)
       look(row)
     loadCapabilities(id)
+    Qt.callLater(follow)
   }
 
   // Back to the projects, on a phone.
@@ -158,16 +259,24 @@ Singleton {
       return
     listing.http.call(place.socket, "GET", "/v1/projects/" + id + "/capabilities", null, false, data => {
       writable = Object.assign({}, writable, { [id]: Mailbox.canWrite(data.items) })
-    })
+      if (unreadable[id]) {
+        const rest = Object.assign({}, unreadable)
+        delete rest[id]
+        unreadable = rest
+      }
+    }, () => unreadable = Object.assign({}, unreadable, { [id]: true }))
   }
 
   Timer { interval: 60000; repeat: true; running: true; onTriggered: root.now = Date.now() }
-  // A project that did not answer is asked again.
+  // A project that did not answer is asked again, and its capabilities.
   Timer {
     interval: 15000
     repeat: true
-    running: Object.keys(listing.unreachable).length > 0
-    onTriggered: listing.boardProjects.filter(each => listing.unreachable[each.id]).forEach(each => listing.loadBoardConversations(each, true))
+    running: Object.keys(listing.unreachable).length > 0 || Object.keys(unreadable).length > 0
+    onTriggered: {
+      listing.boardProjects.filter(each => listing.unreachable[each.id]).forEach(each => listing.loadBoardConversations(each, true))
+      Object.keys(unreadable).forEach(id => root.loadCapabilities(id))
+    }
   }
 
   FileView {
