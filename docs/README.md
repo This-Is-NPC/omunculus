@@ -16,9 +16,10 @@ Every page, in the order somebody meets it, with the question it answers.
 | [How to find what to improve](how-to-find-what-to-improve.md) | How do I see where the works really deviate, and have the refiner propose a measured change? |
 | [How to sync artifacts to S3](how-to-sync-artifacts-to-s3.md) | How do I keep a copy of the artifacts in a bucket? |
 | [How to run the server](how-to-run-the-server.md) | How do I serve a project so the apps can reach it? |
+| [How to talk to a project from the chat app](how-to-talk-to-a-project-from-the-chat.md) | How do I open the chat on a project and answer its team? |
 | [The screens](screens.md) | What does each screen of the apps show, and which keys does it take? |
 | [The console](console.md) | How does the window on a project work? |
-| [The chat](chat.md) | How do I pick a project and talk to it? |
+| [The chat](chat.md) | What does the chat app show and read, and what are its limits? |
 | [The mailbox](mailbox.md) | How does the e-mail client over every project work? |
 | [The studio](studio.md) | How do the project's settings work? |
 | [The command line](cli.md) | What does each command take and print? |
@@ -49,6 +50,8 @@ Every page, in the order somebody meets it, with the question it answers.
    agents on a real model.
 4. [How to run the server](how-to-run-the-server.md), then
    [the screens](screens.md): the apps on it.
+5. [How to talk to a project from the chat app](how-to-talk-to-a-project-from-the-chat.md):
+   the chat on a `standard` project.
 
 ## When you know what you want
 
