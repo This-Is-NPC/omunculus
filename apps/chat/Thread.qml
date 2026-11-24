@@ -1,6 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
+import "kit/client/Tree.js" as Tree
+import "kit/client/ThreadRows.js" as ThreadRows
 import "kit/ui"
+import "kit/views"
 
 // Thread is the main area: the one chat of the project picked. The shell
 // loads it, sized to the area under its header, while a project is picked
@@ -56,33 +59,161 @@ import "kit/ui"
 // `fold(request, folded)`, `markRead(inbox)`, `copy(text)`,
 // `openAttachment(file)`, `draftOf(key)`; it follows `acted()`, raised when
 // the person sends or answers, to keep the end in view.
-// What it shows now is that the conversation is not there yet.
+// It shows the chat as history (the kit's ThreadView, with its live line) and
+// the Composer under it, or, while the project has no chat, one field that
+// starts it. Above the history, with a work in focus, a line says `Showing
+// only`. It reads, besides the singleton, `tree` (the panel's works by state,
+// for the title of a work of another conversation) and `chat`.
 Item {
+  id: root
+
   // The widest the text of the thread runs.
   readonly property int column: 600
+  readonly property var talk: Omunculus.talk
+  readonly property real margin: Omunculus.phone ? Theme.space.gap : Theme.space.page
+  // The project has no chat yet: one field starts it.
+  readonly property bool starting: Omunculus.chatKnown && Omunculus.chat.create && talk.conversationId === ""
+  readonly property bool open: talk.conversationId !== ""
+  // The work in focus, whether the chat holds it (else it is only looked at,
+  // in the panel), and what the bar calls it.
+  readonly property string focused: Omunculus.focusId
+  readonly property bool inChat: focused !== "" && talk.work(focused) !== null
+  readonly property string focusTitle: inChat ? talk.titleOf(focused)
+    : ThreadRows.titleIn(Omunculus.tree, focused) || "the work"
+  // Whether the work in focus is in the tree's groups, as Tree.focus finds it.
+  readonly property bool known: Tree.focus(Omunculus.tree, focused) !== null
 
   anchors.fill: parent
 
-  ColumnLayout {
-    anchors.centerIn: parent
-    width: Math.min(parent.width - 2 * Theme.space.page, parent.column)
-    spacing: Theme.space.gap
+  // Another project, or another conversation: what the thread held goes.
+  Connections {
+    target: Omunculus
+    function onProjectChanged() { list.forget() }
+  }
+  Connections {
+    target: root.talk
+    function onConversationIdChanged() { list.forget() }
+  }
+
+  Item {
+    id: body
+    anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+    width: Math.min(root.width - 2 * root.margin, root.column)
+
+    // The project has no chat: what it needs, and the one field that sends it
+    // to its concierge.
+    ColumnLayout {
+      visible: root.starting
+      anchors.centerIn: parent
+      width: parent.width
+      spacing: Theme.space.gap
+
+      Label {
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: "What does " + Omunculus.project + " need?"
+        font.pixelSize: Theme.type.cardBody.size
+        font.bold: true
+      }
+      Label {
+        Layout.fillWidth: true
+        visible: !Omunculus.canWrite
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        text: Omunculus.readOnlyReason
+        color: Theme.dim
+        font.pixelSize: Theme.type.log.size
+      }
+      Composer {
+        Layout.fillWidth: true
+        app: root.talk
+        starting: true
+        enabled: Omunculus.canWrite
+      }
+    }
 
     Label {
-      Layout.fillWidth: true
+      visible: !root.starting && !root.open
+      anchors.centerIn: parent
+      width: parent.width
       horizontalAlignment: Text.AlignHCenter
       wrapMode: Text.WordWrap
-      text: Omunculus.project
-      font.pixelSize: Theme.type.cardBody.size
-      font.bold: true
-    }
-    Label {
-      Layout.fillWidth: true
-      horizontalAlignment: Text.AlignHCenter
-      wrapMode: Text.WordWrap
-      text: "The conversation is not available in this build yet."
+      text: Omunculus.chatKnown ? "Opening the chat" : "Reading the project's chats"
       color: Theme.dim
       font.pixelSize: Theme.type.log.size
+    }
+
+    ColumnLayout {
+      visible: root.open
+      anchors.fill: parent
+      spacing: Theme.space.gap
+
+      // With a work in focus, the thread is that work's lines alone.
+      RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.space.gap
+        visible: root.focused !== ""
+        spacing: Theme.space.gap
+
+        Label {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          elide: Text.ElideRight
+          text: "Showing only: " + root.focusTitle + (Omunculus.sendWork !== "" ? " (messages go to it)" : "")
+          color: Theme.dim
+          font.pixelSize: Theme.type.log.size
+        }
+        Chip {
+          text: Omunculus.phone ? "All" : "Show everything"
+          tip: "Show the whole chat again"
+          onClicked: Omunculus.focusWork(root.focused)
+        }
+      }
+
+      ThreadView {
+        id: list
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        // A work of another conversation is only looked at: the chat holds none of its lines.
+        visible: root.focused === "" || root.inChat
+        app: root.talk
+        me: Omunculus.me
+        startedAt: Omunculus.chat.conversation ? Omunculus.chat.conversation.created_at : ""
+        scope: root.inChat ? root.focused : ""
+        lightRounds: true
+        days: true
+        inPlace: true
+        emptyText: root.talk.loaded ? "" : "Reading the conversation"
+        onOpenWork: work => Omunculus.focusWork(work)
+      }
+      Label {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: !list.visible
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: Text.WordWrap
+        text: !root.talk.loaded ? "" : root.known ? "This work is in another conversation of the project; its lines are in the panel." : "This work is not in the chat."
+        color: Theme.dim
+        font.pixelSize: Theme.type.log.size
+      }
+
+      Label {
+        Layout.fillWidth: true
+        visible: !Omunculus.canWrite
+        wrapMode: Text.WordWrap
+        text: Omunculus.readOnlyReason
+        color: Theme.dim
+        font.pixelSize: Theme.type.log.size
+      }
+      Composer {
+        Layout.fillWidth: true
+        Layout.bottomMargin: Theme.space.gap
+        app: root.talk
+        work: Omunculus.sendWork
+        enabled: Omunculus.canWrite
+      }
     }
   }
 }

@@ -80,8 +80,54 @@ waits for you. The chat is the project's oldest conversation you may write in
 
 ## The thread
 
-Not built yet: the main area shows the project's name and that the
-conversation is not available yet. What it will read is ready.
+The thread is the project's chat read as history, newest at the bottom, in a
+column up to 600 px wide. A project with no chat yet shows one field under
+"What does <project> need?"; your first message makes the chat and goes to the
+project's default agent, or to the first agent you may talk to. You are never
+asked whom to write to.
+
+In the chat:
+
+- What you and the agent you talk to said are bubbles; the notes its team left
+  are quoted cards apart from them. A day marker stands before the first line
+  of each day, and the chat opens on a mark that says when it started. The
+  thread is the kit's `ThreadView`, the same code as the console's chat.
+- Each work the team took on is a line of the hierarchy under its words: the
+  agent it was handed to, its state, and the works it handed down, at any
+  depth. The chevron folds what it handed down; the arrow opens its own thread
+  in place, with its agents' runs, their tool calls and their notes; tool
+  calls show only inside a work. A work through a workflow shows the stages of
+  its path. A light round, a work that goes through no workflow below the
+  topic (the sidebar's and the panel's rule), is drawn lighter than a work
+  item.
+- A question or a review a work made is a card in the thread at its time. You
+  answer it there; once answered it folds to one line with your answer.
+- While an agent works, a live line at the end of the thread, over the
+  composer, says who, from the agent you talk to down to the one at work, for
+  how long, and what it does. It is absent while that agent's own words stream
+  in the thread.
+
+The thread follows the newest line while you stay at the bottom. Scroll up to
+read and it stays where you put it; a pill counts the lines that arrive below
+and takes you back to the end. Sending or answering takes you to the end. A
+turn that streams taller than the thread is held by its top, so its first
+words stay readable.
+
+The composer sends to the chat. When you may not write in the project it is
+off and the reason shows above it. With a work in focus (picked in the
+panel's tree), a line says "Showing only: <work>" with a control that shows
+the whole chat again; the thread then shows that work's branch alone, with the
+tool calls and notes of its agents, and, when the work is of the chat, your
+messages go to it. A work of another conversation of the project is only
+looked at: the thread says so, and the composer sends to the chat. Picking
+another project resets the thread: the folds you made and the scroll position
+are not kept.
+
+On a phone the thread takes the window's width and keeps the same lines and
+their indent; the work's lines and the buttons use their shorter forms, and
+"Show everything" reads "All".
+
+Exchanges between agents are not shown in the chat yet.
 
 ## The panel
 
