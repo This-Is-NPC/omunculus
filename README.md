@@ -45,6 +45,12 @@ with the system team), `codex-like`, `pi-like` and `standard` (a concierge,
 a coordinator and an investigator, an implementer and a reviewer; only the
 implementer writes). `omunculus preset <name>` applies one.
 
+To use a project from a window, open `omunculus-chat`: your projects in a
+sidebar by what they need, and one chat with each ([the chat](docs/chat.md)).
+The `standard` preset is the one that matches it; [how to talk to a project
+from the chat app](docs/how-to-talk-to-a-project-from-the-chat.md) takes it to
+a first message.
+
 ## The big ideas
 
 **A project is a file and a store.** All configuration is the TOML: agents,

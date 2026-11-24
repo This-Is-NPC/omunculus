@@ -81,9 +81,9 @@ release number such as `0.1.0`.
    omunculus-studio
    ```
 
-   What each shows is [the screens](screens.md). The console opens on a
-   project the server serves, so [start a project](how-to-start-a-project.md)
-   first and list it in `server.toml`
+   What each shows is [the screens](screens.md); `omunculus-chat` is
+   [the chat](chat.md). The apps open on a project the server serves, so
+   [start a project](how-to-start-a-project.md) first and list it in `server.toml`
    ([how to run the server](how-to-run-the-server.md)).
 
 5. Add domain packs when you want them. The packages carry the system pack

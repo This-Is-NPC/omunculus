@@ -1,10 +1,10 @@
 # The screens
 
-Every screen of the three apps, in the order you meet them, with the keys
+Every screen of the four apps, in the order you meet them, with the keys
 each answers to. The apps open on a project a running server serves
 ([how to run the server](how-to-run-the-server.md)); what each app does
-underneath is in [console](console.md), [mailbox](mailbox.md) and
-[studio](studio.md).
+underneath is in [console](console.md), [chat](chat.md),
+[mailbox](mailbox.md) and [studio](studio.md).
 
 ## Pictures
 
@@ -338,6 +338,114 @@ there is none. CREATE (SAVE when changing) is the one filled action.
 | Esc | back |
 
 Nothing that changes a job has a key.
+
+## The chat
+
+`apps/kit/run chat --config <server.toml> [--project <id>]`. Without
+`--project`, a registry of several projects opens on the sidebar; with it, or
+with one project only, it opens on that project's chat. What it reads and
+keeps is in [the chat](chat.md).
+
+These keys work in the chat:
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+B | fold or unfold the sidebar (not on a phone) |
+| / | search the projects (on a phone, only while the sidebar is the screen) |
+| Tab · Shift+Tab | move between controls |
+| Enter · Space | on a project's row, open its chat; on a control, press it |
+| Tab | onto the thread's newest row |
+| Up · Down | the previous or the next row of the thread |
+| PgUp · PgDn | five rows up or down |
+| Home | the first row |
+| End | the end of the thread |
+
+The chat has no keys dialog and no Quickshell IPC of its own.
+
+### 20. The sidebar
+
+The first screen. At the top, the app's name, the button that folds the
+sidebar and NEW PROJECT, which registers another project with the server: its
+id and the path of its config file. Under them the search, which filters the
+projects by name as you type, and the projects in groups with a count each:
+NEEDS YOU, WORKING and QUIET, and READING under them while a project's
+conversations are still being read. At the bottom, who you are and whether the
+server answers.
+
+A project is one row: its name, one line of what is happening in it, and a
+mark at its right. Only what waits for you has the accent: a dot for a
+question, a review, a permission or a decision, a warning for a work that
+broke or a run that ended in an error. A project that did not answer is
+dimmed, with "server not reachable". There is no Settings entry.
+
+Folded, the sidebar is a strip: each project is its first two letters with
+the same mark, and the buttons to unfold, to start a project and to search.
+The marks and lines are in [the chat](chat.md#the-sidebar).
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+B | fold or unfold |
+| / | search the projects |
+| Tab · Enter · Space | reach a row and open its chat |
+
+### 21. A project's empty chat
+
+A project with no chat yet shows one field under "What does <project> need?".
+Your first message makes the chat and goes to the project's default agent, or
+to the first agent you may talk to; you are never asked whom. The header above
+it has the project's name, the line its sidebar row says and the toggles TREE,
+FILES, COST and JOBS. When you may not write in the project the field is off
+and the reason shows above it. While nothing is picked, the main area says
+"Pick a project to talk to its team."
+
+### 22. The thread
+
+The project's chat read as history, newest at the bottom, in a column up to
+600 px wide. What you and the agent you talk to said are bubbles; the notes
+its team left are quoted cards. Under the words, each work the team took on is
+a line of the hierarchy: the agent it was handed to, its state and the works
+it handed down. The chevron folds what it handed down; the arrow opens the
+work's own thread in place, with its agents' runs, tool calls and notes. While
+an agent works, a live line over the composer says who, for how long and what
+it does.
+
+The thread follows the newest line while you stay at the bottom. Scrolled up,
+it stays where you put it, and a pill counts the lines that arrive below and
+takes you back to the end. Exchanges between agents are not shown.
+
+With a work picked in TREE, a line says "Showing only: <work>" with a control
+that shows the whole chat again.
+
+### 23. A question in the thread
+
+A question or a review a work made is a card in the thread at its time, and
+its project's row is in NEEDS YOU on the sidebar. You answer it on the card;
+once answered, it folds to one line with your answer. Sending or answering
+takes you to the end of the thread.
+
+### 24. The panel
+
+The toggles TREE, FILES, COST and JOBS of the header open the right panel on
+that tab, and close it when pressed again. A wide window (1100 px and over)
+docks it beside the thread; a medium one (700 to 1100 px) lays it over the
+thread's right.
+
+- TREE: the project's works as NEEDS YOU, WORKING and DONE; DONE shows the
+  latest three, with SHOW ALL. Picking a work narrows the thread to it;
+  picking it again lets go.
+- FILES: the documents the chat's agents made, opened with a preview.
+- COST: what the chat used, by work and then by agent.
+- JOBS: the project's jobs and their next fire; it only lists.
+
+FILES and COST cover the chat's conversation only, and a line says so when
+the project has other conversations.
+
+### 25. The phone layout
+
+Under 700 px wide the sidebar is the first screen. Picking a project shows its
+chat with a back control in the header. The panel rises from the bottom over
+the chat, with the four tabs in its own top line; pressing outside it, or its
+close button, lowers it.
 
 ## The mailbox
 

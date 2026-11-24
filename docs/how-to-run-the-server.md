@@ -84,16 +84,16 @@ in [the server](server.md#tcp-listener).
    ```
 
 6. Open an app on it. `--project` may be left out while the registry holds
-   one project; the console opens without it on a registry of several too,
-   at its projects.
+   one project. On a registry of several, the console and the chat open
+   without it, at their projects; the mailbox and the studio do not.
 
    ```console
    $ <checkout>/apps/kit/run console --config server.toml
    ```
 
    The console's window opens; [the screens](screens.md) walk it. The
-   mailbox and the studio open the same way, with `mailbox` or `studio` in
-   place of `console`. This step was not run for this page: it opens a
+   chat, the mailbox and the studio open the same way, with `chat`,
+   `mailbox` or `studio` in place of `console`. This step was not run for this page: it opens a
    window on the desktop.
 
 7. Stop the server with SIGTERM (`kill <pid>`, `<pid>` the placeholder of
@@ -125,4 +125,5 @@ in [the server](server.md#tcp-listener).
 - [The server](server.md): the `/v1` contract, the event stream and the
   TCP listener.
 - [Clients](clients.md): what a client may rely on.
-- [The screens](screens.md): the console, the mailbox and the studio.
+- [The screens](screens.md): the console, the chat, the mailbox and the studio.
+- [How to talk to a project from the chat app](how-to-talk-to-a-project-from-the-chat.md).

@@ -3,8 +3,8 @@
 `apps/chat/` is your projects and one chat with each, a client of the server
 like the others, on the same kit. The sidebar's rows are projects, never
 conversations: you pick a project and talk to it. This page describes what the
-app does today: the sidebar, the main area's header and the frames that wait
-for the thread and the panel.
+app does today: the sidebar, the main area, the thread, the panel and its
+limits. Each screen in order of use is in [the screens](screens.md#the-chat).
 
 ## Requirements and launch
 
@@ -13,7 +13,6 @@ It needs Quickshell, `curl` and a Wayland session, as the other apps do.
 `omunculus-chat`) opens it on the whole registry: it reads the projects the
 server lists. With `--project <id>`, or when the server serves one project
 only, it opens on that project's chat, as the other apps open on a project.
-From a checkout, `mise run dev:chat` opens it on `dev/server.toml`.
 
 ## The sidebar
 
@@ -27,6 +26,9 @@ From the top:
 - the projects in groups, each with its count;
 - who you are, and whether the server answers.
 
+Notices from the app appear as toasts at the bottom right, and each can be
+dismissed.
+
 There is no Settings entry yet: nothing stands behind it.
 
 A project is in exactly one group, decided by the server's data
@@ -34,12 +36,12 @@ A project is in exactly one group, decided by the server's data
 
 | Group | The project |
 | --- | --- |
-| NEEDS YOU | a request waits on you, or a work broke with nobody to take it. The oldest wait is first |
+| NEEDS YOU | a request waits on you, a work broke with nobody to take it, or a conversation's last run ended in an error. The oldest wait is first |
 | WORKING | a run is open and nothing is asked of you. The latest activity is first |
 | QUIET | nothing runs. The latest activity is first |
 
 A project whose conversations are still being read waits in READING, under
-the three, until its group is known. What was already read still counts: a
+the three, with the line `reading…`, until its group is known. What was already read still counts: a
 project that is known to need you is in NEEDS YOU while its other
 conversations are read.
 
@@ -74,9 +76,9 @@ Picking a project opens its chat in the main area. Its header has the
 project's name, the line its row says, and the toggles TREE, FILES, COST and
 JOBS, which open the right panel on that tab and close it when pressed
 again; the open tab is a plain checked chip, as the accent is only for what
-waits for you. The chat is the project's oldest conversation you may write in
-(`Chat.chat`); you may write when the project's capabilities include
-`conversation.create` and `conversation.send`.
+waits for you. The chat is the project's oldest conversation (`Chat.chat`); you may write
+when the project's capabilities include `conversation.create` and
+`conversation.send`.
 
 ## The thread
 
@@ -145,7 +147,8 @@ close control above it (on a phone, the four tabs take the name's place).
 - **COST** adds up what the chat used, by work and then by agent, naming the
   model of each row.
 - **JOBS** lists the project's jobs with their next fire. It only lists: jobs
-  are made and changed elsewhere. It reads them each time it opens.
+  are made and changed elsewhere. It reads them each time the tab opens and does not refresh them while it
+  stays open.
 
 FILES and COST cover the chat's conversation only; when the project has other
 conversations, a line says so. The panel draws the kit's views (`TreeOutline`,
@@ -202,10 +205,28 @@ its close button, lowers it.
 
 | Keys | What they do |
 | --- | --- |
-| Ctrl+B | fold or unfold the sidebar |
-| / | search the projects |
+| Ctrl+B | fold or unfold the sidebar (not on a phone) |
+| / | search the projects (on a phone, only while the sidebar is the screen) |
+| Enter · Space | on a project's row, open its chat |
+| Tab | onto the thread's newest row |
+| Up · Down | the previous or the next row of the thread |
+| PgUp · PgDn | five rows up or down |
+| Home | the first row |
+| End | the end of the thread |
+
+## Limits
+
+- Exchanges between agents are not shown in the chat.
+- The project's other conversations count in TREE by their works alone: their
+  depth comes from the parent chain and what they ask of you is not seen
+  there.
+- FILES and COST cover the chat's conversation only.
+- There is no Settings entry.
+- The fold of DONE in TREE is closed again each time the panel opens.
+- JOBS is read when its tab opens, not while it stays open.
 
 ## What it keeps
 
-Quickshell's state directory holds `seen.json`. Nothing reaches the server,
-but a project you register through NEW PROJECT.
+Quickshell's state directory holds `seen.json`. `seen.json` stays on this
+machine. What reaches the server is what you send, answer or register
+through NEW PROJECT.

@@ -47,10 +47,11 @@ function kind(work, snapshot) {
   return kindAt(work, depths(snapshot)[work.id]);
 }
 
-// The project's chat among its `conversations` ([{id, created_at, canWrite}],
-// `canWrite: false` for one the viewer may not write in): the oldest one the
-// viewer may write in, as {conversation, create: false}; with none,
-// {conversation: null, create: true}: the first message creates one. The
+// The project's chat among its `conversations` ([{id, created_at, canWrite}]):
+// the oldest one, skipping any marked `canWrite: false` (the chat app marks
+// none; writing is allowed by the project's capabilities), as
+// {conversation, create: false}; with none, {conversation: null, create:
+// true}: the first message creates one. The
 // project's other conversations are not hidden: their works still count in
 // the group and the tree.
 function chat(conversations) {
