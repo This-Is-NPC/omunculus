@@ -104,7 +104,11 @@ ok user 'for f in /usr/bin/omunculus /usr/bin/omunculus-chat /usr/bin/omunculus-
   /usr/lib/systemd/user/omunculus.service /usr/share/applications/omunculus-chat.desktop /usr/share/applications/omunculus-console.desktop \
   /usr/share/applications/omunculus-mailbox.desktop /usr/share/applications/omunculus-studio.desktop \
   /usr/share/icons/hicolor/scalable/apps/omunculus.svg /usr/share/omunculus/apps/kit/run \
-  /usr/share/licenses/omunculus/LICENSE; do test -e "$f" || { echo "missing $f"; exit 1; }; done'
+  /usr/share/licenses/omunculus/LICENSE; do test -e "$f" || { echo "missing $f"; exit 1; }; done
+for app in chat console mailbox studio; do
+  test -e /usr/share/omunculus/apps/$app/shell.qml || { echo "missing $app/shell.qml"; exit 1; }
+  test -L /usr/share/omunculus/apps/$app/kit || { echo "$app/kit is not a link"; exit 1; }
+done'
 ok user 'pacman -Ql omunculus omunculus-apps | cut -d" " -f2'
 has "/priv/packs/system/pack.toml"; has "/priv/presets/default/omunculus.toml"
 if grep -E '(^|/)(packs|eval|bench|dev|test)(/|$)' <<<"$out" | grep -Ev '/priv/packs/(system(/|$)|$)'; then
