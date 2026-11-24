@@ -224,7 +224,7 @@ text and no files are not added to the thread.
 
 ### The chat as a lineage stream
 
-The chat (`TimelineView`) is the rows of `Tree.stream`, a list in the same
+The chat (`TimelineView`, the kit's `ThreadView` on the console's conversation, which the chat app uses as well) is the rows of `Tree.stream`, a list in the same
 order as the hierarchy: your words and the front agent's first, in time order,
 and each root work under the words that came before it, with the works it
 handed down under it, level by level. Every level is drawn with the one

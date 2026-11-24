@@ -407,3 +407,48 @@ function inFocus(ids, work) {
 function select(current, id) {
   return current === id ? "" : id;
 }
+
+// The entries of a thread `model` (a ListModel of the conversation) that are
+// said, as `stream` takes them for its `dialogue` and `details`:
+// [{index, at, who, role}] with role "turn", "note" or "speech". A work, a
+// stage mark and a request are drawn by the lineage, not said. Yours, still on
+// its way, come last.
+function spoken(model) {
+  const found = [];
+  for (let row = 0; row < model.count; row++) {
+    const entry = model.get(row);
+    if (["work", "mark", "request"].includes(entry.kind)) continue;
+    found.push({ index: row, at: entry.pending ? Infinity : entry.at, who: entry.who, role: ["turn", "note"].includes(entry.kind) ? entry.kind : "speech" });
+  }
+  return found;
+}
+
+// The edits that bring a ListModel `model` whose rows have a `key` to the rows
+// `want` (their keys), keeping every row that stays: {kind: "move", from, to},
+// {kind: "insert", at} (the row `want[at]` is new) or {kind: "remove", at,
+// count}, to apply in order.
+function edits(model, want) {
+  const keys = [];
+  for (let row = 0; row < model.count; row++) keys.push(model.get(row).key);
+  const found = [];
+  let at = 0;
+  for (; at < want.length; at++) {
+    if (at < keys.length && keys[at] === want[at]) continue;
+    const from = keys.indexOf(want[at], at + 1);
+    if (from >= 0) {
+      keys.splice(at, 0, keys.splice(from, 1)[0]);
+      found.push({ kind: "move", from: from, to: at });
+    } else {
+      keys.splice(at, 0, want[at]);
+      found.push({ kind: "insert", at: at });
+    }
+  }
+  if (keys.length > at) found.push({ kind: "remove", at: at, count: keys.length - at });
+  return found;
+}
+
+// The folds `opened` (key -> bool) with `key` set to `open`, as a new object, so
+// that a binding on it notices.
+function toggled(opened, key, open) {
+  return Object.assign({}, opened, { [key]: open });
+}

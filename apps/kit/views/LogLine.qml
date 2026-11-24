@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
-import "kit/ui"
+import "../ui"
 
 // LogLine is one system row of a thread, the log and not a message: an icon
 // in the row's mark column, the agents it names, each in its tone and joined
@@ -11,6 +11,9 @@ import "kit/ui"
 // in the tone of the agent at work, and a trace runs at the row's end.
 Item {
   id: row
+
+  // What it reads from the app: toneOf().
+  required property var app
 
   // The mark: an Icon name, drawn in `tone`.
   property string icon: "check"
@@ -75,7 +78,7 @@ Item {
           required property string modelData
           required property int index
           text: (index > 0 ? " › " : "") + modelData
-          color: modelData === "…" ? Theme.dim : Omunculus.toneOf(modelData)
+          color: modelData === "…" ? Theme.dim : row.app.toneOf(modelData)
           font.pixelSize: Theme.type.log.size
         }
       }

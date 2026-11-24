@@ -163,7 +163,7 @@ All are QML on Quickshell and share `apps/kit`:
   Omunculus.
 - `apps/kit/views`: the views of a conversation, for the apps that show one:
   `Composer`, `SpeechTurn`, `AgentTurn` (with `ToolCalls`), `TeamNote`,
-  `WorkLines`, `TreeOutline`, `RequestDecision` (with `QuestionForm` and
+  `WorkLines`, `ThreadView` (with `ThreadRow` and `LogLine`), `TreeOutline`, `RequestDecision` (with `QuestionForm` and
   `JobPreview`), `CostView`, `ArtifactsView` and `JobsTable`. They are built
   from `apps/kit/ui` and read the client's JS helpers (`../client/Tree.js`);
   neither folder reads them. A view that reads the app's state, such as the

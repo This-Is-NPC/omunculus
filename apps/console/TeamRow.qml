@@ -15,8 +15,8 @@ import "kit/views"
 Item {
   id: row
 
-  // The request.
-  required property string key
+  // The request; the thread sets it when the row loads.
+  property string key
   property string stamp
 
   readonly property var asked: Omunculus.requests.find(item => item.id === key) || null
