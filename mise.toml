@@ -44,7 +44,7 @@ flag "--output <folder>" help="Result folder"
 '''
 
 [tasks.check]
-description = "Check that the code is formatted, docs/cli.md is current, the documentation's links resolve, the mailbox's list lays out, a scrolled page stays put, the console and kit read their spacing from the theme and every app's QML loads"
+description = "Check that the code is formatted, docs/cli.md is current, the documentation's links resolve, the mailbox's list and the chat's sidebar lay out, a scrolled page stays put, the console, the chat and kit read their spacing from the theme and every app's QML loads"
 depends = ["check:cli", "check:format", "check:layout", "check:links", "check:qml", "check:scroll", "check:spacing"]
 
 [tasks."check:cli"]
@@ -56,9 +56,9 @@ description = "Check that the Elixir code is formatted"
 run = "scripts/check-format"
 
 [tasks."check:layout"]
-description = "Check that the mailbox's thread list lays no row over another: a headless render loop at 390 px"
+description = "Check that the mailbox's thread list and the chat's project sidebar lay no row over another: a headless render loop of each at 390 px, then the chat picks a project, opens each tab of its panel and does the same on a phone, failing on any QML error"
 run = "scripts/check-list-layout"
-sources = ["apps/mailbox/*.qml", "apps/kit/ui/*.qml", "scripts/check-list-layout", "scripts/check-list-layout.qml"]
+sources = ["apps/chat/*.qml", "apps/mailbox/*.qml", "apps/kit/client/*.js", "apps/kit/ui/*.qml", "apps/kit/views/*.qml", "scripts/check-list-layout", "scripts/check-list-layout.qml", "scripts/check-sidebar-layout.qml", "scripts/qml-errors", "test/support/fixtures/three_depth_snapshot.json"]
 
 [tasks."check:links"]
 description = "Check that every relative link, image and anchor of the documentation resolves"
@@ -67,7 +67,7 @@ run = "scripts/check-links"
 [tasks."check:qml"]
 description = "Check that every app's QML loads: each runs headless under quickshell and must report its configuration loaded without errors"
 run = "scripts/check-qml"
-sources = ["apps/**/*.qml", "apps/**/qmldir", "scripts/check-qml"]
+sources = ["apps/**/*.qml", "apps/**/qmldir", "scripts/check-qml", "scripts/qml-errors"]
 
 [tasks."check:scroll"]
 description = "Check that a ScrollPage scrolled by hand stays where it was put when the content above its focused control grows: a headless harness"
@@ -75,12 +75,16 @@ run = "scripts/check-scroll-page"
 sources = ["apps/kit/ui/ScrollPage.qml", "apps/kit/ui/focus.js", "scripts/check-scroll-page", "scripts/check-scroll-page.qml"]
 
 [tasks."check:spacing"]
-description = "Check that the console and the kit read margins, paddings, spacings and heights from Theme, not numbers"
+description = "Check that the console, the chat and the kit read margins, paddings, spacings and heights from Theme, not numbers"
 run = "scripts/check-spacing"
 
 [tasks."dev:bootstrap"]
 description = "Create each dev project's workspace with its packs' workspace files and seed its local administrator once"
 run = "scripts/dev-bootstrap"
+
+[tasks."dev:chat"]
+description = "Open the chat on the projects of a running server's dev registry"
+run = "scripts/dev-chat"
 
 [tasks."dev:console"]
 description = "Open the console on the dev project of a running server"
@@ -214,7 +218,7 @@ description = "Run regular validation before a push"
 run = "scripts/validate-regular"
 
 [tasks.up]
-description = "Start the dev server, unless one already answers; open the apps with dev:console, dev:studio and dev:mailbox"
+description = "Start the dev server, unless one already answers; open the apps with dev:chat, dev:console, dev:studio and dev:mailbox"
 depends = ["dev:bootstrap"]
 run = "scripts/up"
 

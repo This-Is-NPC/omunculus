@@ -87,13 +87,14 @@ the file from external tools.
 `apps/kit/run <app> --config <server.toml> [--project <id>]` opens on a
 project, given as `OMUNCULUS_PROJECT` and its local socket as
 `OMUNCULUS_SOCKET`. Without `--project`, a registry of one project opens on
-it; of several, the console opens on the registry, with an empty
+it; of several, the console and the chat open on the registry, with an empty
 `OMUNCULUS_PROJECT` and the socket of one of its projects, while the mailbox
 and the studio ask for `--project`:
 
 | App | Is |
 | --- | --- |
 | [`apps/console`](console.md) | the window on one project: its conversations, each as threads of its agents' runs with their tool calls and the works they handed down, the progress of its works, and the tree page, its agents as a tree of who handed work to whom with their works and requests; and a board of the works of every project of the registry, by state |
+| [`apps/chat`](chat.md) | your projects by what they need, and one chat with each; the project's works, files, cost and jobs in a panel beside it |
 | [`apps/mailbox`](mailbox.md) | an e-mail client over every project: a thread is a conversation with one agent of depth 0, and its requests to you are e-mails you reply to |
 | [`apps/studio`](studio.md) | the settings of a project: its flowchart on a canvas, then one item of the config at a time |
 
@@ -113,7 +114,7 @@ All are QML on Quickshell and share `apps/kit`:
   spacing of a `name`, `stamp`, `body`, `cardBody`, `kicker`, `meta`,
   `header`, `section`, `tab` and its digit, and `input`). `mise run
   check:spacing` (part of `mise run check`) fails on a margin, padding,
-  spacing or height written as a number in the console or the kit, but 0, 1
+  spacing or height written as a number in the console, the chat or the kit, but 0, 1
   and a negative reach past an item; `scripts/check-spacing.allow` lists the
   kit's drawn geometry it leaves out.
 
@@ -192,7 +193,9 @@ All are QML on Quickshell and share `apps/kit`:
   moves through it by key, and groups the project's works by state for the
   chat app (`byState`) with the work in focus (`focus`, `inFocus`, `select`);
   `Chat.js`, the rules the chat app shares: a project's group on the sidebar
-  (`Projects.group`), its chat, and a work's depth and kind;
+  (`Projects.group`), its chat, and a work's depth and kind; `Sidebar.js`,
+  which makes of the registry's reads the sidebar's rows (their second line
+  and mark), their groups and order, and the folded strip's marks;
   `Calls.js`, which groups a run's tool calls into rows and reads the diff
   of an edit or a write from its args; `Phrases.js`, which says a tool call
   in plain words and in brief; `Events.js`, which says any event in one
