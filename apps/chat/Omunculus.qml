@@ -73,7 +73,7 @@ Singleton {
   }, now)
   readonly property var groups: Sidebar.groups(entries, query)
   readonly property var marks: Sidebar.marks(entries)
-  onEntriesChanged: settle()
+  onEntriesChanged: Qt.callLater(settle)
 
   // The project picked, "" for none; its sidebar row, and its address.
   property string project: ""

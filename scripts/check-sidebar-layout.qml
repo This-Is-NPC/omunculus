@@ -145,17 +145,29 @@ ShellRoot {
     FileView { id: snapshotFile; path: Quickshell.env("CHAT_SNAPSHOT"); blockLoading: true; printErrors: false }
     FileView { id: eventsFile; path: Quickshell.env("CHAT_EVENTS"); blockLoading: true; printErrors: false }
     readonly property string depthId: "three-depth"
+    readonly property string otherId: "second-project"
     property int stage: 0
 
     // The registry as one project with works at three depths, runs and prompts
-    // read: the snapshot's works and conversation, and its summary.
+    // read (and a second quiet project to exercise baseline settling and
+    // project switching): the snapshot's works and conversation, and its summary.
     function depth() {
       const snapshot = JSON.parse(snapshotFile.text())
       const registry = Omunculus.registry
-      registry.boardProjects = [{ id: depthId, socket: "/none/" + depthId }]
-      registry.boardConversations = { [depthId]: [snapshot.conversation] }
-      registry.boardWorks = { [depthId]: snapshot.works.map(work => Object.assign({ project: depthId }, work)) }
-      registry.summaries = { [snapshot.conversation.id]: Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }) }
+      Omunculus.seen = {}
+      registry.boardProjects = [{ id: depthId, socket: "/none/" + depthId }, { id: otherId, socket: "/none/" + otherId }]
+      registry.boardConversations = {
+        [depthId]: [snapshot.conversation],
+        [otherId]: [{ id: "c-" + otherId, created_at: "2026-11-20T10:00:00Z" }]
+      }
+      registry.boardWorks = {
+        [depthId]: snapshot.works.map(work => Object.assign({ project: depthId }, work)),
+        [otherId]: works("quiet", otherId)
+      }
+      registry.summaries = {
+        [snapshot.conversation.id]: Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }),
+        ["c-" + otherId]: summary("quiet")
+      }
       registry.unreachable = {}
       Omunculus.seen = { [depthId]: "" }
     }
@@ -212,6 +224,10 @@ ShellRoot {
           win.faults++
           console.log("FAULT the fixture did not reach the chat: works", Omunculus.talk.works.length, "tree levels", deepest)
         }
+        if (!Omunculus.seenRead || !Omunculus.seen[win.otherId] || Omunculus.seen[win.depthId] === "") {
+          win.faults++
+          console.log("FAULT seen did not settle:", Omunculus.seenRead, JSON.stringify(Omunculus.seen))
+        }
       }
     }
 
@@ -220,41 +236,45 @@ ShellRoot {
       Omunculus.width = width
     }
 
-    // Wide: pick, then each tab; medium: open the panel over the thread; phone:
-    // back, pick, one tab, then another inside the sheet.
+    // Wide: settle, pick one project, switch to the unread three-depth one,
+    // then each tab; medium: open the panel over the thread; phone: back, pick,
+    // one tab, then another inside the sheet.
     function screen() {
       const tabs = ["tree", "files", "cost", "jobs"]
       const at = stage++
       if (at === 0) {
         resize(1240)
         depth()
+      } else if (at === 1) {
+        Omunculus.pick(otherId)
+      } else if (at === 2) {
         Omunculus.pick(depthId)
-      } else if (at <= 4) {
-        if (at === 1)
-          feed()
-        Omunculus.togglePanel(tabs[at - 1])
-      } else if (at === 5) {
+        feed()
+        Omunculus.togglePanel(tabs[0])
+      } else if (at <= 5) {
+        Omunculus.togglePanel(tabs[at - 2])
+      } else if (at === 6) {
         Omunculus.closePanel()
         resize(900)
-      } else if (at === 6) {
-        Omunculus.togglePanel("tree")
       } else if (at === 7) {
+        Omunculus.togglePanel("tree")
+      } else if (at === 8) {
         Omunculus.closePanel()
         resize(390)
         Omunculus.leave()
-      } else if (at === 8) {
-        Omunculus.pick(depthId)
       } else if (at === 9) {
+        Omunculus.pick(depthId)
+      } else if (at === 10) {
         feed()
         Omunculus.togglePanel("tree")
-      } else if (at === 10) {
+      } else if (at === 11) {
         Omunculus.togglePanel("cost")
       }
     }
 
     Timer { interval: 11800; running: true; onTriggered: burst.running = false }
     Timer { interval: 12000; running: true; onTriggered: screens.start() }
-    Timer { id: screens; interval: 700; repeat: true; onTriggered: win.screen() }
+    Timer { id: screens; interval: 600; repeat: true; onTriggered: win.screen() }
     Timer { interval: 300; running: true; onTriggered: { win.change(); host.width = 390; host.height = 844; Omunculus.width = 390 } }
     Timer { id: burst; interval: 1500; running: true; repeat: true; onTriggered: { first.start(); second.start(); third.start(); settle.start() } }
     Timer { id: first; interval: 100; onTriggered: win.change() }
