@@ -139,4 +139,54 @@ defmodule Omunculus.GuiThreadTest do
 
     assert {"", 0} = Omunculus.GuiModules.run(["Time", "ThreadRows"], script)
   end
+
+  test "expanding a three-depth chain in place repeats no work row at any depth" do
+    script = """
+    const check = (got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(JSON.stringify(got) + " != " + JSON.stringify(want)); };
+    const iso = t => new Date(t * 1000).toISOString();
+    const human = {kind: "human", issuer: "local", subject: "1000"};
+    const delivery = {name: "delivery", at: 1, steps: [{name: "build", agent: "builder"}, {name: "check", agent: "checker"}]};
+    const works = [
+      {id: "w0", title: "Create hello.txt", parent_id: null, assignee: "concierge", state: "done", created_at: iso(100), updated_at: iso(140)},
+      {id: "w1", title: "Create hello.txt", parent_id: "w0", assignee: "coordinator", state: "done", created_at: iso(110), updated_at: iso(135)},
+      {id: "w2", title: "Create hello.txt", parent_id: "w1", assignee: "checker", state: "done", created_at: iso(115), updated_at: iso(130)}
+    ];
+    const progress = Progress.build({me: human, works, lanes: {w2: delivery}, runs: [], requests: [], rootAgent: "concierge", now: 200});
+    const said = id => [{index: 0, at: 120, who: id, role: "turn"}];
+    const render = (opened, inside) => ThreadRows.expand(Tree.stream({progress, opened, details: said}), inside, said);
+
+    // Depth 0: expanding concierge's own thread in place shows its entry before coordinator, without repeating concierge.
+    const at0 = render({}, {w0: true});
+    check(at0.map(row => row.key), ["work:w0", "entry:w0:0", "work:w1"]);
+    check(at0.filter(row => row.kind === "work" && row.node.work === "w0").length, 1);
+
+    // Depth 1: opening coordinator and expanding its thread in place shows coordinator once, its entry, then delivery.
+    const at1 = render({w1: true}, {w1: true});
+    check(at1.map(row => row.key), ["work:w0", "work:w1", "entry:w1:0", "work:w2", "stages:w2"]);
+    check(at1.filter(row => row.kind === "work" && row.node.work === "w1").length, 1);
+
+    // Depth 2: expanding delivery in place shows delivery once, its stages, then its own entry.
+    const at2 = render({w1: true}, {w2: true});
+    check(at2.map(row => row.key), ["work:w0", "work:w1", "work:w2", "stages:w2", "entry:w2:0"]);
+    check(at2.filter(row => row.kind === "work" && row.node.work === "w2").length, 1);
+    """
+
+    assert {"", 0} =
+             Omunculus.GuiModules.run(
+               [
+                 "Requests",
+                 "Questions",
+                 "Phrases",
+                 "Usage",
+                 "Time",
+                 "Progress",
+                 "Jobs",
+                 "Pending",
+                 "Chat",
+                 "Tree",
+                 "ThreadRows"
+               ],
+               script
+             )
+  end
 end

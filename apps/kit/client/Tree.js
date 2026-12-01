@@ -165,8 +165,9 @@ const closedAll = node => Progress.closed(node.state) && Progress.kidsOf(node).e
 // When a work's run ended; an open one has not.
 const endOf = node => node.state === "up-next" ? -Infinity : node.finishedIn !== null ? node.created + node.finishedIn : Progress.closed(node.state) ? node.created + node.branch.seconds : Infinity;
 // The children of a level, as items {type: "work", "fold" or "fork", nodes}:
-// works that ran at once and are not all finished are a fork; the finished
-// ones that follow one another are one fold.
+// works that ran at once and are not all finished are a fork; two or more
+// finished ones that follow one another are one fold, while a single finished
+// work stays a work.
 function plan(nodes) {
   const groups = [];
   for (const node of nodes) {
@@ -186,7 +187,7 @@ function plan(nodes) {
       else items.push({ type: "fold", nodes: [node] });
     }
   }
-  return items;
+  return items.map(item => item.type === "fold" && item.nodes.length === 1 ? { type: "work", nodes: item.nodes } : item);
 }
 
 // A fork's summary: "PARALLEL ×4  ·  2 DONE  ·  2 WORKING".

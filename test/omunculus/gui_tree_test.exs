@@ -198,4 +198,54 @@ defmodule Omunculus.GuiTreeTest do
     check(Tree.stream({progress: delegated, lead: true}).map(row => row.key).join() === "you,front,work:r1,fold:c1,work:r2", "delegated outline keeps separate roots", "");
     """)
   end
+
+  test "a single closed child stays a work row in both the stream and TreeOutline roots mode" do
+    run!("""
+    const delivery = flow("delivery", [["build", "builder"], ["check", "checker"]]);
+    const works = [
+      {id: "w0", title: "Create hello.txt", parent_id: null, assignee: "concierge", state: "done", created_at: iso(100), updated_at: iso(140)},
+      {id: "w1", title: "Create hello.txt", parent_id: "w0", assignee: "coordinator", state: "done", created_at: iso(110), updated_at: iso(135)},
+      {id: "w2", title: "Create hello.txt", parent_id: "w1", assignee: "checker", state: "done", created_at: iso(115), updated_at: iso(130)}
+    ];
+    const progress = Progress.build({me: human, works, lanes: {w2: Object.assign({at: 1}, delivery)}, runs: [], requests: [], rootAgent: "concierge", now: 200});
+
+    // Thread stream: concierge opens alone; coordinator is a folded work row, not a 1-node fold.
+    const initial = Tree.stream({progress});
+    check(initial.map(row => row.key).join() === "work:w0,work:w1", "single closed child stays a work row", initial.map(row => row.key));
+    check(initial[1].kind === "work" && initial[1].kids === 1 && !initial[1].open, "coordinator starts closed with kids", initial[1]);
+
+    // Opening coordinator reveals delivery once without repeating coordinator.
+    const openedCoordinator = Tree.stream({progress, opened: {w1: true}});
+    check(openedCoordinator.map(row => row.key).join() === "work:w0,work:w1,work:w2,stages:w2", "opening coordinator reveals delivery once", openedCoordinator.map(row => row.key));
+    check(openedCoordinator.filter(row => row.key === "work:w1").length === 1, "no duplicate coordinator row", openedCoordinator);
+
+    // TreeOutline roots mode (e.g. coordinator entry in panel TREE): unfolding shows coordinator once and delivery below it.
+    const outlineFilter = rows => rows.filter(row => ["you", "front", "work", "fold", "fork"].includes(row.kind));
+    const panelClosed = outlineFilter(Tree.stream({progress: Tree.within(progress, ["w1"]), opened: {}, lead: false}));
+    check(panelClosed.map(row => row.key).join() === "work:w1", "panel root starts closed", panelClosed.map(row => row.key));
+    check(panelClosed[0].kids === 1 && !panelClosed[0].open, "panel root knows it has one child", panelClosed[0]);
+
+    const panelOpen = outlineFilter(Tree.stream({progress: Tree.within(progress, ["w1"]), opened: {w1: true}, lead: false}));
+    check(panelOpen.map(row => row.key).join() === "work:w1,work:w2", "unfolding panel root shows delivery without repeating coordinator", panelOpen.map(row => row.key));
+    check(panelOpen[0].depth === 0 && panelOpen[0].open && panelOpen[1].depth === 1 && panelOpen[1].kids === 0, "panel depths and leaf state", panelOpen);
+
+    // TreeOutline roots mode from depth 0 across all three depths.
+    const fromRoot = outlineFilter(Tree.stream({progress: Tree.within(progress, ["w0"]), opened: {w1: true}, lead: false}));
+    check(fromRoot.map(row => row.key).join() === "work:w0,work:w1,work:w2", "all three depths appear once each", fromRoot.map(row => row.key));
+
+    // Separated single closed children stay work rows while 2+ consecutive closed children still fold.
+    const mixed = Progress.build({
+      me: human,
+      works: [
+        {id: "p", title: "Root", parent_id: null, assignee: "concierge", state: "waiting", waiting: "child", created_at: iso(10), updated_at: iso(90)},
+        {id: "a", title: "Solo A", parent_id: "p", assignee: "worker", state: "done", created_at: iso(20), updated_at: iso(30)},
+        {id: "b", title: "Open B", parent_id: "p", assignee: "worker", state: "open", created_at: iso(40), updated_at: iso(50)},
+        {id: "c", title: "Pair C", parent_id: "p", assignee: "worker", state: "done", created_at: iso(60), updated_at: iso(70)},
+        {id: "d", title: "Pair D", parent_id: "p", assignee: "worker", state: "done", created_at: iso(75), updated_at: iso(85)}
+      ],
+      lanes: {}, runs: [], requests: [], rootAgent: "concierge", now: 100
+    });
+    check(Tree.stream({progress: mixed}).map(row => row.key).join() === "work:p,work:a,work:b,fold:c", "solo closed stays work, consecutive closed fold", "");
+    """)
+  end
 end
