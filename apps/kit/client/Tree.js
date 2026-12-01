@@ -131,7 +131,7 @@ function chart(progress) {
       const placed = below.map(place);
       cell.col = (placed[0].col + placed[placed.length - 1].col) / 2;
       links.push({ from: node.work, to: below.map(kid => kid.work) });
-      plan(below, true).filter(item => item.type === "fork").forEach(item => {
+      plan(below).filter(item => item.type === "fork").forEach(item => {
         const ends = item.nodes.map(kid => placed[below.indexOf(kid)].col);
         brackets.push({ level: cell.level + 1, from: ends[0], to: ends[ends.length - 1], summary: summaryOf(item.nodes) });
       });
@@ -167,11 +167,11 @@ const endOf = node => node.state === "up-next" ? -Infinity : node.finishedIn !==
 // The children of a level, as items {type: "work", "fold" or "fork", nodes}:
 // works that ran at once and are not all finished are a fork; the finished
 // ones that follow one another are one fold.
-function plan(nodes, forks) {
+function plan(nodes) {
   const groups = [];
   for (const node of nodes) {
     const last = groups[groups.length - 1];
-    if (forks && last && node.state !== "up-next" && node.created < last.end) {
+    if (last && node.state !== "up-next" && node.created < last.end) {
       last.nodes.push(node);
       last.end = Math.max(last.end, endOf(node));
     } else groups.push({ nodes: [node], end: endOf(node) });
@@ -261,7 +261,7 @@ function stream(input) {
   const emitWork = (node, depth, rails, last, force) => {
     const kids = Progress.kidsOf(node).slice().sort((a, b) => a.created - b.created);
     const open = kids.length > 0 && (force || (opened[node.work] !== undefined ? !!opened[node.work] : opensAlone(node)));
-    const items = open ? plan(kids, true) : [];
+    const items = open ? plan(kids) : [];
     const kidRails = depth > 0 ? rails.concat([!last]) : [];
     const through = items.length > 0;
     // The work's line also goes down to the requests it made.
@@ -308,10 +308,9 @@ function stream(input) {
     }
   } else {
     const roots = input.progress ? input.progress.roots.slice().sort((a, b) => a.created - b.created) : [];
-    plan(roots, false).forEach(item => {
-      if (item.type === "fold") emitFold(item, base, [], true);
-      else item.nodes.forEach(node => emitWork(node, base, [], true, false));
-      blocks.push({ at: item.nodes[0].created, rows: rows.splice(0) });
+    roots.forEach((node, at) => {
+      emitWork(node, base, [], base === 0 || at === roots.length - 1, false);
+      blocks.push({ at: node.created, rows: rows.splice(0) });
     });
   }
 
