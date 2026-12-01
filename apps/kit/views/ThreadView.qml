@@ -434,6 +434,7 @@ Item {
     id: earlier
     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.space.gap }
     above: true
+    neutral: true
     word: "EARLIER"
     tip: "Show the start of the conversation"
     count: root.revision < 0 || timeline.contentY <= timeline.originY + 4 ? 0 : Math.max(0, timeline.indexAt(1, timeline.contentY + 2))

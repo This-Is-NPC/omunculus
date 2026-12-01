@@ -23,7 +23,7 @@ Item {
   property real unit: Theme.size.gutter
   property real origin: 0
   property real markY: Theme.space.tight + Theme.size.stackedLine / 2
-  property color tone: Theme.faint
+  property color tone: Theme.line
   property bool marked: false
   property color markTone: Theme.dim
 

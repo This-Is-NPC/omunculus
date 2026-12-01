@@ -9,7 +9,7 @@ import "Breakpoints.js" as Breakpoints
 // (the agent's dot), a chevron when it folds works, the agent's name in
 // its tone (AgentName), its title and a dim `meta` after it ("7 entries"), at
 // the right the open arrow (a scope of its own) and its state as icon and
-// word (StateMark). Narrow, the state goes under the title.
+// word (StateMark).
 // Geometry as Lifeline: depth, rails, last, stem; `origin` is where column 0
 // starts. A fold shows several agents' names in `agent` and
 // "N folded  ·  last title" in `title`.
@@ -43,9 +43,15 @@ Item {
   readonly property real textX: origin + (depth + 1) * unit
   readonly property real markY: Theme.space.tight + head.implicitHeight / 2
 
-  implicitHeight: body.implicitHeight + Theme.space.tight * 2
+  implicitHeight: head.implicitHeight + Theme.space.tight * 2
   Accessible.role: Accessible.TreeItem
   Accessible.name: agent + ", " + title + ", " + stateText.toLowerCase()
+
+  TextMetrics {
+    id: stateMetrics
+    font: mark.font
+    text: row.stateText
+  }
 
   Lifeline {
     depth: row.depth
@@ -68,73 +74,62 @@ Item {
     onClicked: row.chosen()
   }
 
-  ColumnLayout {
-    id: body
+  RowLayout {
+    id: head
     x: row.textX
     y: Theme.space.tight
     width: row.width - x - Theme.space.cell
-    spacing: Theme.space.row
+    spacing: Theme.space.gap
 
-    RowLayout {
-      id: head
-      Layout.fillWidth: true
-      spacing: Theme.space.gap
-
-      // The chevron that folds the works under it, before its agent.
-      Item {
-        visible: row.folds
-        Layout.preferredWidth: Theme.type.log.size + 1
-        Layout.preferredHeight: Theme.type.log.size + 1
-        Layout.alignment: Qt.AlignVCenter
-        Icon {
-          anchors.centerIn: parent
-          name: row.open ? "chevron-down" : "chevron-right"
-          size: Theme.type.log.size + 1
-          color: fold.containsMouse ? Theme.primary : Theme.dim
-        }
-        MouseArea {
-          id: fold
-          anchors.fill: parent
-          anchors.margins: -Theme.space.tight
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: row.toggled()
-        }
+    // The chevron that folds the works under it, before its agent.
+    Item {
+      visible: row.folds
+      Layout.preferredWidth: Theme.type.log.size + 1
+      Layout.preferredHeight: Theme.type.log.size + 1
+      Layout.alignment: Qt.AlignVCenter
+      Icon {
+        anchors.centerIn: parent
+        name: row.open ? "chevron-down" : "chevron-right"
+        size: Theme.type.log.size + 1
+        color: fold.containsMouse ? Theme.primary : Theme.dim
       }
-      AgentName {
-        dot: false
-        name: row.agent
-        tone: row.tone
-        limit: body.width * (row.narrow ? 0.6 : 0.4)
-      }
-      Label {
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        text: row.title + (row.meta !== "" ? Theme.type.meta.separator + row.meta : "")
-        color: Theme.foreground
-        font.pixelSize: Theme.type.body.size
-        elide: Text.ElideRight
-      }
-      IconButton {
-        visible: row.linked
-        quiet: true
-        name: "open"
-        tip: "open this work on its own"
-        Layout.preferredWidth: Breakpoints.target(Window.width)
-        Layout.preferredHeight: Breakpoints.target(Window.width)
-        onClicked: row.opened()
-      }
-      StateMark {
-        visible: !row.narrow && row.state !== ""
-        Layout.minimumWidth: Theme.size.gutter * 7
-        Layout.maximumWidth: Theme.size.gutter * 7
-        state: row.state
-        text: row.stateText
+      MouseArea {
+        id: fold
+        anchors.fill: parent
+        anchors.margins: -Theme.space.tight
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: row.toggled()
       }
     }
-    StateMark {
-      visible: row.narrow && row.state !== ""
+    AgentName {
+      dot: false
+      name: row.agent
+      tone: row.tone
+      limit: head.width * (row.narrow ? 0.35 : 0.4)
+    }
+    Label {
       Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      text: row.title + (row.meta !== "" ? Theme.type.meta.separator + row.meta : "")
+      color: Theme.foreground
+      font.pixelSize: Theme.type.body.size
+      elide: Text.ElideRight
+    }
+    IconButton {
+      visible: row.linked
+      quiet: true
+      name: "open"
+      tip: "open this work on its own"
+      Layout.preferredWidth: Breakpoints.target(Window.width)
+      Layout.preferredHeight: Breakpoints.target(Window.width)
+      onClicked: row.opened()
+    }
+    StateMark {
+      id: mark
+      visible: row.state !== ""
+      Layout.minimumWidth: row.narrow ? Math.min(Theme.size.mark + Math.ceil(stateMetrics.advanceWidth), head.width * 0.35) : Theme.size.gutter * 7
+      Layout.maximumWidth: row.narrow ? head.width * 0.35 : Theme.size.gutter * 7
       state: row.state
       text: row.stateText
     }
