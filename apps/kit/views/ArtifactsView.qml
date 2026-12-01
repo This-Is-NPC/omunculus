@@ -81,7 +81,7 @@ FocusScope {
   }
 
   Keys.onEscapePressed: leave()
-  onActiveFocusChanged: if (activeFocus) { if (by === "work") list.forceActiveFocus(); else table.focusRows() }
+  onActiveFocusChanged: if (activeFocus) { if (by === "work") { if (list.visible) list.forceActiveFocus() } else table.focusRows() }
 
   ColumnLayout {
     anchors.fill: parent
@@ -95,7 +95,7 @@ FocusScope {
 
     ListView {
       id: list
-      visible: view.by === "work"
+      visible: view.by === "work" && view.works.length > 0
       Layout.fillWidth: true
       Layout.fillHeight: true
       clip: true
@@ -217,6 +217,9 @@ FocusScope {
     Label {
       visible: view.by === "work" && view.works.length === 0
       Layout.fillWidth: true
+      Layout.fillHeight: true
+      verticalAlignment: Text.AlignTop
+      wrapMode: Text.WordWrap
       text: "No document was made in this conversation."
       color: Theme.dim
       font.pixelSize: Theme.type.body.size
