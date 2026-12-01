@@ -102,16 +102,15 @@ Loader {
       origin: lines.origin
       agent: Array.from(new Set(nodes.map(node => node.agent))).join(", ")
       tone: lines.app.toneOf(last.agent)
-      title: (nodes.length > 1 ? nodes.length + " folded" + Theme.type.meta.separator : "") + last.title
+      title: nodes.length + " folded" + Theme.type.meta.separator + last.title
       meta: lines.row.entries + (lines.row.entries === 1 ? " entry" : " entries")
       state: look.state
       stateText: look.text
       folds: true
       open: lines.row.unfolded
-      linked: nodes.length === 1
+      linked: false
       onToggled: lines.toggled(lines.row.key, !lines.row.unfolded)
       onChosen: lines.toggled(lines.row.key, !lines.row.unfolded)
-      onOpened: lines.opened(last.work)
     }
   }
 
