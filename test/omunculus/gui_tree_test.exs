@@ -164,4 +164,38 @@ defmodule Omunculus.GuiTreeTest do
     check(climbed && climbed.level === "L1" && climbed.depth === 1 && passed.find(row => row.key === "work:w1").stem, "a request passed up hangs on the work that first asked it", climbed);
     """)
   end
+
+  test "separate finished requests keep their own work rows while closed children still fold" do
+    run!("""
+    const works = [
+      {id: "r1", title: "First request", parent_id: null, assignee: "concierge", state: "done", created_at: iso(100), updated_at: iso(140)},
+      {id: "c1", title: "Look", parent_id: "r1", assignee: "investigator", state: "done", created_at: iso(110), updated_at: iso(120)},
+      {id: "c2", title: "Check", parent_id: "r1", assignee: "checker", state: "done", created_at: iso(125), updated_at: iso(135)},
+      {id: "r2", title: "Second request", parent_id: null, assignee: "concierge", state: "done", created_at: iso(200), updated_at: iso(240)}
+    ];
+    const progress = Progress.build({me: human, works, lanes: {}, runs: [], requests: [], rootAgent: "concierge", now: 300});
+    const dialogue = [
+      {index: 0, at: 90, who: "me", role: "speech"},
+      {index: 1, at: 150, who: "concierge", role: "turn"},
+      {index: 2, at: 190, who: "me", role: "speech"},
+      {index: 3, at: 250, who: "concierge", role: "turn"}
+    ];
+    const stream = Tree.stream({progress, dialogue});
+    check(stream.map(row => row.key).join() === "entry::0,work:r1,fold:c1,entry::1,entry::2,work:r2,entry::3", "requests stay separate in time order", stream.map(row => row.key));
+    const r1 = stream.find(row => row.key === "work:r1");
+    const r2 = stream.find(row => row.key === "work:r2");
+    const fold = stream.find(row => row.key === "fold:c1");
+    check(r1 && r1.kind === "work" && r1.depth === 0 && r2 && r2.kind === "work" && r2.depth === 0, "each request is a root work row", [r1, r2]);
+    check(fold && fold.kind === "fold" && fold.depth === 1 && fold.nodes.map(node => node.work).join() === "c1,c2", "closed children within one request still fold", fold);
+    const bare = Tree.stream({progress});
+    check(bare.map(row => row.key).join() === "work:r1,fold:c1,work:r2", "consecutive finished roots without dialogue do not fold together", bare.map(row => row.key));
+    const outline = Tree.stream({progress, lead: true});
+    check(outline.map(row => row.key).join() === "you,work:r1,fold:c1,work:r2", "outline keeps separate roots", outline.map(row => row.key));
+    check(!outline.find(row => row.key === "work:r1").last && outline.find(row => row.key === "work:r2").last, "outline root last flags", outline.filter(row => row.kind === "work"));
+    const unfolded = Tree.stream({progress, dialogue, opened: {"fold:c1": true}});
+    check(unfolded.map(row => row.key).join() === "entry::0,work:r1,fold:c1,work:c1,work:c2,entry::1,entry::2,work:r2,entry::3", "unfolding child fold keeps requests separate", unfolded.map(row => row.key));
+    const delegated = Progress.build({me: human, works, lanes: {}, runs: [], requests: [], rootAgent: "sales", now: 300});
+    check(Tree.stream({progress: delegated, lead: true}).map(row => row.key).join() === "you,front,work:r1,fold:c1,work:r2", "delegated outline keeps separate roots", "");
+    """)
+  end
 end
