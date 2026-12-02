@@ -50,6 +50,8 @@ Item {
   property bool inPlace: false
   // How a request between agents is drawn (see ThreadRow); none leaves it out.
   property Component exchange: null
+  // Whether exchanges between agents are shown; default off in the chat.
+  property bool showExchanges: exchange !== null
 
   // The work the view is kept to: "" for the whole conversation, whose words
   // come first, or a work, whose branch alone shows.
@@ -379,6 +381,7 @@ Item {
       resultKey: root.finished ? root.newestNote : ""
       selected: ListView.isCurrentItem && root.keyboard
       exchange: root.exchange
+      showExchanges: root.showExchanges
       onToggled: (key, open) => root.toggle(key, open)
       onChosen: work => root.choose(entry.row, work)
       onOpened: work => root.enter(entry.row, work)

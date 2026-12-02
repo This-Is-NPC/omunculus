@@ -82,3 +82,8 @@ function titleIn(groups, id) {
   }
   return "";
 }
+
+// The rows with team exchange rows kept only when `showExchanges` is on.
+function exchanges(rows, showExchanges) {
+  return showExchanges ? rows : rows.filter(row => row.kind !== "team");
+}

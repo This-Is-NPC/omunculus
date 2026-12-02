@@ -43,6 +43,8 @@ Item {
   // How a request between agents is drawn: a Component of an Item with `key`
   // (the request's id) and `stamp`, which it is given; none leaves it out.
   property Component exchange: null
+  // Whether exchanges between agents are shown; default off in the chat.
+  property bool showExchanges: exchange !== null
 
   // The column of a level, narrower on a phone, and where the first one
   // starts: the room the connector of a request crosses.
@@ -89,7 +91,7 @@ Item {
     width: entry.width
     opacity: entry.row && ThreadRows.rounds(entry.row, entry.kinds) ? entry.lightOpacity : 1
     sourceComponent: !entry.row ? null : ({
-      day: day, work: lines, fold: lines, fork: lines, stages: stages, ask: ask, team: entry.exchange ? ask : null, entry: entryRow
+      day: day, work: lines, fold: lines, fork: lines, stages: stages, ask: ask, team: (entry.showExchanges && entry.exchange) ? ask : null, entry: entryRow
     })[entry.kind] || null
 
     FocusRing { shown: entry.selected; anchors.margins: 0 }
