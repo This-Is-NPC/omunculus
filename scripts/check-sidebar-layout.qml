@@ -14,9 +14,12 @@ import "kit/ui"
 // takes that snapshot as the server's would arrive, each tab of the panel is
 // opened, then on a medium window and on a phone (a tab switched in the sheet), so
 // the whole window, Thread and Panel included, loads with works at three depths,
-// and a composer's `/job` opens the job form over it;
-// scripts/check-list-layout fails on any QML error in the log. A view that
-// needs more state feeds it in `depth()` below.
+// and a composer's `/job` opens the job form over it. The screens also prove
+// the v2 controls: a second chat is picked and a new one started, a done work
+// is iterated on and the composer restores the whole chat, exchanges stay off
+// until turned on, Settings opens and closes at both widths, and TREE's DONE
+// fold survives the panel closing. scripts/check-list-layout fails on any QML
+// error in the log. A view that needs more state feeds it in `depth()` below.
 ShellRoot {
   FloatingWindow {
     id: win
@@ -175,7 +178,15 @@ ShellRoot {
     readonly property string depthId: "three-depth"
     readonly property string otherId: "second-project"
     readonly property string noChatId: "no-chat"
+    // The project's configuration as the server would read it, for the
+    // settings dialog and the chat's start agent.
+    readonly property var setup: ({
+      agents: [{ name: "concierge", depth: 0, workflow_only: false }],
+      default_agent: "concierge", workspaces: [{ name: "project", root: "/tmp/project" }],
+      workflows: [], workspace: "project", root: "/tmp/project"
+    })
     property int stage: 0
+    property string secondChatId: ""
 
     // The registry as one project with works at three depths, runs and prompts
     // read (and a second quiet project to exercise project switching): the
@@ -203,7 +214,10 @@ ShellRoot {
         [depthId]: { [snapshot.conversation.id]: { conversation_id: snapshot.conversation.id, read_sequence: sequence - 1 } },
         [otherId]: { ["c-" + otherId]: { conversation_id: "c-" + otherId, read_sequence: 1 } }
       }
+      registry.boardSetups = { [depthId]: win.setup, [otherId]: win.setup }
       registry.unreachable = {}
+      // The sockets do not answer, so capabilities are fed here, as read.
+      Omunculus.writable = { [depthId]: true, [otherId]: true }
     }
 
     // Everything the thread and the panel read is fed here, from two fixtures
@@ -283,6 +297,78 @@ ShellRoot {
           return found
       }
       return null
+    }
+
+    // The kit's ThreadView, found by what only it holds.
+    function findThreadView(item) {
+      if (!item)
+        return null
+      if ("showExchanges" in item && "stream" in item && "rowMap" in item && "refresh" in item)
+        return item
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++) {
+        const found = findThreadView(kids[i])
+        if (found)
+          return found
+      }
+      return null
+    }
+
+    // A row of the thread, the delegate whose `key` is `key`.
+    function findRow(item, key) {
+      if (!item)
+        return null
+      if (item.key === key && "drawn" in item)
+        return item
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++) {
+        const found = findRow(kids[i], key)
+        if (found)
+          return found
+      }
+      return null
+    }
+
+    // Whether any label on screen starts with `text`.
+    function hasText(item, text) {
+      if (!item)
+        return false
+      if (item.text !== undefined && String(item.text).startsWith(text))
+        return true
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++)
+        if (hasText(kids[i], text))
+          return true
+      return false
+    }
+
+    // Three more finished works, so DONE has more than the latest few and its
+    // fold chip shows: children of a finished topic, as the server hands them
+    // down.
+    function moreDone() {
+      const registry = Omunculus.registry
+      if ((registry.boardWorks[win.depthId] || []).some(work => work.id === "extra-root"))
+        return
+      const made = (id, parent, title) => ({
+        id: id, parent_id: parent, project: win.depthId, conversation_id: "extra-conversation",
+        state: "done", updated_at: "2026-11-24T17:10:00Z", title: title, stage: null, assignee: "project-manager"
+      })
+      const extra = [made("extra-root", null, "Archive the page")]
+        .concat([1, 2, 3].map(n => made("extra-done-" + n, "extra-root", "Archive the page " + n)))
+      registry.boardWorks = Object.assign({}, registry.boardWorks, { [win.depthId]: (registry.boardWorks[win.depthId] || []).concat(extra) })
+      Omunculus.retree()
+    }
+
+    // A request one agent made to another: what the exchange toggle shows.
+    function teamRequest() {
+      const request = {
+        id: "team-chat", status: "pending", created_at: "2026-11-24T16:55:00Z",
+        requester: { kind: "agent", agent: "builder" }, arbiter: { kind: "agent", agent: "project-manager" },
+        work_id: "54d8ffc366906c5bac88b87213c009d8", reason: "Which footer should the page carry?",
+        options: { short: [], long: [] }
+      }
+      const talk = Omunculus.talk
+      talk.requests = talk.requests.filter(each => each.id !== request.id).concat([request])
     }
 
     Timer {
@@ -486,6 +572,130 @@ ShellRoot {
             panel.actJob("run")
           }
         }
+      } else if (at === 20) {
+        // A second chat of the project is an explicit pick.
+        Omunculus.closePanel()
+        resize(1240)
+        Omunculus.pick(win.depthId)
+        win.secondChatId = "c-second-chat"
+        const registry = Omunculus.registry
+        registry.boardConversations = Object.assign({}, registry.boardConversations, {
+          [win.depthId]: registry.boardConversations[win.depthId].concat([{ id: win.secondChatId, created_at: "2026-11-25T09:00:00Z" }])
+        })
+        Omunculus.switchChat(win.secondChatId)
+      } else if (at === 21) {
+        if (Omunculus.conversationId !== win.secondChatId || Omunculus.chatLabel !== "chat 2" || Omunculus.chats.length !== 2) {
+          win.faults++
+          console.log("FAULT the second chat was not picked:", Omunculus.conversationId, Omunculus.chatLabel, Omunculus.chats.length)
+        }
+        // A new chat starts empty, with the project's default agent, and the
+        // primary chat is still what the project opens on.
+        Omunculus.startChat()
+        if (!Omunculus.fresh || Omunculus.conversationId !== "" || Omunculus.talk.agent !== "concierge") {
+          win.faults++
+          console.log("FAULT the new chat did not start:", Omunculus.fresh, Omunculus.conversationId, Omunculus.talk.agent)
+        }
+        Omunculus.switchChat(Omunculus.chats[0].id)
+      } else if (at === 22) {
+        const first = JSON.parse(snapshotFile.text()).conversation.id
+        if (Omunculus.fresh || Omunculus.conversationId !== first) {
+          win.faults++
+          console.log("FAULT the primary chat was not restored:", Omunculus.fresh, Omunculus.conversationId, first)
+        }
+        feed()
+        Omunculus.focusWork("54d8ffc366906c5bac88b87213c009d8")
+      } else if (at === 23) {
+        const composer = win.findNamed(screenWin.contentItem, "chatComposer")
+        const view = win.findThreadView(screenWin.contentItem)
+        if (!composer || composer.effectiveWork !== "54d8ffc366906c5bac88b87213c009d8" || composer.focusLabel !== "Build the page") {
+          win.faults++
+          console.log("FAULT the done work is not the composer's target:", composer ? composer.effectiveWork : "no composer", composer ? composer.focusLabel : "")
+        }
+        if (!view || view.scope !== "54d8ffc366906c5bac88b87213c009d8" || view.showExchanges) {
+          win.faults++
+          console.log("FAULT the thread is not scoped to the work with exchanges off:", view ? view.scope : "no view", view ? view.showExchanges : "")
+        }
+        if (win.hasText(screenWin.contentItem, "Showing only")) {
+          win.faults++
+          console.log("FAULT the old focus banner is still on screen")
+        }
+        win.teamRequest()
+      } else if (at === 24) {
+        const view = win.findThreadView(screenWin.contentItem)
+        const row = view ? win.findRow(view, "ask:team-chat") : null
+        if (!view || view.showExchanges || (row && row.drawn)) {
+          win.faults++
+          console.log("FAULT the exchange showed while off:", view ? view.showExchanges : "no view", row ? row.drawn : "no row")
+        }
+        Omunculus.showExchanges = true
+        if (view)
+          view.reveal("ask:team-chat", true)
+      } else if (at === 25) {
+        const view = win.findThreadView(screenWin.contentItem)
+        const row = view ? win.findRow(view, "ask:team-chat") : null
+        if (!view || !view.showExchanges || !row || !row.drawn) {
+          win.faults++
+          console.log("FAULT the exchange did not show while on:", view ? view.showExchanges : "no view", row ? row.drawn : "no row")
+        }
+        // The composer's one banner leads back to the whole chat.
+        const composer = win.findNamed(screenWin.contentItem, "chatComposer")
+        if (composer)
+          composer.focusRestore()
+        if (Omunculus.focusId !== "" || !composer || composer.effectiveWork !== "") {
+          win.faults++
+          console.log("FAULT the composer did not restore the chat:", Omunculus.focusId, composer ? composer.effectiveWork : "")
+        }
+        Omunculus.showExchanges = false
+      } else if (at === 26) {
+        Omunculus.openSettings()
+      } else if (at === 27) {
+        const main = win.findNamed(screenWin.contentItem, "chatMain")
+        if (!main || !main.settingsVisible) {
+          win.faults++
+          console.log("FAULT settings did not open on a wide window:", main ? main.settingsVisible : "no main")
+        }
+        Omunculus.closeSettings()
+      } else if (at === 28) {
+        const main = win.findNamed(screenWin.contentItem, "chatMain")
+        if (main && main.settingsVisible) {
+          win.faults++
+          console.log("FAULT settings did not close on a wide window")
+        }
+        win.moreDone()
+        Omunculus.togglePanel("tree")
+      } else if (at === 29) {
+        const panel = win.findNamed(screenWin.contentItem, "panelTree")
+        if (!panel || panel.all) {
+          win.faults++
+          console.log("FAULT DONE did not start folded:", panel ? panel.all : "no panel")
+        }
+        if (Omunculus.tree.done.length <= 3) {
+          win.faults++
+          console.log("FAULT DONE does not hold more than its latest few:", Omunculus.tree.done.length)
+        }
+        Omunculus.doneAll = true
+      } else if (at === 30) {
+        Omunculus.closePanel()
+      } else if (at === 31) {
+        Omunculus.togglePanel("tree")
+      } else if (at === 32) {
+        const panel = win.findNamed(screenWin.contentItem, "panelTree")
+        if (!panel || !panel.all) {
+          win.faults++
+          console.log("FAULT DONE folded again when the panel reopened:", panel ? panel.all : "no panel")
+        }
+        Omunculus.doneAll = false
+        Omunculus.closePanel()
+        resize(390)
+      } else if (at === 33) {
+        Omunculus.openSettings()
+      } else if (at === 34) {
+        const main = win.findNamed(screenWin.contentItem, "chatMain")
+        if (!main || !main.settingsVisible) {
+          win.faults++
+          console.log("FAULT settings did not open on a phone window:", main ? main.settingsVisible : "no main")
+        }
+        Omunculus.closeSettings()
       }
     }
 
@@ -498,6 +708,6 @@ ShellRoot {
     Timer { id: second; interval: 250; onTriggered: win.change() }
     Timer { id: third; interval: 400; onTriggered: win.change() }
     Timer { id: settle; interval: 1100; onTriggered: win.inspect() }
-    Timer { interval: 25000; running: true; onTriggered: { if (win.unreadRows === 0) { win.faults++; console.log("FAULT no unread row rendered") } console.log("RESULT", win.checked, win.faults); Qt.quit() } }
+    Timer { interval: 40000; running: true; onTriggered: { if (win.unreadRows === 0) { win.faults++; console.log("FAULT no unread row rendered") } console.log("RESULT", win.checked, win.faults); Qt.quit() } }
   }
 }
