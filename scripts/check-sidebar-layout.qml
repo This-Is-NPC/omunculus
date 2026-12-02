@@ -146,6 +146,7 @@ ShellRoot {
     FileView { id: eventsFile; path: Quickshell.env("CHAT_EVENTS"); blockLoading: true; printErrors: false }
     readonly property string depthId: "three-depth"
     readonly property string otherId: "second-project"
+    readonly property string noChatId: "no-chat"
     property int stage: 0
 
     // The registry as one project with works at three depths, runs and prompts
@@ -269,6 +270,37 @@ ShellRoot {
         Omunculus.togglePanel("tree")
       } else if (at === 11) {
         Omunculus.togglePanel("cost")
+      } else if (at === 12) {
+        Omunculus.closePanel()
+        const registry = Omunculus.registry
+        registry.boardProjects = registry.boardProjects.concat([{ id: noChatId, socket: "/none/" + noChatId }])
+        registry.boardConversations = Object.assign({}, registry.boardConversations, { [noChatId]: [] })
+        registry.boardWorks = Object.assign({}, registry.boardWorks, { [noChatId]: [] })
+        registry.boardSetups = Object.assign({}, registry.boardSetups, {
+          [noChatId]: { agents: [{ name: "concierge", depth: 0, workflow_only: false }], default_agent: "concierge", workflows: [], workspaces: [], workspace: "", root: "" }
+        })
+        Omunculus.seen = Object.assign({}, Omunculus.seen, { [noChatId]: "" })
+      } else if (at === 13) {
+        Omunculus.pick(noChatId)
+      } else if (at === 14) {
+        if (Omunculus.talk.agent !== "concierge" || Omunculus.conversationId !== "") {
+          win.faults++
+          console.log("FAULT first-chat agent", Omunculus.talk.agent, "conversation", Omunculus.conversationId)
+        }
+        Omunculus.madeId = "c-no-chat"
+      } else if (at === 15) {
+        Omunculus.pick(otherId)
+      } else if (at === 16) {
+        if (Omunculus.talk.agent !== "") {
+          win.faults++
+          console.log("FAULT switched project agent", Omunculus.talk.agent)
+        }
+        Omunculus.pick(noChatId)
+      } else if (at === 17) {
+        if (Omunculus.talk.agent !== "concierge") {
+          win.faults++
+          console.log("FAULT rearmed agent", Omunculus.talk.agent)
+        }
       }
     }
 
@@ -281,6 +313,6 @@ ShellRoot {
     Timer { id: second; interval: 250; onTriggered: win.change() }
     Timer { id: third; interval: 400; onTriggered: win.change() }
     Timer { id: settle; interval: 1100; onTriggered: win.inspect() }
-    Timer { interval: 21000; running: true; onTriggered: { console.log("RESULT", win.checked, win.faults); Qt.quit() } }
+    Timer { interval: 25000; running: true; onTriggered: { console.log("RESULT", win.checked, win.faults); Qt.quit() } }
   }
 }
