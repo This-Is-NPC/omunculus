@@ -117,3 +117,292 @@ defmodule Omunculus.Tools.MemoryToolsTest do
     end
   end
 end
+
+defmodule Omunculus.Tools.MemoryToolsStoreTest do
+  use Omunculus.StoreCase, async: true
+
+  alias Omunculus.Id
+  alias Omunculus.Store.{Events, Query, Summaries}
+  alias Omunculus.Summaries.Nap
+  alias Omunculus.Tools.{Assemble, HistorySearch, Zoom}
+
+  defp insert_conversation(conn) do
+    id = Id.new()
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :conversations, %{
+        id: id,
+        created_issuer: "test",
+        created_subject: "test",
+        created_at: now
+      })
+
+    id
+  end
+
+  defp insert_event(conn, conversation_id, sequence, type, body) do
+    id = Id.new()
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :events, %{
+        id: id,
+        sequence: sequence,
+        type: type,
+        conversation_id: conversation_id,
+        actor_kind: "human",
+        actor_id: "person",
+        body: Jason.encode!(body),
+        at: now
+      })
+
+    id
+  end
+
+  defp seed_events(conn, conversation_id, n) do
+    Enum.each(1..n, fn i ->
+      insert_event(conn, conversation_id, i, "prompt", %{"text" => "message #{i}"})
+    end)
+  end
+
+  test "nap records model usage and commits cursor with CAS", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 12)
+
+    model = fn %{range: range} ->
+      {:ok,
+       %{
+         summary: "summary #{range.lo}-#{range.hi}",
+         usage: %{"input_tokens" => 10, "output_tokens" => 5},
+         model_key: "test-model"
+       }}
+    end
+
+    assert {:ok, :committed, _} =
+             Nap.perform(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               model: model,
+               tail_events: 2,
+               max_pairs: 2
+             })
+
+    assert {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
+    assert cursor.committed_hi >= 4
+
+    {:ok, events} =
+      Query.all(conn, "SELECT body FROM events WHERE type = 'model' ORDER BY sequence")
+
+    assert events != []
+    bodies = Enum.map(events, &Jason.decode!(&1.body))
+    assert Enum.any?(bodies, fn b -> get_in(b, ["usage", "input_tokens"]) == 10 end)
+    assert Enum.any?(bodies, fn b -> b["model_key"] == "test-model" end)
+
+    # second nap with stale expected should noop on same range due to cursor advance/dedupe
+    assert {:ok, status, _} =
+             Nap.perform(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               model: model,
+               tail_events: 2,
+               max_pairs: 2
+             })
+
+    assert status in [:noop, :committed]
+  end
+
+  test "nap commit is idempotent under CAS contention", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 4)
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "run1",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    node = %{
+      id: Id.new(),
+      scope_type: "conversation",
+      scope_id: cid,
+      lo: 1,
+      hi: 2,
+      summarizer_version: "nap-v1",
+      summary: "s",
+      summary_format: "text",
+      parent_id: nil,
+      child_lo_id: nil,
+      child_hi_id: nil,
+      source_hash: String.duplicate("a", 64),
+      created_at: now,
+      created_run_id: "run1"
+    }
+
+    parent = self()
+
+    tasks =
+      for _ <- 1..2 do
+        Task.async(fn ->
+          send(parent, {:ready, self()})
+
+          receive do
+            :go -> :ok
+          end
+
+          Summaries.commit(conn, node, nil)
+        end)
+      end
+
+    for _ <- 1..2 do
+      receive do
+        {:ready, _pid} -> :ok
+      after
+        1000 -> flunk("barrier not reached")
+      end
+    end
+
+    Enum.each(tasks, fn task -> send(task.pid, :go) end)
+    results = Task.await_many(tasks, 5000)
+    assert Enum.any?(results, fn r -> match?({:ok, {:committed, _}}, r) end)
+    assert Enum.all?(results, fn r -> match?({:ok, {_, _}}, r) end)
+    assert {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
+    assert cursor.committed_hi == 2
+  end
+
+  test "zoom expands a summary range into child nodes or raw entries", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 4)
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "r1",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    {:ok, {:committed, _}} =
+      Summaries.commit(
+        conn,
+        %{
+          id: "n1",
+          scope_type: "conversation",
+          scope_id: cid,
+          lo: 1,
+          hi: 2,
+          summarizer_version: "nap-v1",
+          summary: "left",
+          summary_format: "text",
+          parent_id: nil,
+          child_lo_id: nil,
+          child_hi_id: nil,
+          source_hash: String.duplicate("b", 64),
+          created_at: now,
+          created_run_id: "r1"
+        },
+        nil
+      )
+
+    {:ok, {:committed, _}} =
+      Summaries.commit(
+        conn,
+        %{
+          id: "n2",
+          scope_type: "conversation",
+          scope_id: cid,
+          lo: 3,
+          hi: 4,
+          summarizer_version: "nap-v1",
+          summary: "right",
+          summary_format: "text",
+          parent_id: nil,
+          child_lo_id: nil,
+          child_hi_id: nil,
+          source_hash: String.duplicate("c", 64),
+          created_at: now,
+          created_run_id: "r1"
+        },
+        2
+      )
+
+    {:ok, {:committed, _}} =
+      Summaries.commit(
+        conn,
+        %{
+          id: "n3",
+          scope_type: "conversation",
+          scope_id: cid,
+          lo: 1,
+          hi: 4,
+          summarizer_version: "nap-v1",
+          summary: "root",
+          summary_format: "text",
+          parent_id: nil,
+          child_lo_id: "n1",
+          child_hi_id: "n2",
+          source_hash: String.duplicate("d", 64),
+          created_at: now,
+          created_run_id: "r1"
+        },
+        4
+      )
+
+    {:ok, history} = Omunculus.Store.conversation_history(conn, cid)
+    {:ok, nodes} = Omunculus.Store.conversation_summary_nodes(conn, cid)
+
+    out =
+      Zoom.run(%{
+        args: %{"lo" => 1, "hi" => 4},
+        view: %{"summary_nodes" => nodes, "history" => history}
+      })
+
+    assert out["ok"]
+    assert out["output"] =~ "[1..2] left"
+    assert out["output"] =~ "[3..4] right"
+
+    out2 =
+      Zoom.run(%{
+        args: %{"lo" => 1, "hi" => 2},
+        view: %{"summary_nodes" => nodes, "history" => history}
+      })
+
+    assert out2["ok"]
+    assert out2["output"] =~ "message 1" or out2["output"] =~ "[1]"
+  end
+
+  test "history_search finds conversation entries with filters", %{conn: conn} do
+    cid = insert_conversation(conn)
+    insert_event(conn, cid, 1, "prompt", %{"text" => "deploy the bakery site"})
+    insert_event(conn, cid, 2, "model", %{"content" => "deploying now"})
+    insert_event(conn, cid, 3, "prompt", %{"text" => "change colors"})
+
+    {:ok, history} = Omunculus.Store.conversation_history(conn, cid)
+    out = HistorySearch.run(%{args: %{"query" => "deploy"}, view: %{"history" => history}})
+    assert out["ok"]
+    rows = Jason.decode!(out["output"])
+    assert Enum.any?(rows, &(&1["kind"] == "prompt"))
+    assert Enum.all?(rows, &String.contains?(String.downcase(to_string(&1["snippet"])), "deploy"))
+
+    out2 =
+      HistorySearch.run(%{
+        args: %{"query" => "deploy", "kinds" => ["model"]},
+        view: %{"history" => history}
+      })
+
+    rows2 = Jason.decode!(out2["output"])
+    assert Enum.all?(rows2, &(&1["kind"] == "model"))
+  end
+end

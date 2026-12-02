@@ -67,6 +67,9 @@ defmodule Omunculus.Store.Actions do
   defp dispatch(conn, %{"type" => "memory"} = emit, ctx),
     do: Memory.write(conn, Map.get(emit, "body", %{}), ctx)
 
+  defp dispatch(conn, %{"type" => "nap"} = emit, ctx),
+    do: nap(conn, Map.get(emit, "body", %{}), ctx)
+
   defp dispatch(conn, %{"type" => "job"} = emit, ctx),
     do: Jobs.write(conn, Map.get(emit, "body", %{}), ctx)
 
@@ -743,4 +746,34 @@ defmodule Omunculus.Store.Actions do
         error
     end
   end
+
+  defp nap(conn, body, ctx) do
+    scope_type = body["scope_type"] || "conversation"
+
+    with {:ok, scope_id} <- nap_scope(conn, body, ctx) do
+      _ = Omunculus.Summaries.Nap.enqueue(conn, %{scope_type: scope_type, scope_id: scope_id})
+      {:ok, nil}
+    end
+  end
+
+  defp nap_scope(_conn, %{"scope_id" => scope_id}, _ctx)
+       when is_binary(scope_id) and scope_id != "",
+       do: {:ok, scope_id}
+
+  defp nap_scope(_conn, %{"conversation_id" => conversation_id}, _ctx)
+       when is_binary(conversation_id) and conversation_id != "",
+       do: {:ok, conversation_id}
+
+  defp nap_scope(conn, _body, %{run_id: run_id}) when is_binary(run_id) do
+    case Query.one(conn, "SELECT conversation_id FROM runs WHERE id = ?", [run_id]) do
+      {:ok, %{conversation_id: conversation_id}}
+      when is_binary(conversation_id) and conversation_id != "" ->
+        {:ok, conversation_id}
+
+      _ ->
+        {:error, {:nap, :no_conversation}}
+    end
+  end
+
+  defp nap_scope(_conn, _body, _ctx), do: {:error, {:nap, :no_conversation}}
 end

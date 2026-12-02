@@ -649,4 +649,66 @@ defmodule Omunculus.Tools.AssembleTest do
     assert List.last(out["session"]["history"]) == %{"user" => since}
     assert out["instructions"] == original
   end
+
+  test "live session stays verbatim when summaries exist" do
+    original = Assemble.run(@input)["instructions"]
+    model = %{"role" => "assistant", "content" => "Earlier reply"}
+
+    paused = %{
+      id: "paused",
+      agent: "concierge",
+      finished_at: DateTime.utc_now() |> DateTime.to_iso8601(),
+      assembled: original <> "\n\n## Conversation\n- person: hi\n- you: hello",
+      events: [%{type: "model", body: Jason.encode!(model)}]
+    }
+
+    args =
+      Map.merge(@input.args, %{
+        "agent" => "concierge",
+        "session_ttl_ms" => 60_000,
+        "session_max_bytes" => 100_000
+      })
+
+    view = %{
+      "catalog" => [],
+      "session" => %{runs: [paused]},
+      "summaries" => [%{"lo" => 1, "hi" => 100, "summary" => "old summary"}],
+      "chat" => [
+        %{
+          message: %{body: "new"},
+          events: [%{type: "model", body: Jason.encode!(%{"content" => "reply"})}]
+        }
+      ]
+    }
+
+    out = Assemble.run(%{@input | args: args, view: view})
+    assert out["session"]["continues"] == "paused"
+    refute out["session"]["since"] =~ "old summary"
+    refute Enum.any?(out["session"]["history"], fn item -> inspect(item) =~ "old summary" end)
+  end
+
+  test "cold conversation injects bounded summaries under conversation_bytes" do
+    runs =
+      for i <- 1..30 do
+        %{
+          message: %{body: "message #{i} #{String.duplicate("x", 40)}"},
+          events: [
+            %{
+              type: "model",
+              body: Jason.encode!(%{"content" => "answer #{i} #{String.duplicate("y", 40)}"})
+            }
+          ]
+        }
+      end
+
+    summaries =
+      for i <- 1..5, do: %{"lo" => i * 10 - 9, "hi" => i * 10, "summary" => "summary #{i}"}
+
+    view = %{"catalog" => [], "chat" => runs, "summaries" => summaries}
+    args = Map.put(@input.args, "conversation_bytes", 500)
+    out = Assemble.run(%{@input | view: view, args: args})["output"]
+
+    assert out =~ "Conversation summaries"
+    assert byte_size(out) <= 700
+  end
 end

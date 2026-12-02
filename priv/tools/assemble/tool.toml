@@ -125,3 +125,6 @@ source = "skills"
 
 [views.memories]
 source = "memories"
+
+[views.summaries]
+source = "summaries"

@@ -700,8 +700,31 @@ defmodule Omunculus.Run do
 
   defp close_run(project, state, error) do
     with {:ok, event} <- Store.close_run(project.conn, state.run.id, error),
-         {:ok, _hooks} <- Harness.react(project, [event], [], state.execution, state.prepared),
-         do: :ok
+         {:ok, _hooks} <- Harness.react(project, [event], [], state.execution, state.prepared) do
+      maybe_enqueue_nap(project, state)
+      :ok
+    end
+  end
+
+  defp maybe_enqueue_nap(project, state) do
+    conversation_id = state.run[:conversation_id] || state.run.conversation_id
+
+    if is_binary(conversation_id) and conversation_id != "" do
+      Task.start(fn ->
+        try do
+          Omunculus.Summaries.Nap.enqueue(project.conn, %{
+            scope_type: "conversation",
+            scope_id: conversation_id
+          })
+        rescue
+          _ -> :ok
+        catch
+          _, _ -> :ok
+        end
+      end)
+    end
+  rescue
+    _ -> :ok
   end
 
   # A model that fails or crashes stops the run as one that stopped by
