@@ -76,6 +76,16 @@ defmodule Omunculus.OmupackTest do
   defp hash(data), do: :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
   defp pack_toml(team), do: File.read!(Path.join(team, "pack.toml"))
 
+  defp restrictable_permissions? do
+    match?({:unix, _}, :os.type()) and
+      case System.cmd("id", ["-u"], stderr_to_stdout: true) do
+        {uid, 0} -> String.trim(uid) != "0"
+        _ -> false
+      end
+  rescue
+    _ -> false
+  end
+
   test "a pack exports to one file and installs from it into a project", %{
     dir: dir,
     team: team,
@@ -340,42 +350,75 @@ defmodule Omunculus.OmupackTest do
   end
 
   test "an unreadable folder returns a named error", %{team: team} do
-    locked = Path.join(team, "state")
-    File.mkdir_p!(locked)
-    File.write!(Path.join(locked, "data"), "secret")
-    File.chmod!(locked, 0o000)
-    on_exit(fn -> File.chmod!(locked, 0o755) end)
+    if restrictable_permissions?() do
+      locked = Path.join(team, "state")
+      File.mkdir_p!(locked)
+      File.write!(Path.join(locked, "data"), "secret")
+      File.chmod!(locked, 0o000)
+      on_exit(fn -> File.chmod!(locked, 0o755) end)
 
-    assert {:error, message} = Omupack.list(team)
-    assert message =~ "cannot read"
-    assert message =~ "state"
+      assert {:error, message} = Omupack.list(team)
+      assert message =~ "cannot read"
+      assert message =~ "state"
+    end
   end
 
   test "a git-ignored folder is not walked", %{dir: dir} do
-    pack = Path.join(dir, "ignored-pack")
-    File.mkdir_p!(pack)
+    if restrictable_permissions?() do
+      pack = Path.join(dir, "ignored-pack")
+      File.mkdir_p!(pack)
 
-    File.write!(Path.join(pack, "pack.toml"), """
-    [pack]
-    name = "ignored-pack"
-    version = "0.1.0"
-    description = "Ignores state."
-    omunculus = ">= 0.1.0"
-    """)
+      File.write!(Path.join(pack, "pack.toml"), """
+      [pack]
+      name = "ignored-pack"
+      version = "0.1.0"
+      description = "Ignores state."
+      omunculus = ">= 0.1.0"
+      """)
 
-    File.write!(Path.join(pack, ".gitignore"), "/state/\n")
-    state = Path.join(pack, "state")
-    File.mkdir_p!(state)
-    File.write!(Path.join(state, "data"), "secret")
-    File.chmod!(state, 0o000)
-    on_exit(fn -> File.chmod!(state, 0o755) end)
-    File.mkdir_p!(Path.join(pack, "kept"))
-    File.write!(Path.join([pack, "kept", "file"]), "kept")
+      File.write!(Path.join(pack, ".gitignore"), "/state/\n")
+      state = Path.join(pack, "state")
+      File.mkdir_p!(state)
+      File.write!(Path.join(state, "data"), "secret")
+      File.chmod!(state, 0o000)
+      on_exit(fn -> File.chmod!(state, 0o755) end)
+      File.mkdir_p!(Path.join(pack, "kept"))
+      File.write!(Path.join([pack, "kept", "file"]), "kept")
 
-    {_, 0} = System.cmd("git", ["init", "-q", pack])
+      {_, 0} = System.cmd("git", ["init", "-q", pack])
 
-    assert {:ok, files} = Omupack.list(pack)
-    assert "kept/file" in files
-    refute Enum.any?(files, &String.starts_with?(&1, "state"))
+      assert {:ok, files} = Omupack.list(pack)
+      assert "kept/file" in files
+      refute Enum.any?(files, &String.starts_with?(&1, "state"))
+    end
+  end
+
+  test "a git-ignored root returns a named error for an unreadable folder", %{dir: dir} do
+    if restrictable_permissions?() do
+      File.write!(Path.join(dir, ".gitignore"), "/.omunculus/\n")
+      {_, 0} = System.cmd("git", ["init", "-q", dir])
+
+      pack = Path.join([dir, ".omunculus", "packs", "mypack"])
+      File.mkdir_p!(pack)
+
+      File.write!(Path.join(pack, "pack.toml"), """
+      [pack]
+      name = "mypack"
+      version = "0.1.0"
+      description = "Installed."
+      omunculus = ">= 0.1.0"
+      """)
+
+      File.write!(Path.join(pack, "kept.txt"), "kept")
+      state = Path.join(pack, "state")
+      File.mkdir_p!(state)
+      File.write!(Path.join(state, "data"), "secret")
+      File.chmod!(state, 0o000)
+      on_exit(fn -> File.chmod!(state, 0o755) end)
+
+      assert {:error, message} = Omupack.list(pack)
+      assert message =~ "cannot read"
+      assert message =~ "state"
+    end
   end
 end
