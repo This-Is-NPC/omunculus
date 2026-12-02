@@ -28,6 +28,27 @@ defmodule Omunculus.Store.Summaries do
     Query.one(conn, "SELECT * FROM summary_nodes WHERE id = ?", [id])
   end
 
+  @spec node_by_key(
+          Omunculus.Store.Connection.t(),
+          String.t(),
+          String.t(),
+          integer,
+          integer,
+          String.t()
+        ) ::
+          {:ok, map | nil} | {:error, term}
+  def node_by_key(conn, scope_type, scope_id, lo, hi, summarizer_version) do
+    Query.one(
+      conn,
+      """
+      SELECT * FROM summary_nodes
+      WHERE scope_type = ? AND scope_id = ? AND lo = ? AND hi = ? AND summarizer_version = ?
+      LIMIT 1
+      """,
+      [scope_type, scope_id, lo, hi, summarizer_version]
+    )
+  end
+
   @doc """
   The committed node for an exact range, newest created first among committed
   rows for the same range and summarizer version.
@@ -146,14 +167,25 @@ defmodule Omunculus.Store.Summaries do
          {:ok, cursor} <- cursor(conn, attrs.scope_type, attrs.scope_id) do
       case check_cas(cursor, expected_hi, attrs.hi) do
         :ok ->
-          with {:ok, node} <- insert_node(conn, attrs),
-               {:ok, cursor} <- advance_cursor(conn, attrs, node) do
-            {:ok, {:committed, Map.put(node, :committed_cursor, cursor)}}
+          with {:ok, node, status} <- insert_node(conn, attrs) do
+            case status do
+              :existing ->
+                {:ok, {:noop, cursor}}
+
+              :inserted when is_map(node) ->
+                with {:ok, cursor} <- advance_cursor(conn, attrs, node) do
+                  {:ok, {:committed, Map.put(node, :committed_cursor, cursor)}}
+                end
+            end
           end
 
         {:within, cursor} ->
-          with {:ok, node} <- insert_node(conn, attrs) do
-            {:ok, {:committed, Map.put(node, :committed_cursor, cursor)}}
+          with {:ok, node, status} <- insert_node(conn, attrs) do
+            if status == :existing or not is_map(node) do
+              {:ok, {:noop, cursor}}
+            else
+              {:ok, {:committed, Map.put(node, :committed_cursor, cursor)}}
+            end
           end
 
         {:noop, cursor} ->
@@ -178,15 +210,31 @@ defmodule Omunculus.Store.Summaries do
 
     case Query.insert(conn, :summary_nodes, row) do
       :ok ->
-        node(conn, attrs.id)
+        with {:ok, node} <- node(conn, attrs.id), do: {:ok, node, :inserted}
 
       {:error, reason} = error ->
         if unique_conflict?(reason) do
-          node(conn, attrs.id)
+          case node_by_key(conn, attrs) do
+            {:ok, nil} -> error
+            {:ok, node} -> {:ok, node, :existing}
+            other -> other
+          end
         else
           error
         end
     end
+  end
+
+  defp node_by_key(conn, attrs) do
+    Query.one(
+      conn,
+      """
+      SELECT * FROM summary_nodes
+      WHERE scope_type = ? AND scope_id = ? AND lo = ? AND hi = ? AND summarizer_version = ?
+      LIMIT 1
+      """,
+      [attrs.scope_type, attrs.scope_id, attrs.lo, attrs.hi, attrs.summarizer_version]
+    )
   end
 
   defp advance_cursor(conn, attrs, node) do

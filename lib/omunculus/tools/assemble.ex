@@ -305,7 +305,23 @@ defmodule Omunculus.Tools.Assemble do
 
   defp fit_block(block, nil), do: block
   defp fit_block(block, limit) when byte_size(block) <= limit, do: block
-  defp fit_block(block, limit), do: String.slice(block, 0, max(limit, 0))
+  defp fit_block(block, limit), do: byte_cap(block, max(limit, 0))
+
+  defp byte_cap(_block, limit) when limit <= 0, do: ""
+
+  defp byte_cap(block, limit) do
+    block
+    |> :binary.bin_to_list()
+    |> Enum.take(limit)
+    |> :erlang.list_to_binary()
+    |> trim_to_utf8()
+  end
+
+  defp trim_to_utf8(<<>>), do: ""
+
+  defp trim_to_utf8(bin) do
+    if String.valid?(bin), do: bin, else: trim_to_utf8(:binary.part(bin, 0, byte_size(bin) - 1))
+  end
 
   # The requests this agent raised in the conversation that were answered,
   # for a run without a work whose session starts over: a proposal the

@@ -21,14 +21,31 @@ defmodule Omunculus.Summaries.Nap do
     scope_type = opts[:scope_type] || "conversation"
     scope_id = opts[:scope_id]
 
-    if is_binary(scope_id) and scope_id != "" do
-      Task.start(fn ->
-        _ = perform(conn, Map.merge(%{scope_type: scope_type, scope_id: scope_id}, opts))
-      end)
+    cond do
+      not (is_binary(scope_id) and scope_id != "") ->
+        {:ok, :noop}
 
-      {:ok, :enqueued}
-    else
-      {:ok, :noop}
+      nap_inflight?(conn, scope_id) ->
+        {:ok, :noop}
+
+      true ->
+        Task.start(fn ->
+          _ = perform(conn, Map.merge(%{scope_type: scope_type, scope_id: scope_id}, opts))
+        end)
+
+        {:ok, :enqueued}
+    end
+  end
+
+  defp nap_inflight?(conn, scope_id) do
+    case Query.one(
+           conn,
+           "SELECT id FROM runs WHERE conversation_id = ? AND via = 'nap' AND status = 'open' LIMIT 1",
+           [scope_id]
+         ) do
+      {:ok, nil} -> false
+      {:ok, _run} -> true
+      {:error, _} -> false
     end
   end
 
@@ -72,6 +89,8 @@ defmodule Omunculus.Summaries.Nap do
     with {:ok, cursor} <- Summaries.cursor(conn, scope_type, scope_id),
          expected_hi = cursor && cursor.committed_hi,
          true <- eligible?(cursor, range),
+         {:ok, :missing} <-
+           ensure_missing(conn, scope_type, scope_id, summarizer_version, range, cursor),
          {:ok, source} <- source_text(conn, scope_type, scope_id, range.lo, range.hi),
          {:ok, summary, usage, model_key} <- summarize(source, range, opts),
          {:ok, run_id} <- record_nap_run(conn, scope_id, summary, usage, model_key, opts),
@@ -90,12 +109,21 @@ defmodule Omunculus.Summaries.Nap do
       {:ok, status, %{result: result, run_id: run_id}}
     else
       false -> {:ok, :noop, %{reason: :stale}}
+      {:ok, :noop, info} -> {:ok, :noop, info}
       {:error, _reason} = error -> error
     end
   end
 
   defp eligible?(nil, _range), do: true
   defp eligible?(%{committed_hi: committed_hi}, range), do: range.lo == committed_hi + 1
+
+  defp ensure_missing(conn, scope_type, scope_id, summarizer_version, range, _cursor) do
+    case Summaries.node_by_key(conn, scope_type, scope_id, range.lo, range.hi, summarizer_version) do
+      {:ok, nil} -> {:ok, :missing}
+      {:ok, _node} -> {:ok, :noop, %{reason: :duplicate}}
+      {:error, _reason} = error -> error
+    end
+  end
 
   defp eligible_ranges(conn, scope_type, scope_id, cursor, opts) do
     tail = opts[:tail_events] || @tail_events
@@ -300,10 +328,13 @@ defmodule Omunculus.Summaries.Nap do
 
   defp merge_pair(conn, scope_type, scope_id, summarizer_version, left, right, opts) do
     range = %{lo: left.lo, hi: right.hi}
-    source = "LEFT [#{left.lo}..#{left.hi}]: #{left.summary}
-RIGHT [#{right.lo}..#{right.hi}]: #{right.summary}"
+
+    source =
+      "LEFT [#{left.lo}..#{left.hi}]: #{left.summary}\nRIGHT [#{right.lo}..#{right.hi}]: #{right.summary}"
 
     with {:ok, cursor} <- Summaries.cursor(conn, scope_type, scope_id),
+         {:ok, :missing} <-
+           ensure_missing(conn, scope_type, scope_id, summarizer_version, range, cursor),
          {:ok, summary, usage, model_key} <- summarize(source, range, opts),
          {:ok, run_id} <- record_nap_run(conn, scope_id, summary, usage, model_key, opts) do
       node = %{
@@ -324,6 +355,9 @@ RIGHT [#{right.lo}..#{right.hi}]: #{right.summary}"
       }
 
       Summaries.commit(conn, node, cursor && cursor.committed_hi)
+    else
+      {:ok, :noop, info} -> {:ok, :noop, info}
+      {:error, _reason} = error -> error
     end
   end
 end
