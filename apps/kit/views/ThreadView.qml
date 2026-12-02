@@ -50,7 +50,8 @@ Item {
   property bool inPlace: false
   // How a request between agents is drawn (see ThreadRow); none leaves it out.
   property Component exchange: null
-  // Whether exchanges between agents are shown; default off in the chat.
+  // Whether exchanges between agents are shown; default off in the chat. A
+  // hidden exchange leaves no row behind, so navigation never lands on one.
   property bool showExchanges: exchange !== null
 
   // The work the view is kept to: "" for the whole conversation, whose words
@@ -120,6 +121,9 @@ Item {
     })
     if (dialogue && inPlace)
       built = ThreadRows.expand(built, inside, said)
+    // Exchanges hidden are not rows at all: nothing to land on from the
+    // keyboard, no gap in the stream.
+    built = ThreadRows.exchanges(built, showExchanges)
     if (dialogue && days)
       built = ThreadRows.days(built, Date.now())
     stream = built
@@ -150,6 +154,8 @@ Item {
   onInsideChanged: later()
   onMeChanged: later()
   onRequestsShownChanged: later()
+  onShowExchangesChanged: later()
+  onExchangeChanged: later()
   Connections {
     target: root.app
     function onProgressChanged() { root.later() }
