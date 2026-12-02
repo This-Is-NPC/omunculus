@@ -228,6 +228,9 @@ argument of the call.
 | `inbox` | unread notifications (default), or pending canonical requests received by the current depth-0 agent in its conversation, grouped by conversation | `relation = "unread"` with optional `from = ["work"]`; `relation = "received"` from `run` |
 | `artifacts` | the artifact versions of the run's conversation, oldest first, each as its event describes it with `event_id`, `at`, `by` and `tool`, the tool that wrote it | `prefix` keeps the names that begin with it; `include = ["data"]` adds `data`, the decoded content of the latest version of each name when it is `application/json` |
 | `memories` | the memory entries the run sees, oldest first: the project's, its agent's and its workspace's ([memory](#memory)) | from `run` |
+| `history` | the run's conversation as entries: each event with its `kind`, `sequence`, `at`, `work_id`, `run_id` and `text`, and each committed summary with `kind = "summary"` and its `source_range` | |
+| `summaries` | the committed summaries covering the run's conversation, oldest first | |
+| `summary_nodes` | every committed summary node of the run's conversation, oldest first, with its child ids | |
 | `catalog` | the cards of the run's effective `model` tools, each with its `parameters` and marked `pinned` (declared) or not | |
 | `workspaces` | every configured workspace, its `root` and whether it is the call's | |
 | `agents` | the agents and workflows a new work may name, one depth below the run (1 when the run has no work). The run's depth is the work's place in the tree, or its assignee's depth when that is deeper. Listed: the agents not `workflow_only`, none when that depth requires workflows, and each workflow as `{workflow, stages, required}` | `include = ["tools"]` gives each agent as `{name, tools}`, with the model tools its own ceiling has at that depth |
@@ -260,8 +263,9 @@ the sandbox; the scripts a skill ships are not run.
 Memory keeps what an agent learned beyond the conversation: a lesson or a
 fact for later conversations ([the model](design.md#11-memory)). It is not
 a skill. A skill is a procedure someone wrote down, read as it is; memory
-is what agents found out, kept as short entries. The three tools are in the
-group `memory`, and none is in a default layer.
+is what agents found out, kept as short entries. A conversation also keeps a
+hierarchical summary of its older events, which is not a memory entry. The
+six tools are in the group `memory`, and none is in a default layer.
 
 An entry has a `scope`, a `kind`, a `text` and its source.
 
@@ -274,14 +278,36 @@ An entry has a `scope`, a `kind`, a `text` and its source.
 | Tool | Does |
 |---|---|
 | `remember` | Keeps `text` under a `scope` and `kind`. The same text in that scope and kind, compared without case, is not kept twice: the output names the entry that stands. A scope the run has no key for (`workspace` on a run without a work in a workspace) is refused. |
-| `recall` | Lists the entries the run sees, each with its id, scope, kind, text and source. `query` matches its words in the text: entries matching more words come first, the newer first among equals, and an entry matching none is left out. Without `query`, the newest. `scope` and `kind` narrow, `limit` caps the list (10 when omitted). |
+| `recall` | Lists the entries the run sees, each with its id, scope, kind, text and source. `query` matches its words in the text: entries matching more words come first, the newer first among equals, and an entry matching none is left out. Without `query`, the newest. `scope` and `kind` narrow, `limit` caps the list (10 when omitted). It reads memory entries only, never conversation history. |
 | `forget` | Ends the entry `id` that `recall` shows. The run must see it. To change an entry, forget it and remember the new text. |
+| `nap` | Enqueues the summarization of the run's conversation in the background; optional `conversation_id` names another. It answers `nap enqueued`. The harness also enqueues one when a run with a conversation closes. |
+| `zoom` | Expands a committed summary range `[lo..hi]`. A range whose node has children lists those child ranges and summaries; one without children lists the events in range, each with its sequence, kind and the first 300 characters. An uncommitted range is refused. |
+| `history_search` | Searches the run's conversation history and committed summaries, not memory. It takes `query`, `kinds`, `work_id`, `conversation_id`, `from_sequence`, `to_sequence`, `from_at` and `to_at`, and `limit`. |
 
 Entries are `memory` events, so they are kept with the store and cannot be
 edited. With [`[policy] memory_bytes`](config.md#required-tables), `assemble`
 puts the newest entries that fit under `## Memory` in the context, after
 the instructions, which stay the same from run to run; without it the
 prompt holds none and an agent calls `recall`.
+
+A conversation's summaries cover its older events. `nap` folds the events
+after its cursor in ranges of two, up to four ranges a pass, leaving the
+newest eight for a later pass, and merges adjacent ranges into parent
+summaries; a summary is immutable and a cursor decides the newest committed
+range. A model expands one with `zoom` or finds
+one with `history_search`, whose `query` matches any of its words, ranks by
+how many matched, ties on the newer sequence, and returns JSON rows with
+`kind`, `sequence`, `at`, `conversation_id`, `work_id`, `run_id` and a
+`snippet` of up to 240 characters. Without `query` it returns the newest
+rows; `limit` is 10 by default and 50 at most. A summary row has the kind
+`summary` and its source range; an event row has the event's own kind.
+`history_search` never reads memory entries: `recall` is the memory tool.
+
+`assemble` shows the committed summaries to a run without a work whose
+session starts over, under `## Conversation summaries`, then a bounded number
+of recent turns under `## Recent conversation`; without summaries it shows
+`## Conversation` as before. [`[policy] conversation_bytes`](config.md#required-tables)
+bounds both sections.
 
 ## Attachments
 
@@ -605,10 +631,13 @@ first and a new work after it, or waits on its other children when some
 are not back. `break` passes the parent's own work up. With `[policy]
 max_reopens`, a `reopen` past the limit opens a request instead, to
 whoever gave the parent its work, its reason the `past_limit` text the tool wrote,
-and the parent waits on the answer ([the cycle](cycle.md#work)). Only a work that
-broke can be reopened or retired: a work that is done stays done, and
-what it did is changed by a new work. Either refuses any other work with
-`not_broken` or `not_a_child`.
+and the parent waits on the answer ([the cycle](cycle.md#work)). A work that
+broke may be reopened or retired. A done child may also be reopened to
+iterate it, at the first stage of its workflow or the stage it holds; its
+parent, if done or open, parks on it, so a done parent never holds an open
+child. A done root is iterated by a message to it, not by this tool, and a
+done work is never retired. Either refuses any other work with `not_broken`
+or `not_a_child`.
 
 ## Answering a request
 
@@ -961,7 +990,7 @@ fs.write  = write, edit, patch
 store     = comment, request_access, reply, grant, notify, read_work
 sequence  = work, delegate, continue, break, wait, end, done, cancel, ask, escalate, forward, reopen, retire
 catalog   = tool_search
-memory    = remember, recall, forget
+memory    = remember, recall, forget, nap, zoom, history_search
 skills    = skill, and every skill.<name> of [skills] paths
 cli       = send, jobs, inbox, inbox_read, prompt, config, configure, model_test, omapass, overview, tools, pack, login, logout, cursor_login, preset, version, update, setup
 configuring = config, overview, propose_config, propose_pack
