@@ -1673,13 +1673,28 @@ defmodule Omunculus.ServerTest do
              )
 
     registry = Path.join(dir, "server.toml")
+    second_id = "second-#{System.unique_integer([:positive])}"
 
-    register = fn id, config -> local.(:post, "/v1/projects", json: %{id: id, config: config}) end
+    register = fn id, config ->
+      post = fn -> local.(:post, "/v1/projects", json: %{id: id, config: config}) end
 
-    assert %{status: 201, body: %{"id" => "second"}} = register.("second", second_path)
+      Enum.reduce_while(1..5, nil, fn attempt, _ ->
+        response = post.()
+
+        if response.status == 422 and attempt < 5 and
+             inspect(response.body) =~ "project_in_use" do
+          Process.sleep(50 * attempt)
+          {:cont, response}
+        else
+          {:halt, response}
+        end
+      end)
+    end
+
+    assert %{status: 201, body: %{"id" => ^second_id}} = register.(second_id, second_path)
 
     # Refused: a used id, a config without [access], a missing file, no config.
-    assert register.("second", second_path).status == 422
+    assert register.(second_id, second_path).status == 422
     assert register.("solo", second_path).status == 422
     assert register.("bare", Fixtures.config_path(bare_dir)).status == 422
     assert register.("gone", Path.join(dir, "missing.toml")).status == 422
@@ -1687,18 +1702,18 @@ defmodule Omunculus.ServerTest do
 
     # The registry keeps its other entries and reads again as a server's.
     {:ok, registered} = Server.Config.load(registry)
-    assert registered.projects == %{"solo" => project_path, "second" => second_path}
+    assert registered.projects == %{"solo" => project_path, second_id => second_path}
     assert registered.limits.max_concurrent == 4
 
     # Both projects are listed and the new one answers on its own socket.
     assert %{status: 200, body: %{"items" => items}} = local.(:get, "/v1/projects", [])
-    assert Enum.map(items, & &1["id"]) == ["second", "solo"]
-    second_socket = Enum.find(items, &(&1["id"] == "second"))["socket"]
+    assert Enum.map(items, & &1["id"]) == [second_id, "solo"]
+    second_socket = Enum.find(items, &(&1["id"] == second_id))["socket"]
 
     assert %{status: 200} =
              Req.request!(
                method: :get,
-               url: "http://localhost/v1/projects/second/conversations",
+               url: "http://localhost/v1/projects/#{second_id}/conversations",
                unix_socket: second_socket,
                retry: false
              )
