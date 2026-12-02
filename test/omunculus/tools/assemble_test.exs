@@ -711,4 +711,27 @@ defmodule Omunculus.Tools.AssembleTest do
     assert out =~ "Conversation summaries"
     assert byte_size(out) <= 700
   end
+
+  test "cold conversation summary cap is byte-aware for multibyte content" do
+    runs =
+      for i <- 1..20 do
+        %{
+          message: %{body: "m#{i} #{String.duplicate("é", 40)}"},
+          events: [
+            %{
+              type: "model",
+              body: Jason.encode!(%{"content" => "a#{i} #{String.duplicate("é", 40)}"})
+            }
+          ]
+        }
+      end
+
+    summaries = [%{"lo" => 1, "hi" => 100, "summary" => String.duplicate("é", 200)}]
+    view = %{"catalog" => [], "chat" => runs, "summaries" => summaries}
+    args = Map.put(@input.args, "conversation_bytes", 200)
+    out = Assemble.run(%{@input | view: view, args: args})["output"]
+
+    assert byte_size(out) <= 200
+    assert String.valid?(out)
+  end
 end

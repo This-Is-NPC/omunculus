@@ -405,4 +405,148 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     rows2 = Jason.decode!(out2["output"])
     assert Enum.all?(rows2, &(&1["kind"] == "model"))
   end
+
+  test "summary node unique conflict with different id is idempotent noop", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 4)
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "run-a",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "run-b",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    node_a = %{
+      id: "node-a",
+      scope_type: "conversation",
+      scope_id: cid,
+      lo: 1,
+      hi: 2,
+      summarizer_version: "nap-v1",
+      summary: "a",
+      summary_format: "text",
+      parent_id: nil,
+      child_lo_id: nil,
+      child_hi_id: nil,
+      source_hash: String.duplicate("a", 64),
+      created_at: now,
+      created_run_id: "run-a"
+    }
+
+    node_b = %{node_a | id: "node-b", summary: "b", created_run_id: "run-b"}
+
+    assert {:ok, {:committed, _}} = Summaries.commit(conn, node_a, nil)
+    assert {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
+    assert cursor.committed_hi == 2
+
+    assert {:ok, {:noop, _}} = Summaries.commit(conn, node_b, 2)
+    assert {:ok, cursor2} = Summaries.cursor(conn, "conversation", cid)
+    assert cursor2.committed_hi == 2
+    assert cursor2.committed_node_id == "node-a"
+  end
+
+  test "summary nodes are append-only", %{conn: conn} do
+    cid = insert_conversation(conn)
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "run1",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    {:ok, {:committed, _}} =
+      Summaries.commit(
+        conn,
+        %{
+          id: "n1",
+          scope_type: "conversation",
+          scope_id: cid,
+          lo: 1,
+          hi: 2,
+          summarizer_version: "nap-v1",
+          summary: "s",
+          summary_format: "text",
+          parent_id: nil,
+          child_lo_id: nil,
+          child_hi_id: nil,
+          source_hash: String.duplicate("b", 64),
+          created_at: now,
+          created_run_id: "run1"
+        },
+        nil
+      )
+
+    assert {:error, msg} =
+             Query.exec(conn, "UPDATE summary_nodes SET summary = 'x' WHERE id = 'n1'")
+
+    assert msg =~ "append only"
+    assert {:error, msg} = Query.exec(conn, "DELETE FROM summary_nodes WHERE id = 'n1'")
+    assert msg =~ "append only"
+  end
+
+  test "history_search is scoped to the run conversation", %{conn: conn} do
+    cid1 = insert_conversation(conn)
+    cid2 = insert_conversation(conn)
+    insert_event(conn, cid1, 1, "prompt", %{"text" => "secret alpha"})
+    insert_event(conn, cid2, 2, "prompt", %{"text" => "secret alpha"})
+
+    {:ok, history1} = Omunculus.Store.conversation_history(conn, cid1)
+    out = HistorySearch.run(%{args: %{"query" => "secret"}, view: %{"history" => history1}})
+    rows = Jason.decode!(out["output"])
+    assert Enum.all?(rows, &(&1["conversation_id"] == cid1))
+    refute Enum.any?(rows, &(&1["conversation_id"] == cid2))
+  end
+
+  test "nap builds bounded hierarchical summary count", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 32)
+
+    model = fn %{range: range} ->
+      {:ok,
+       %{
+         summary: "s#{range.lo}-#{range.hi}",
+         usage: %{"input_tokens" => 1, "output_tokens" => 1},
+         model_key: "m"
+       }}
+    end
+
+    assert {:ok, :committed, _} =
+             Nap.perform(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               model: model,
+               tail_events: 0,
+               max_pairs: 16
+             })
+
+    {:ok, nodes} = Omunculus.Store.conversation_summary_nodes(conn, cid)
+    assert length(nodes) > 0
+    assert length(nodes) < 32
+  end
 end
