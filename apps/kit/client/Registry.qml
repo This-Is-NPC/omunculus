@@ -167,16 +167,26 @@ QtObject {
     }, () => {})
   }
 
-  // Writes a server-side read mark and keeps it locally. The write does not
-  // publish :events, so it must not cause a refresh storm.
+  // Writes a server-side read mark and keeps it locally, before the request
+  // settles so the sidebar reads it at once. The write does not publish
+  // :events, so it must not cause a refresh storm; a failed write stays
+  // optimistic until a later load of the marks reconciles it.
   function markRead(place, conversationId, readSequence, readEventId) {
+    const optimistic = { conversation_id: conversationId, read_sequence: readSequence }
+    if (readEventId)
+      optimistic.read_event_id = readEventId
+    const marks = Object.assign({}, boardReadMarks[place.id] || {})
+    marks[conversationId] = optimistic
+    keep("boardReadMarks", place.id, marks)
     const body = { read_sequence: readSequence }
     if (readEventId)
       body.read_event_id = readEventId
     http.call(place.socket, "PUT", "/v1/projects/" + place.id + "/conversations/" + conversationId + "/read-mark", body, false, data => {
-      const marks = Object.assign({}, boardReadMarks[place.id] || {})
-      marks[conversationId] = data
-      keep("boardReadMarks", place.id, marks)
+      const answer = data || optimistic
+      const next = Object.assign({}, boardReadMarks[place.id] || {})
+      const current = next[conversationId]
+      next[conversationId] = current && (Number(current.read_sequence) || 0) > (Number(answer.read_sequence) || 0) ? current : answer
+      keep("boardReadMarks", place.id, next)
     }, () => {})
   }
 
