@@ -90,6 +90,7 @@ Singleton {
     talk.lastAgent = ""
     madeId = ""
     Qt.callLater(follow)
+    Qt.callLater(armAgent)
   }
 
   // Project id -> whether the person may start a conversation and write in it,
@@ -118,7 +119,7 @@ Singleton {
   // The conversation the first message made, until the registry lists it.
   property string madeId: ""
   readonly property string conversationId: chat.conversation ? chat.conversation.id : madeId
-  onConversationIdChanged: Qt.callLater(follow)
+  onConversationIdChanged: { Qt.callLater(follow); Qt.callLater(armAgent) }
   onSocketChanged: Qt.callLater(follow)
   // The server answers again: a chat that could not be read is read again.
   onConnectedChanged: if (connected) Qt.callLater(follow)
@@ -153,12 +154,13 @@ Singleton {
 
   // Before the chat exists, its first message goes to the default agent, else
   // to the first agent that talks with the person: the chat never asks.
-  Binding {
+  function armAgent() {
+    if (project !== "" && talk.conversationId === "" && talk.agent === "" && talk.startAgent !== "")
+      talk.agent = talk.startAgent
+  }
+  Connections {
     target: root.talk
-    property: "agent"
-    value: root.talk.startAgent
-    when: root.project !== "" && root.talk.conversationId === "" && root.talk.agent === ""
-    restoreMode: Binding.RestoreNone
+    function onStartAgentChanged() { root.armAgent() }
   }
 
   // The work in focus, "" for none, and the tab the right panel shows, "" while
