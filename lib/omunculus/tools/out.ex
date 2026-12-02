@@ -431,6 +431,13 @@ defmodule Omunculus.Tools.Out do
   def refused({:request, {:already_have, names}}),
     do: "refused: you already have #{names}; use it rather than asking"
 
+  def refused({:continue, :reply_before_done}),
+    do: "refused: this work received a child return; notify the person before closing it"
+
+  def refused({:prompt, :reopen_past_limit}),
+    do:
+      "refused: this work has been reopened as many times as the project allows since the last reply"
+
   def refused({tag, {:broken_child, work_id}}) when tag in [:delegate, :continue, :end, :wait],
     do:
       "refused: work #{work_id} below yours broke and waits on you: reopen it with instructions; retire it with a report when you no longer want it — say a release that cannot pass until another work is fixed — and then hand out the fix and a new work after it; or break to pass it up, before you go on"

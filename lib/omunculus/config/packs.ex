@@ -311,16 +311,33 @@ defmodule Omunculus.Config.Packs do
       {["policy", "depth"], get_in(bound.pack, ["policy", "depth"]) || %{}}
     ]
 
-    with :ok <- only_depths(name, Map.get(bound.pack, "policy", %{})),
-         {:ok, data, owners} <- lay_tables(name, tables, data, owners) do
+    with :ok <- only_policy_keys(name, Map.get(bound.pack, "policy", %{})),
+         {:ok, data, owners} <- lay_tables(name, tables, data, owners),
+         {:ok, data} <- lay_policy_scalars(name, Map.get(bound.pack, "policy", %{}), data) do
       lay_servers(name, bound.servers, data, owners)
     end
   end
 
-  defp only_depths(name, policy) do
-    case Map.keys(policy) -- ["depth"] do
+  @policy_scalar_keys ~w(reply_before_done)
+
+  defp only_policy_keys(name, policy) do
+    case Map.keys(policy) -- ["depth" | @policy_scalar_keys] do
       [] -> :ok
       [key | _] -> {:error, {name, :policy, {:unknown_key, key}}}
+    end
+  end
+
+  # Scalar policy keys the config may override key by key: a value already
+  # set in the config wins, so a local choice is not overwritten by a pack.
+  defp lay_policy_scalars(_name, policy, data) do
+    scalars = Map.take(policy, @policy_scalar_keys)
+
+    if scalars == %{} do
+      {:ok, data}
+    else
+      config_policy = Map.get(data, "policy", %{})
+      merged = Map.merge(scalars, config_policy)
+      {:ok, Map.put(data, "policy", merged)}
     end
   end
 

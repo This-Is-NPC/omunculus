@@ -149,6 +149,7 @@ defmodule Omunculus.Harness do
          {:ok, work} <- fetch_work(project, work_id || named_work_id(ctx, args)),
          {:ok, config, catalog} <- prepared(project, run, work, ctx),
          workspace = workspace_context(config, work, conversation_id(run, work, ctx)),
+         ctx = Map.put_new(ctx, :via, run && run.via),
          {:ok, manifest} <- fetch_dispatch_manifest(catalog, name, ctx.trigger),
          :ok <- check_trigger(manifest, name, ctx.trigger),
          args = Manifest.coerce_args(manifest, args),
@@ -193,7 +194,8 @@ defmodule Omunculus.Harness do
       execution: execution,
       prepared: prepared,
       released_by: run.request_id,
-      passed: body["passed"]
+      passed: body["passed"],
+      via: run.via
     }
 
     case dispatch(project, body["tool"], body["args"], ctx) do
@@ -680,6 +682,7 @@ defmodule Omunculus.Harness do
       via: Map.get(ctx, :via),
       job: Map.get(ctx, :job),
       command_hash: Map.get(ctx, :command_hash),
+      context_full: Map.get(ctx, :context_full, false),
       config: config,
       groups: Catalog.groups(catalog),
       request_id: Map.get(ctx, :request_id),

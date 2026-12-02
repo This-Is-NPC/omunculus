@@ -10,7 +10,8 @@ defmodule Omunculus.Tools.ForwardTest do
 
   @works [
     %{id: "w1", title: "Bakery site", state: "open"},
-    %{id: "w2", title: "Logo", state: "done"}
+    %{id: "w2", title: "Logo", state: "done"},
+    %{id: "w3", title: "Old", state: "cancelled"}
   ]
 
   defp forward(work_id),
@@ -33,8 +34,9 @@ defmodule Omunculus.Tools.ForwardTest do
            }
   end
 
-  test "refuses a closed work, or one not under ## Works" do
-    assert %{"ok" => false, "output" => "work w2 is done" <> _} = forward("w2")
+  test "forwards to a done work, but refuses a cancelled work or one not under ## Works" do
+    assert %{"ok" => true} = forward("w2")
+    assert %{"ok" => false, "output" => "work w3 is cancelled" <> _} = forward("w3")
     assert %{"ok" => false, "output" => "no work w9 under ## Works"} = forward("w9")
   end
 
