@@ -16,7 +16,17 @@ defmodule Omunculus.GuiModules do
   @spec run([String.t()], String.t(), [{String.t(), String.t()}]) :: {String.t(), non_neg_integer}
   def run(modules, assertions, env \\ []) do
     script = Enum.map_join(modules, "\n", &wrap/1) <> "\n" <> assertions
-    System.cmd("deno", ["eval", script], env: env, stderr_to_stdout: true)
+    path = Path.join(System.tmp_dir!(), "gui-modules-#{System.unique_integer([:positive])}.js")
+    File.write!(path, script)
+
+    try do
+      System.cmd("deno", ["run", "--allow-env", "--quiet", path],
+        env: env,
+        stderr_to_stdout: true
+      )
+    after
+      File.rm(path)
+    end
   end
 
   defp wrap(name) do
