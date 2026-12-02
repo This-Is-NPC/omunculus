@@ -317,6 +317,9 @@ defmodule Omunculus.Store.Actions do
              [work_id]
            ) do
       case work do
+        %{state: "waiting", waiting: nil, parent_id: parent_id} when not is_nil(parent_id) ->
+          {:error, {:prompt, :broken_child}}
+
         %{state: "waiting", waiting: waiting} when waiting != "child" ->
           with :ok <- Helpers.reopen_work(conn, work_id) do
             Events.append(conn, %{
@@ -359,6 +362,7 @@ defmodule Omunculus.Store.Actions do
 
   defp iterate_done_for_prompt(conn, ctx, work) do
     with {:ok, parent} <- Helpers.fetch_work(conn, work.parent_id),
+         :ok <- ensure_done_child_parent(:prompt, parent),
          :ok <- ensure_iterate_reopens(conn, ctx, work, parent),
          {stage, assignee} = first_stage(ctx.config, work),
          now = Events.now(),
@@ -411,8 +415,19 @@ defmodule Omunculus.Store.Actions do
     end
   end
 
-  # A done parent must not be left with an open child: park it on children.
-  defp park_done_parent(conn, ctx, %{state: "done", id: id}) do
+  # Done-child iteration may only run when the parent can own an open child.
+  # open/done parents are parked waiting-child atomically; waiting-child is
+  # already parked. waiting-message/cancelled are refused.
+  defp ensure_done_child_parent(_tag, %{state: state})
+       when state in ["done", "open"],
+       do: :ok
+
+  defp ensure_done_child_parent(_tag, %{state: "waiting", waiting: "child"}), do: :ok
+
+  defp ensure_done_child_parent(tag, %{state: state}),
+    do: {:error, {tag, {:invalid_parent_state, state}}}
+
+  defp park_done_parent(conn, ctx, %{state: state, id: id}) when state in ["done", "open"] do
     Query.exec(
       conn,
       "UPDATE works SET state = 'waiting', waiting = 'child', waiting_from = ?, updated_at = ? WHERE id = ?",
@@ -421,7 +436,6 @@ defmodule Omunculus.Store.Actions do
   end
 
   defp park_done_parent(_conn, _ctx, %{state: "waiting", waiting: "child"}), do: :ok
-  defp park_done_parent(_conn, _ctx, _parent), do: :ok
 
   # A run may only message a work of its own conversation.
   defp write_prompt(conn, body, ctx) do

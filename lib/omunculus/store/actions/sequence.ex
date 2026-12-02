@@ -128,6 +128,7 @@ defmodule Omunculus.Store.Actions.Sequence do
          {:ok, parent} <- fetch_work(:reopen, conn, ctx.work_id),
          {:ok, child} <- fetch_work(:reopen, conn, body["work_id"]),
          :ok <- reopenable_child(:reopen, child, parent),
+         :ok <- ensure_done_child_parent(:reopen, child, parent),
          {:ok, {stage, assignee}} <-
            reopen_assignee(conn, ctx.config, child, body["agent"], body["stage"]),
          {:ok, grants} <- reopen_grants(conn, ctx, child, parent, assignee, body["grant"]),
@@ -289,6 +290,20 @@ defmodule Omunculus.Store.Actions.Sequence do
     do: {:error, {tag, :not_broken}}
 
   defp reopenable_child(tag, _child, _parent), do: {:error, {tag, :not_a_child}}
+
+  # Done-child iteration may park a done/open parent as waiting-child.
+  # waiting-message and cancelled parents are refused.
+  defp ensure_done_child_parent(_tag, %{state: "done"}, %{state: state})
+       when state in ["done", "open"],
+       do: :ok
+
+  defp ensure_done_child_parent(_tag, %{state: "done"}, %{state: "waiting", waiting: "child"}),
+    do: :ok
+
+  defp ensure_done_child_parent(tag, %{state: "done"}, %{state: state}),
+    do: {:error, {tag, {:invalid_parent_state, state}}}
+
+  defp ensure_done_child_parent(_tag, _child, _parent), do: :ok
 
   defp broken_child(_tag, %{parent_id: parent_id, state: "waiting", waiting: nil}, %{
          id: parent_id

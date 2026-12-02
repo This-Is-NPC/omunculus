@@ -438,6 +438,14 @@ defmodule Omunculus.Tools.Out do
     do:
       "refused: this work has been reopened as many times as the project allows since the last reply"
 
+  def refused({:prompt, :broken_child}),
+    do:
+      "refused: that work is broken and waits on its parent; use reopen with instructions instead of prompt"
+
+  def refused({tag, {:invalid_parent_state, state}}) when tag in [:prompt, :reopen],
+    do:
+      "refused: cannot iterate a done child while its parent is #{state}; parent must be open, done, or waiting on children"
+
   def refused({tag, {:broken_child, work_id}}) when tag in [:delegate, :continue, :end, :wait],
     do:
       "refused: work #{work_id} below yours broke and waits on you: reopen it with instructions; retire it with a report when you no longer want it — say a release that cannot pass until another work is fixed — and then hand out the fix and a new work after it; or break to pass it up, before you go on"

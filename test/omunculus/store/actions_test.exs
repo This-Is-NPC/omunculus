@@ -1392,7 +1392,14 @@ defmodule Omunculus.Store.ActionsTest do
       assert {:ok, %{state: "open"}} =
                Query.one(conn, "SELECT * FROM works WHERE id = ?", [root_id])
 
-      # iterate done child via reopen
+      # iterate done child via reopen (root must be done or waiting-child per B3)
+      :ok =
+        Query.exec(
+          conn,
+          "UPDATE works SET state = 'done', waiting = NULL, waiting_for = NULL, waiting_from = NULL WHERE id = ?",
+          [root_id]
+        )
+
       assert {:ok, _} =
                Omunculus.Store.Actions.run(
                  conn,
@@ -1406,7 +1413,14 @@ defmodule Omunculus.Store.ActionsTest do
       assert {:ok, %{state: "waiting", waiting: "child"}} =
                Query.one(conn, "SELECT * FROM works WHERE id = ?", [root_id])
 
-      # iterate done grandchild via reopen from child
+      # iterate done grandchild via reopen from child (child must be done or waiting-child per B3)
+      :ok =
+        Query.exec(
+          conn,
+          "UPDATE works SET state = 'done', waiting = NULL, waiting_for = NULL, waiting_from = NULL WHERE id = ?",
+          [child_id]
+        )
+
       assert {:ok, _} =
                Omunculus.Store.Actions.run(
                  conn,
@@ -1427,6 +1441,116 @@ defmodule Omunculus.Store.ActionsTest do
 
       # no duplicate works created
       assert {:ok, %{count: 3}} = Query.one(conn, "SELECT COUNT(*) AS count FROM works")
+    end
+
+    test "prompt on broken waiting-nil child is refused", %{conn: conn} do
+      parent_id = Fixtures.insert(conn, :works)
+      child_id = Fixtures.insert(conn, :works, %{parent_id: parent_id, state: "waiting"})
+
+      ctx = %{@ctx | work_id: parent_id}
+
+      assert {:error, {:prompt, :broken_child}} =
+               Omunculus.Store.Actions.run(
+                 conn,
+                 [%{"type" => "prompt", "body" => %{"work_id" => child_id, "message" => "go"}}],
+                 ctx
+               )
+
+      assert {:ok, %{state: "waiting", waiting: nil}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+    end
+
+    test "done-child iteration refuses cancelled and waiting-message parents", %{conn: conn} do
+      for {state, waiting} <- [{"cancelled", nil}, {"waiting", "message"}] do
+        parent_id = Fixtures.insert(conn, :works, %{state: state, waiting: waiting})
+        child_id = Fixtures.insert(conn, :works, %{parent_id: parent_id, state: "done"})
+        run_id = Fixtures.insert(conn, :runs)
+        ctx = %{@ctx | run_id: run_id, work_id: parent_id}
+
+        assert {:error, {:reopen, {:invalid_parent_state, ^state}}} =
+                 Omunculus.Store.Actions.run(
+                   conn,
+                   [%{"type" => "reopen", "body" => %{"work_id" => child_id, "body" => "again"}}],
+                   ctx
+                 )
+
+        assert {:ok, %{state: "done"}} =
+                 Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+        assert {:ok, %{state: ^state}} =
+                 Query.one(conn, "SELECT * FROM works WHERE id = ?", [parent_id])
+      end
+    end
+
+    test "done-child iteration parks an open parent as waiting-child", %{conn: conn} do
+      parent_id = Fixtures.insert(conn, :works, %{state: "open"})
+      child_id = Fixtures.insert(conn, :works, %{parent_id: parent_id, state: "done"})
+      run_id = Fixtures.insert(conn, :runs)
+      ctx = %{@ctx | run_id: run_id, work_id: parent_id}
+
+      assert {:ok, _} =
+               Omunculus.Store.Actions.run(
+                 conn,
+                 [%{"type" => "reopen", "body" => %{"work_id" => child_id, "body" => "again"}}],
+                 ctx
+               )
+
+      assert {:ok, %{state: "open"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+      assert {:ok, %{state: "waiting", waiting: "child"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [parent_id])
+    end
+
+    test "prompt done-child iteration refuses cancelled and waiting-message parents", %{
+      conn: conn
+    } do
+      for {state, waiting} <- [{"cancelled", nil}, {"waiting", "message"}] do
+        parent_id = Fixtures.insert(conn, :works, %{state: state, waiting: waiting})
+        child_id = Fixtures.insert(conn, :works, %{parent_id: parent_id, state: "done"})
+        run_id = Fixtures.insert(conn, :runs, %{work_id: child_id, agent: "concierge"})
+        ctx = %{@ctx | run_id: run_id, work_id: child_id}
+
+        assert {:error, {:prompt, {:invalid_parent_state, ^state}}} =
+                 Omunculus.Store.Actions.run(
+                   conn,
+                   [
+                     %{
+                       "type" => "prompt",
+                       "body" => %{"work_id" => child_id, "message" => "again"}
+                     }
+                   ],
+                   ctx
+                 )
+
+        assert {:ok, %{state: "done"}} =
+                 Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+        assert {:ok, %{state: ^state}} =
+                 Query.one(conn, "SELECT * FROM works WHERE id = ?", [parent_id])
+      end
+    end
+
+    test "prompt done-child iteration parks an open parent as waiting-child", %{conn: conn} do
+      parent_id = Fixtures.insert(conn, :works, %{state: "open"})
+      child_id = Fixtures.insert(conn, :works, %{parent_id: parent_id, state: "done"})
+      run_id = Fixtures.insert(conn, :runs, %{work_id: child_id, agent: "concierge"})
+      ctx = %{@ctx | run_id: run_id, work_id: child_id}
+
+      assert {:ok, _} =
+               Omunculus.Store.Actions.run(
+                 conn,
+                 [
+                   %{"type" => "prompt", "body" => %{"work_id" => child_id, "message" => "again"}}
+                 ],
+                 ctx
+               )
+
+      assert {:ok, %{state: "open"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+      assert {:ok, %{state: "waiting", waiting: "child"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [parent_id])
     end
 
     test "in a workflow, sends the broken work back to a stage up to its own", %{conn: conn} do
