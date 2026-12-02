@@ -222,6 +222,20 @@ defmodule Omunculus.Store.Schema do
     """
   ]
 
+  @additive_statements [
+    """
+    CREATE TABLE IF NOT EXISTS read_marks (
+      conversation_id TEXT NOT NULL REFERENCES conversations (id),
+      issuer TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      read_sequence INTEGER NOT NULL,
+      read_event_id TEXT,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (conversation_id, issuer, subject)
+    )
+    """
+  ]
+
   @system_columns [
     {"runs", "tools"},
     {"runs", "prompt_id"},
@@ -235,46 +249,38 @@ defmodule Omunculus.Store.Schema do
     {"inbox", "created_at"}
   ]
 
-  # Each table's definition as sqlite_master keeps it, whitespace collapsed.
-  @tables Map.new(
-            for "CREATE TABLE IF NOT EXISTS " <> rest <- @statements do
-              [name | _] = String.split(rest, " ", parts: 2)
-              {name, ("CREATE TABLE " <> rest) |> String.split() |> Enum.join(" ")}
-            end
-          )
+  defp normalize(sql), do: sql |> String.split() |> Enum.join(" ")
 
-  @spec create(Omunculus.Store.Connection.t()) :: :ok | {:error, term}
-  def create(conn) do
-    with :ok <- current(conn) do
-      statements =
-        @statements ++
-          Enum.map(@system_columns, &system_column_trigger/1) ++
-          Enum.map(~w(UPDATE DELETE), fn operation ->
-            "CREATE TRIGGER IF NOT EXISTS request_escalations_no_#{String.downcase(operation)} BEFORE #{operation} ON request_escalations BEGIN SELECT RAISE(ABORT, 'request_escalations: append only'); END"
-          end)
+  defp normalize_create(statement) do
+    statement
+    |> String.replace(~r/\s+/, " ")
+    |> String.trim()
+  end
 
-      Enum.reduce_while(statements, :ok, fn statement, :ok ->
-        case Query.exec(conn, statement) do
-          :ok -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+  defp tables(statements) do
+    for "CREATE TABLE IF NOT EXISTS " <> rest <- statements, into: %{} do
+      [name | _] = String.split(rest, " ", parts: 2)
+      {name, normalize("CREATE TABLE " <> rest)}
     end
   end
 
-  # A store holds none of the schema's tables, or all of them as defined here.
-  defp current(conn) do
-    with {:ok, rows} <-
-           Query.all(conn, "SELECT name, sql FROM sqlite_master WHERE type = 'table'") do
-      tables =
-        for %{name: name, sql: sql} <- rows,
-            Map.has_key?(@tables, name),
-            into: %{},
-            do: {name, sql |> String.split() |> Enum.join(" ")}
+  defp indexes(statements) do
+    for statement <- statements,
+        statement |> String.trim() |> String.starts_with?("CREATE INDEX"),
+        into: %{} do
+      "CREATE INDEX IF NOT EXISTS " <> rest = statement |> String.trim() |> normalize_create()
+      [name | _] = String.split(rest, " ", parts: 2)
+      {name, normalize("CREATE INDEX " <> rest)}
+    end
+  end
 
-      if tables == %{} or tables == @tables,
-        do: :ok,
-        else: {:error, :store_requires_recreation}
+  defp triggers(statements) do
+    for statement <- statements,
+        statement |> String.trim() |> String.starts_with?("CREATE TRIGGER"),
+        into: %{} do
+      "CREATE TRIGGER IF NOT EXISTS " <> rest = statement |> String.trim() |> normalize_create()
+      [name | _] = String.split(rest, " ", parts: 2)
+      {name, normalize("CREATE TRIGGER " <> rest)}
     end
   end
 
@@ -297,5 +303,101 @@ defmodule Omunculus.Store.Schema do
       SELECT RAISE(ABORT, '#{table}.#{column}: system column');
     END
     """
+  end
+
+  defp system_column_triggers, do: Enum.map(@system_columns, &system_column_trigger/1)
+
+  defp request_escalations_triggers do
+    Enum.map(~w(UPDATE DELETE), fn operation ->
+      "CREATE TRIGGER IF NOT EXISTS request_escalations_no_#{String.downcase(operation)} BEFORE #{operation} ON request_escalations BEGIN SELECT RAISE(ABORT, 'request_escalations: append only'); END"
+    end)
+  end
+
+  defp strict_tables, do: tables(@statements)
+  defp additive_tables, do: tables(@additive_statements)
+  defp strict_indexes, do: indexes(@statements)
+  defp additive_indexes, do: indexes(@additive_statements)
+
+  defp strict_triggers,
+    do: triggers(@statements ++ system_column_triggers() ++ request_escalations_triggers())
+
+  defp additive_triggers, do: triggers(@additive_statements)
+
+  @spec create(Omunculus.Store.Connection.t()) :: :ok | {:error, term}
+  def create(conn) do
+    with :ok <- current(conn) do
+      statements =
+        @statements ++
+          @additive_statements ++
+          Enum.map(@system_columns, &system_column_trigger/1) ++
+          request_escalations_triggers()
+
+      Enum.reduce_while(statements, :ok, fn statement, :ok ->
+        case Query.exec(conn, statement) do
+          :ok -> {:cont, :ok}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  # Strict known objects must match exactly; explicitly allowlisted additive
+  # objects may be missing in a pre-feature store but must match when present.
+  defp current(conn) do
+    with {:ok, table_rows} <-
+           Query.all(conn, "SELECT name, sql FROM sqlite_master WHERE type = 'table'"),
+         {:ok, index_rows} <-
+           Query.all(
+             conn,
+             "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"
+           ),
+         {:ok, trigger_rows} <-
+           Query.all(conn, "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'") do
+      strict_tables = strict_tables()
+      additive_tables = additive_tables()
+      strict_indexes = strict_indexes()
+      additive_indexes = additive_indexes()
+      strict_triggers = strict_triggers()
+      additive_triggers = additive_triggers()
+
+      tables = known(table_rows, strict_tables, additive_tables)
+      indexes = known(index_rows, strict_indexes, additive_indexes)
+      triggers = known(trigger_rows, strict_triggers, additive_triggers)
+
+      cond do
+        tables == %{} and indexes == %{} and triggers == %{} ->
+          :ok
+
+        valid?(tables, strict_tables, additive_tables) and
+          valid?(indexes, strict_indexes, additive_indexes) and
+            valid?(triggers, strict_triggers, additive_triggers) ->
+          :ok
+
+        true ->
+          {:error, :store_requires_recreation}
+      end
+    end
+  end
+
+  defp known(rows, strict, additive) do
+    for %{name: name, sql: sql} <- rows,
+        Map.has_key?(strict, name) or Map.has_key?(additive, name),
+        into: %{},
+        do: {name, normalize(sql)}
+  end
+
+  defp valid?(present, strict, additive) do
+    strict_ok = Enum.all?(strict, fn {name, sql} -> present[name] == sql end)
+
+    additive_ok =
+      Enum.all?(additive, fn {name, sql} ->
+        case present[name] do
+          nil -> true
+          ^sql -> true
+          _other -> false
+        end
+      end)
+
+    strict_ok and additive_ok
   end
 end

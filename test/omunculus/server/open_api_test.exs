@@ -149,6 +149,35 @@ defmodule Omunculus.Server.OpenAPITest do
     assert document["components"]["schemas"]["Usage"]["required"] == ~w(agents works total)
   end
 
+  test "read marks and project aggregates are documented" do
+    document = Router.openapi_routes() |> OpenAPI.document() |> Jason.encode!() |> Jason.decode!()
+    paths = document["paths"]
+    schemas = document["components"]["schemas"]
+
+    assert paths["/v1/projects/{project_id}/read-marks"]["get"]["operationId"] ==
+             "list_read_marks"
+
+    read_mark = "/v1/projects/{project_id}/conversations/{conversation_id}/read-mark"
+    assert paths[read_mark]["get"]["operationId"] == "get_read_mark"
+    assert paths[read_mark]["put"]["operationId"] == "put_read_mark"
+    assert paths[read_mark]["put"]["requestBody"]
+
+    assert paths["/v1/projects/{project_id}/artifacts"]["get"]["operationId"] ==
+             "list_project_artifacts"
+
+    assert paths["/v1/projects/{project_id}/runs"]["get"]["operationId"] == "list_project_runs"
+
+    assert paths["/v1/projects/{project_id}/requests"]["get"]["operationId"] ==
+             "list_project_requests"
+
+    assert schemas["ReadMark"]["required"] ==
+             ~w(conversation_id issuer subject read_sequence read_event_id updated_at)
+
+    assert schemas["PutReadMark"]["required"] == ["read_sequence"]
+    assert schemas["Runs"]
+    assert schemas["Requests"]
+  end
+
   defp local_references(%{"$ref" => "#/components/schemas/" <> name} = map),
     do: [name | nested_references(Map.delete(map, "$ref"))]
 

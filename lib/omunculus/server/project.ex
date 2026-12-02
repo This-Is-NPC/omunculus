@@ -58,6 +58,12 @@ defmodule Omunculus.Server.Project do
   @doc "The works of every conversation `principal` may read, those in `state` alone when given."
   def works(id, principal, state), do: Access.works(project(id), principal, state)
 
+  @doc "The runs of every conversation `principal` may read."
+  def runs(id, principal), do: Access.runs(project(id), principal)
+
+  @doc "The requests of every conversation `principal` may read."
+  def requests(id, principal), do: Access.requests(project(id), principal)
+
   @doc """
   Keeps the files of a message `principal` may send to `conversation_id`,
   each `{name, media_type, content}`, and gives what describes each.
@@ -96,6 +102,9 @@ defmodule Omunculus.Server.Project do
     with :ok <- Access.check(project, principal, "conversation.read", conversation_id),
          do: Store.artifacts(project.conn, conversation_id)
   end
+
+  @doc "The artifact versions of every conversation `principal` may read."
+  def project_artifacts(id, principal), do: Access.project_artifacts(project(id), principal)
 
   @doc "The version `number` of artifact `name` in `conversation_id`, with the file kept for it."
   def artifact(id, principal, conversation_id, name, number) do
@@ -145,6 +154,15 @@ defmodule Omunculus.Server.Project do
 
   def snapshot(id, principal, conversation_id),
     do: Access.snapshot(project(id), principal, conversation_id)
+
+  def read_mark(id, principal, conversation_id),
+    do: Access.read_mark(project(id), principal, conversation_id)
+
+  def read_marks(id, principal), do: Access.read_marks(project(id), principal)
+
+  def put_read_mark(id, principal, conversation_id, read_sequence, read_event_id \\ nil),
+    do:
+      Access.put_read_mark(project(id), principal, conversation_id, read_sequence, read_event_id)
 
   def put_member(id, actor, target, role, conversation_id),
     do: Access.put_member(project(id), actor, target, role, conversation_id)

@@ -130,13 +130,21 @@ defmodule Omunculus.Artifacts do
   @spec group([version]) :: [%{String.t() => term}]
   def group(versions) do
     versions
-    |> Enum.uniq_by(& &1["name"])
-    |> Enum.map(fn %{"name" => name, "kind" => kind} ->
-      %{
+    |> Enum.uniq_by(&{&1["name"], &1["conversation_id"]})
+    |> Enum.map(fn %{"name" => name, "kind" => kind} = version ->
+      group = %{
         "name" => name,
         "kind" => kind,
-        "versions" => Enum.filter(versions, &(&1["name"] == name))
+        "versions" =>
+          Enum.filter(
+            versions,
+            &(&1["name"] == name and &1["conversation_id"] == version["conversation_id"])
+          )
       }
+
+      if is_binary(version["conversation_id"]),
+        do: Map.put(group, "conversation_id", version["conversation_id"]),
+        else: group
     end)
   end
 end

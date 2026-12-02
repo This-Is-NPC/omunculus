@@ -996,11 +996,21 @@ defmodule Omunculus.ServerTest do
     admin = auth(token(private_key, "admin"))
     outsider = auth(token(private_key, "outsider"))
 
-    for path <- ["/config", "/config/models/fake", "/members", "/usage"] do
+    for path <- ["/config", "/config/models/fake", "/members"] do
       assert Req.get!(base <> path, headers: admin).status == 200
       assert Req.get!(base <> path, headers: outsider).status == 404
       assert Req.get!(base <> path, headers: auth("invalid")).status == 401
     end
+
+    usage = Req.get!(base <> "/usage", headers: admin)
+    assert usage.status == 200
+    assert Req.get!(base <> "/usage", headers: auth("invalid")).status == 401
+
+    outsider_usage = Req.get!(base <> "/usage", headers: outsider)
+    assert outsider_usage.status == 200
+    assert outsider_usage.body["agents"] == []
+    assert outsider_usage.body["works"] == []
+    assert outsider_usage.body["total"]["replies"] == 0
 
     revision = Req.get!(base <> "/config", headers: admin).body["revision"]
     table = %{"api" => "module", "module" => "Omunculus.Model.Fake"}
@@ -1872,4 +1882,246 @@ defmodule Omunculus.ServerTest do
   end
 
   defp eventually(_fun, 0), do: flunk("expected the run to become visible")
+
+  test "read marks are per principal and do not publish store events" do
+    dir = Fixtures.tmp_dir()
+    Fixtures.install_default(dir)
+    project_path = Fixtures.config_path(dir)
+    File.write!(project_path, File.read!(project_path) <> "\n" <> @access)
+
+    {server, local} = serve_local(dir, project_path)
+
+    conversation =
+      local.(:post, "/v1/projects/solo/conversations",
+        headers: [{"idempotency-key", "rm1"}],
+        json: %{}
+      ).body["id"]
+
+    base = "/v1/projects/solo/conversations/#{conversation}/read-mark"
+    assert local.(:get, base, []).status == 404
+
+    project = Fixtures.open_project(dir)
+
+    {:ok, before} =
+      Omunculus.Store.Query.one(
+        project.conn,
+        "SELECT COALESCE(MAX(sequence), 0) AS max FROM events"
+      )
+
+    Project.close(project)
+
+    assert %{status: 200, body: %{"read_sequence" => 5, "conversation_id" => ^conversation}} =
+             local.(:put, base, json: %{read_sequence: 5, read_event_id: "e5"})
+
+    assert %{status: 200, body: %{"read_sequence" => 5}} = local.(:get, base, [])
+
+    assert %{
+             status: 200,
+             body: %{"items" => [%{"conversation_id" => ^conversation, "read_sequence" => 5}]}
+           } =
+             local.(:get, "/v1/projects/solo/read-marks", [])
+
+    project = Fixtures.open_project(dir)
+
+    {:ok, after_max} =
+      Omunculus.Store.Query.one(
+        project.conn,
+        "SELECT COALESCE(MAX(sequence), 0) AS max FROM events"
+      )
+
+    assert after_max.max == before.max
+    Project.close(project)
+
+    :ok = Supervisor.stop(server)
+  end
+
+  test "project aggregates are ACL-scoped for owner and participant" do
+    dir = Fixtures.tmp_dir()
+    Fixtures.install_default(dir)
+    project_path = Fixtures.config_path(dir)
+
+    File.write!(
+      project_path,
+      File.read!(project_path) <> "\n" <> @access
+    )
+
+    project = Fixtures.open_project(dir)
+    admin = %{issuer: "test", subject: "admin"}
+    reader = %{issuer: "test", subject: "reader"}
+    :ok = Access.bootstrap(project, admin)
+    {:ok, %{id: shared}} = Access.create_conversation(project, admin)
+    {:ok, %{id: hidden}} = Access.create_conversation(project, admin)
+    :ok = Access.put_member(project, admin, reader, "reader", shared)
+
+    shared_work =
+      Fixtures.insert(project.conn, :works, %{conversation_id: shared, title: "shared"})
+
+    hidden_work =
+      Fixtures.insert(project.conn, :works, %{conversation_id: hidden, title: "hidden"})
+
+    run_shared = Fixtures.open_run(project.conn, %{conversation_id: shared})
+    run_hidden = Fixtures.open_run(project.conn, %{conversation_id: hidden})
+    run_unlinked = Fixtures.open_run(project.conn, %{})
+
+    for {run, cost} <- [{run_shared, 1.0}, {run_hidden, 2.0}, {run_unlinked, 3.0}] do
+      {:ok, _} =
+        Omunculus.Store.Events.append(project.conn, %{
+          type: "model",
+          actor_kind: "agent",
+          run_id: run.id,
+          body: Jason.encode!(%{usage: %{input_tokens: 1, output_tokens: 1, cost: cost}})
+        })
+
+      {:ok, _} = Omunculus.Store.close_run(project.conn, run.id)
+    end
+
+    # Artifacts: one in shared, one in hidden.
+    data =
+      update_in(
+        Toml.decode_file!(project_path),
+        ["store"],
+        &Map.merge(&1, %{"attachments" => "files", "attachment_bytes" => 64})
+      )
+
+    File.write!(project_path, Config.Toml.encode(data))
+    {:ok, config} = Config.load(project_path)
+
+    for {id, name, content} <- [{shared, "shared.txt", "s"}, {hidden, "hidden.txt", "h"}] do
+      {:ok, meta} = Omunculus.Artifacts.put(config.store, name, "note", "text/plain", content)
+      record = Map.merge(meta, %{"kind" => "note", "version" => 1})
+
+      {:ok, _event} =
+        Omunculus.Store.Events.append(project.conn, %{
+          type: "artifact",
+          conversation_id: id,
+          body: Jason.encode!(record)
+        })
+    end
+
+    Project.close(project)
+
+    private_key = JOSE.JWK.generate_key({:rsa, 2048})
+    {_fields, public_pem} = JOSE.JWK.to_pem(JOSE.JWK.to_public(private_key))
+    File.write!(Path.join(dir, "public.pem"), public_pem)
+    port = free_port()
+    server_path = Path.join(dir, "server.toml")
+
+    File.write!(server_path, """
+    [server]
+    host = "127.0.0.1"
+    port = #{port}
+    max_concurrent = 4
+    max_queue = 64
+    queue_timeout_ms = 30000
+    max_connections = 4
+
+    [auth]
+    issuer = "test"
+    audience = "omunculus"
+    algorithm = "RS256"
+    public_key = "public.pem"
+
+    [projects.alpha]
+    config = "omunculus.toml"
+    """)
+
+    {:ok, server} = Server.start_link(server_path)
+    base = "http://127.0.0.1:#{port}/v1/projects/alpha"
+    admin_h = auth(token(private_key, "admin"))
+    reader_h = auth(token(private_key, "reader"))
+
+    works_reader = Req.get!(base <> "/works", headers: reader_h).body["items"]
+    assert Enum.map(works_reader, & &1["id"]) == [shared_work]
+    refute hidden_work in Enum.map(works_reader, & &1["id"])
+
+    runs_reader = Req.get!(base <> "/runs", headers: reader_h).body["items"]
+    assert Enum.all?(runs_reader, &(&1["id"] == run_shared.id))
+
+    requests_reader = Req.get!(base <> "/requests", headers: reader_h).body["items"]
+    assert requests_reader == []
+
+    artifacts_reader = Req.get!(base <> "/artifacts", headers: reader_h).body["items"]
+    assert [%{"name" => "shared.txt", "conversation_id" => ^shared}] = artifacts_reader
+
+    usage_reader = Req.get!(base <> "/usage", headers: reader_h)
+    assert usage_reader.status == 200
+    assert usage_reader.body["total"]["cost"] == 1.0
+    refute Enum.any?(usage_reader.body["agents"], &(&1["agent"] == nil))
+
+    usage_admin = Req.get!(base <> "/usage", headers: admin_h)
+    assert usage_admin.status == 200
+    assert usage_admin.body["total"]["cost"] == 6.0
+
+    :ok = Supervisor.stop(server)
+  end
+
+  test "project event stream authorizes job and job_fire frames per job.read" do
+    dir = Fixtures.tmp_dir()
+    Fixtures.install_default(dir)
+    project_path = Fixtures.config_path(dir)
+    File.write!(project_path, File.read!(project_path) <> "\n" <> @access)
+    project = Fixtures.open_project(dir)
+    admin = %{issuer: "test", subject: "admin"}
+    reader = %{issuer: "test", subject: "reader"}
+    :ok = Access.bootstrap(project, admin)
+    {:ok, %{id: shared}} = Access.create_conversation(project, admin)
+    {:ok, %{id: hidden}} = Access.create_conversation(project, admin)
+    :ok = Access.put_member(project, admin, reader, "client", shared)
+
+    job = fn id, name, conversation_id ->
+      %{
+        "op" => "create",
+        "id" => id,
+        "name" => name,
+        "state" => "active",
+        "version" => 1,
+        "conversation_id" => conversation_id,
+        "origin" => %{"author" => %{"kind" => "harness"}, "channel" => "cli"}
+      }
+    end
+
+    for {id, name, conversation_id} <- [
+          {"job-shared", "shared-job", shared},
+          {"job-hidden", "hidden-job", hidden},
+          {"job-project", "project-job", nil}
+        ] do
+      {:ok, _} =
+        Omunculus.Store.Events.append(project.conn, %{
+          type: "job",
+          body: Jason.encode!(job.(id, name, conversation_id))
+        })
+    end
+
+    for {id, fire_id} <- [{"job-hidden", "fire-hidden"}, {"job-project", "fire-project"}] do
+      {:ok, _} =
+        Omunculus.Store.Events.append(project.conn, %{
+          type: "job_fire",
+          body:
+            Jason.encode!(%{
+              "id" => id,
+              "fire_id" => fire_id,
+              "state" => "due",
+              "scheduled_for" => DateTime.to_iso8601(DateTime.utc_now())
+            })
+        })
+    end
+
+    {:ok, _ids, events} = Access.project_events(project, reader, 0)
+    bodies = Enum.map(events, & &1.body)
+
+    assert Enum.any?(bodies, &String.contains?(&1, "shared-job"))
+    refute Enum.any?(bodies, &String.contains?(&1, "hidden-job"))
+    refute Enum.any?(bodies, &String.contains?(&1, "fire-hidden"))
+    refute Enum.any?(bodies, &String.contains?(&1, "project-job"))
+    refute Enum.any?(bodies, &String.contains?(&1, "fire-project"))
+
+    {:ok, _ids, admin_events} = Access.project_events(project, admin, 0)
+    admin_bodies = Enum.map(admin_events, & &1.body)
+    assert Enum.any?(admin_bodies, &String.contains?(&1, "shared-job"))
+    assert Enum.any?(admin_bodies, &String.contains?(&1, "hidden-job"))
+    assert Enum.any?(admin_bodies, &String.contains?(&1, "project-job"))
+    assert Enum.any?(admin_bodies, &String.contains?(&1, "fire-project"))
+
+    Project.close(project)
+  end
 end

@@ -111,11 +111,47 @@ defmodule Omunculus.Server.Router do
     end
   end
 
+  OpenAPI.route :get, "/v1/projects/:project_id/read-marks", :list_read_marks do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, marks} <- Project.read_marks(project_id, principal) do
+      reply(conn, 200, %{items: Enum.map(marks, &Contract.read_mark/1)})
+    else
+      error -> error_reply(conn, error)
+    end
+  end
+
   OpenAPI.route :get, "/v1/projects/:project_id/works", :list_works do
     with {:ok, principal} <- project_principal(conn, opts, project_id),
          {:ok, state} <- work_state(conn.params["state"]),
          {:ok, works} <- Project.works(project_id, principal, state) do
       reply(conn, 200, %{items: Enum.map(works, &Contract.item(:works, &1))})
+    else
+      error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get, "/v1/projects/:project_id/artifacts", :list_project_artifacts do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, artifacts} <- Project.project_artifacts(project_id, principal) do
+      reply(conn, 200, %{items: Contract.artifacts(artifacts)})
+    else
+      error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get, "/v1/projects/:project_id/runs", :list_project_runs do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, runs} <- Project.runs(project_id, principal) do
+      reply(conn, 200, %{items: Enum.map(runs, &Contract.item(:runs, &1))})
+    else
+      error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get, "/v1/projects/:project_id/requests", :list_project_requests do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, requests} <- Project.requests(project_id, principal) do
+      reply(conn, 200, %{items: Enum.map(requests, &Contract.item(:requests, &1))})
     else
       error -> error_reply(conn, error)
     end
@@ -300,6 +336,38 @@ defmodule Omunculus.Server.Router do
     with {:ok, principal} <- project_principal(conn, opts, project_id),
          {:ok, conversation} <- Project.conversation(project_id, principal, conversation_id) do
       reply(conn, 200, Contract.conversation(conversation))
+    else
+      error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get,
+                "/v1/projects/:project_id/conversations/:conversation_id/read-mark",
+                :get_read_mark do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, mark} <- Project.read_mark(project_id, principal, conversation_id),
+         true <- not is_nil(mark) do
+      reply(conn, 200, Contract.read_mark(mark))
+    else
+      false -> reply(conn, 404, %{error: "not_found"})
+      error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :put,
+                "/v1/projects/:project_id/conversations/:conversation_id/read-mark",
+                :put_read_mark do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, read_sequence, read_event_id} <- read_mark_args(conn.body_params),
+         {:ok, mark} <-
+           Project.put_read_mark(
+             project_id,
+             principal,
+             conversation_id,
+             read_sequence,
+             read_event_id
+           ) do
+      reply(conn, 200, Contract.read_mark(mark))
     else
       error -> error_reply(conn, error)
     end
@@ -739,6 +807,17 @@ defmodule Omunculus.Server.Router do
       {:ok, %{issuer: issuer, subject: subject}}
     end
   end
+
+  defp read_mark_args(%{"read_sequence" => sequence} = body)
+       when is_integer(sequence) and sequence >= 0 do
+    case Map.get(body, "read_event_id") do
+      nil -> {:ok, sequence, nil}
+      id when is_binary(id) -> {:ok, sequence, id}
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp read_mark_args(_), do: {:error, :invalid}
 
   defp comment_args(body) when is_map(body) do
     targets = Enum.filter(~w(work_id request_id inbox_id), &is_binary(body[&1]))
