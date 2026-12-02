@@ -67,4 +67,15 @@ defmodule Omunculus.GuiArtifactsTest do
                script
              )
   end
+
+  test "a project-wide artifact opens in the conversation its version belongs to" do
+    script = """
+    const check = (got, want) => { if (got !== want) throw Error(JSON.stringify(got) + " != " + JSON.stringify(want)); };
+    const path = Artifacts.openPath("/v1/projects/p", "c-other", "report.md", 3);
+    check(path, "/v1/projects/p/conversations/c-other/artifacts/report.md/versions/3");
+    check(Artifacts.openPath("/v1/projects/p", "c1", "a b.md", 1), "/v1/projects/p/conversations/c1/artifacts/a%20b.md/versions/1");
+    """
+
+    assert {"", 0} = Omunculus.GuiModules.run(["Phrases", "Artifacts"], script)
+  end
 end

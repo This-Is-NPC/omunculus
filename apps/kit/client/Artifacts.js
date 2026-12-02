@@ -40,6 +40,13 @@ function kept(flat, versions) {
   return keep;
 }
 
+// The route of a version of an artifact in a conversation. Project-wide
+// artifact lists carry `conversation_id` on each version, so the right
+// conversation is opened even when the view shows every conversation.
+function openPath(base, conversationId, name, version) {
+  return base + "/conversations/" + conversationId + "/artifacts/" + encodeURIComponent(name) + "/versions/" + version;
+}
+
 // The files each work made, under the works of the tree, for BY WORK. `rows`
 // are Tree.rows with every work kept (see `kept`); `versions` the route's
 // versions flattened, each {name, version} with the `work_id` that made it

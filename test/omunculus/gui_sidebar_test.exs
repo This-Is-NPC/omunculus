@@ -143,6 +143,19 @@ defmodule Omunculus.GuiSidebarTest do
     """)
   end
 
+  test "group state uses summaries across every readable conversation" do
+    run!("""
+    const row = Sidebar.entry(place("proj"), data({
+      conversations: {proj: [talk("chat"), talk("other")]},
+      summaries: {
+        chat: summary({finished: true, sequence: 1}),
+        other: summary({waiting: 1, since: "2026-11-24T11:58:00Z", asks: Object.assign({}, noAsks, {questions: 1}), sequence: 2})
+      }
+    }), now);
+    check(row.group === "needs-you" && row.mark === "you", "request in another conversation makes project need you", row);
+    """)
+  end
+
   test "job ticks take the jobs path without a works or summaries stale storm" do
     run!("""
     const job = Projects.stale({type: "job", conversation_id: "c"});

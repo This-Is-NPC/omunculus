@@ -410,7 +410,16 @@ QtObject {
   // Saves a version of an artifact of the conversation, `version` as the
   // artifacts route lists it, to the downloads directory and opens it.
   function openArtifact(name, version) {
-    const path = base + "/conversations/" + conversationId + "/artifacts/" + encodeURIComponent(name) + "/versions/" + version.version
+    openArtifactIn(conversationId, name, version)
+  }
+
+  // Opens a version of an artifact in a given conversation. Used by the
+  // project-wide artifacts view, where each version names its conversation.
+  function openArtifactIn(id, name, version) {
+    const conversation = id || (version ? version.conversation_id : "") || ""
+    if (conversation === "")
+      return
+    const path = base + "/conversations/" + conversation + "/artifacts/" + encodeURIComponent(name) + "/versions/" + version.version
     http.openAttachment(socket, path, { name: name, sha256: version.sha256 })
     tell("opening " + name, false)
   }
