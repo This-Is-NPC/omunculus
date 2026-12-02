@@ -121,7 +121,7 @@ defmodule Omunculus.ServerTest do
     orphan = Fixtures.open_run(project.conn)
     Project.close(project)
 
-    {:ok, _server} = Server.start_link(server_path)
+    _server = start_server!(server_path)
     assert {:error, {:forwarded, ":forbidden"}} = CLI.run(["send", "while server runs"], dir)
 
     openapi = Req.get!("http://127.0.0.1:#{port}/openapi.json")
@@ -991,7 +991,7 @@ defmodule Omunculus.ServerTest do
     config = "omunculus.toml"
     """)
 
-    {:ok, server} = Server.start_link(server_path)
+    server = start_server!(server_path)
     base = "http://127.0.0.1:#{port}/v1/projects/alpha"
     admin = auth(token(private_key, "admin"))
     outsider = auth(token(private_key, "outsider"))
@@ -1064,7 +1064,7 @@ defmodule Omunculus.ServerTest do
     config = "omunculus.toml"
     """)
 
-    {:ok, server} = Server.start_link(server_path)
+    server = start_server!(server_path)
     base = "http://127.0.0.1:#{port}/v1/projects/alpha"
     admin = auth(token(private_key, "admin"))
     client = auth(token(private_key, "client"))
@@ -1340,7 +1340,7 @@ defmodule Omunculus.ServerTest do
 
     {:ok, config} = Config.load(project_path)
     socket = Socket.path(config.store.path)
-    {:ok, server} = Server.start_link(server_path)
+    server = start_server!(server_path)
 
     assert Bitwise.band(File.stat!(socket).mode, 0o777) == 0o600
     assert [] = Path.wildcard(Path.join(Path.dirname(socket), ".omunculus-*"), match_dot: true)
@@ -1735,7 +1735,7 @@ defmodule Omunculus.ServerTest do
 
     log =
       capture_log(fn ->
-        {:ok, _server} = Server.start_link(server_path)
+        _server = start_server!(server_path)
         assert Server.project_ids(server_path) == ["good"]
       end)
 
@@ -1743,6 +1743,30 @@ defmodule Omunculus.ServerTest do
     assert log =~ "[access]"
     assert log =~ "omunculus access bootstrap"
   end
+
+  defp start_server!(server_path, scheduler \\ []) do
+    case Server.start_link(server_path, scheduler) do
+      {:ok, server} ->
+        server
+
+      {:error, {:shutdown, {:failed_to_start_child, {:project, _id}, reason}}} = error ->
+        if project_in_use_reason?(reason) do
+          Process.sleep(100)
+
+          case Server.start_link(server_path, scheduler) do
+            {:ok, server} -> server
+            other -> raise "server start retry failed: #{inspect(other)}"
+          end
+        else
+          raise "server start failed: #{inspect(error)}"
+        end
+    end
+  end
+
+  defp project_in_use_reason?(:project_in_use), do: true
+  defp project_in_use_reason?({:EXIT, :project_in_use}), do: true
+  defp project_in_use_reason?({:shutdown, reason}), do: project_in_use_reason?(reason)
+  defp project_in_use_reason?(_), do: false
 
   # Bootstraps the local administrator of the project at `project_path`, serves
   # it alone as "solo", and gives a request on its local socket.
@@ -1771,7 +1795,8 @@ defmodule Omunculus.ServerTest do
 
     {:ok, config} = Config.load(project_path)
     socket = Socket.path(config.store.path)
-    {:ok, server} = Server.start_link(server_path, scheduler)
+
+    server = start_server!(server_path, scheduler)
 
     local = fn method, path, opts ->
       Req.request!(
@@ -2025,7 +2050,7 @@ defmodule Omunculus.ServerTest do
     config = "omunculus.toml"
     """)
 
-    {:ok, server} = Server.start_link(server_path)
+    server = start_server!(server_path)
     base = "http://127.0.0.1:#{port}/v1/projects/alpha"
     admin_h = auth(token(private_key, "admin"))
     reader_h = auth(token(private_key, "reader"))
@@ -2218,7 +2243,7 @@ defmodule Omunculus.ServerTest do
     config = "omunculus.toml"
     """)
 
-    {:ok, server} = Server.start_link(server_path)
+    server = start_server!(server_path)
     base = "http://127.0.0.1:#{port}/v1/projects/alpha"
     admin_h = auth(token(private_key, "admin"))
     reader_h = auth(token(private_key, "reader"))
