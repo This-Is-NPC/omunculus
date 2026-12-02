@@ -45,33 +45,40 @@ defmodule Omunculus.Config.Omupack do
     end
   end
 
-  @doc "The regular files under `dir`, relative and sorted, VCS and build leftovers left out."
+  @doc "The regular files under `dir`, relative and sorted, VCS, build leftovers, and git-ignored entries left out."
   @spec list(String.t()) :: {:ok, [String.t()]} | {:error, String.t()}
   def list(dir) do
-    with {:ok, paths} <- walk(dir, "") do
+    with {:ok, paths} <- walk(dir, "", git_repo?(dir)) do
       {:ok, Enum.sort(paths)}
     end
   end
 
-  defp walk(root, rel) do
+  defp walk(root, rel, repo?) do
     with {:ok, names} <- ls(Path.join(root, rel)) do
       names
       |> Enum.reject(&(&1 in @skipped))
       |> Enum.reduce_while({:ok, []}, fn name, {:ok, acc} ->
-        path = Path.join(rel, name)
+        path = if rel == "", do: name, else: Path.join(rel, name)
 
-        case File.lstat(Path.join(root, path)) do
-          {:ok, %{type: :regular}} ->
-            {:cont, {:ok, [path | acc]}}
+        if repo? and ignored?(root, path) do
+          {:cont, {:ok, acc}}
+        else
+          case File.lstat(Path.join(root, path)) do
+            {:ok, %{type: :regular}} ->
+              {:cont, {:ok, [path | acc]}}
 
-          {:ok, %{type: :directory}} ->
-            with {:ok, inner} <- walk(root, path), do: {:cont, {:ok, inner ++ acc}}
+            {:ok, %{type: :directory}} ->
+              case walk(root, path, repo?) do
+                {:ok, inner} -> {:cont, {:ok, inner ++ acc}}
+                {:error, _} = error -> {:halt, error}
+              end
 
-          {:ok, %{type: type}} ->
-            {:halt, {:error, "#{path} is a #{type}: a pack holds files and folders only"}}
+            {:ok, %{type: type}} ->
+              {:halt, {:error, "#{path} is a #{type}: a pack holds files and folders only"}}
 
-          {:error, reason} ->
-            {:halt, {:error, "cannot read #{path}: #{:file.format_error(reason)}"}}
+            {:error, reason} ->
+              {:halt, {:error, "cannot read #{path}: #{:file.format_error(reason)}"}}
+          end
         end
       end)
     end
@@ -82,6 +89,20 @@ defmodule Omunculus.Config.Omupack do
       {:ok, names} -> {:ok, names}
       {:error, reason} -> {:error, "cannot read #{dir}: #{:file.format_error(reason)}"}
     end
+  end
+
+  defp git_repo?(root) do
+    git_ok?(root, ["rev-parse", "--is-inside-work-tree"]) and not ignored?(root, ".")
+  end
+
+  defp ignored?(root, path) do
+    git_ok?(root, ["check-ignore", "-q", "--", path])
+  end
+
+  defp git_ok?(root, args) do
+    match?({:ok, _}, Omunculus.Git.run(args, root))
+  rescue
+    _ -> false
   end
 
   defp read_files(dir, paths) do
