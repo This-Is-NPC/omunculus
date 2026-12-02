@@ -647,14 +647,15 @@ defmodule Omunculus.Store.Runs do
 
   defp runnable_request(_conn, _params), do: :ok
 
-  # A cancelled work opens no run; a work's own run (no named agent)
-  # opens only while the work is open.
+  # A cancelled work opens no run; a work's own run opens while open, or
+  # when done so a prompt/forward can iterate it (the prompt action reopens).
   defp runnable_work(_conn, nil, _own), do: :ok
 
   defp runnable_work(conn, work_id, own) do
     case Helpers.fetch_work(conn, work_id) do
       {:ok, %{state: "cancelled"}} -> {:error, {:cancelled, work_id}}
       {:ok, %{state: "open"}} -> :ok
+      {:ok, %{state: "done"}} -> :ok
       {:ok, _not_open} when own -> {:error, {:not_open, work_id}}
       {:ok, _work} -> :ok
       {:error, _reason} = error -> error
