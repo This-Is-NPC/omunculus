@@ -3,9 +3,12 @@ import QtQuick.Layouts
 import "kit/ui"
 
 // Header is the main area's top, the shell's: the project's name, one line of
-// what is happening in it (in the accent while it needs you), a way back to
-// the projects on a phone and the toggles that open the right panel on its
-// tabs, each closing it again when its tab is the one open.
+// what is happening in it (in the accent while it needs you), the chat on
+// screen and the ways to switch or start another (a dropdown once the project
+// has more than one writable chat, a plus for a new one), a way back to the
+// projects on a phone and the toggles that open the right panel on its tabs,
+// each closing it again when its tab is the one open. EXCHANGES turns the
+// thread's internal agent requests on and off.
 GridLayout {
   id: head
 
@@ -42,7 +45,34 @@ GridLayout {
         elide: Text.ElideRight
       }
     }
+    // The chats of the project, once it has more than one: the primary shows
+    // when the project opens, the others only when picked.
+    Dropdown {
+      visible: Omunculus.chats.length > 1
+      options: Omunculus.chats.map(each => each.id)
+      current: Omunculus.conversationId
+      label: Omunculus.chatLabel
+      describe: id => Omunculus.chatName(id)
+      onPicked: id => Omunculus.switchChat(id)
+    }
+    IconButton {
+      name: "plus"
+      tip: "start another chat in this project"
+      reason: !Omunculus.chatKnown ? "reading the project's chats"
+        : !Omunculus.canWrite ? Omunculus.readOnlyReason : ""
+      onClicked: Omunculus.startChat()
+    }
   }
 
-  PanelTabs {}
+  RowLayout {
+    spacing: Theme.space.tight
+    Chip {
+      text: "EXCHANGES"
+      checked: Omunculus.showExchanges
+      accent: Theme.foreground
+      tip: "show the requests the project's agents make to each other"
+      onClicked: Omunculus.showExchanges = !Omunculus.showExchanges
+    }
+    PanelTabs {}
+  }
 }
