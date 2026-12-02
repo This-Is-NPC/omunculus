@@ -130,6 +130,7 @@ Item {
         app: root.talk
         starting: true
         enabled: Omunculus.canWrite
+        onJobWanted: message => Omunculus.openJobForm(message)
       }
     }
 
@@ -213,6 +214,7 @@ Item {
         app: root.talk
         work: Omunculus.sendWork
         enabled: Omunculus.canWrite
+        onJobWanted: message => Omunculus.openJobForm(message)
       }
     }
   }

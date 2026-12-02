@@ -1,12 +1,12 @@
 pragma Singleton
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "kit/client"
 import "kit/client/Chat.js" as Chat
 import "kit/client/Mailbox.js" as Mailbox
 import "kit/client/Sidebar.js" as Sidebar
 import "kit/client/Tree.js" as Tree
+import "kit/client/Usage.js" as Usage
 import "kit/ui"
 import "kit/ui/Breakpoints.js" as Breakpoints
 
@@ -16,8 +16,8 @@ import "kit/ui/Breakpoints.js" as Breakpoints
 // project's chat is `talk`, the kit's Conversation, which the kit's views take
 // as their `app`. A project is a row of the sidebar; its works live in the
 // panel, not in the list. Every read goes through the kit's Registry or
-// `talk`; what the app keeps itself, in Quickshell's state directory, is which
-// projects the person looked at (`seen.json`), as the server has no read mark.
+// `talk`; read state is the server's per-principal read marks, so it follows
+// the person across windows.
 Singleton {
   id: root
 
@@ -60,16 +60,13 @@ Singleton {
   // Now, in milliseconds, a minute at a time: the sidebar's "2 min" ages.
   property real now: Date.now()
 
-  // Project id -> the stamp of the newest activity the person looked at.
-  property var seen: ({})
-  property bool seenRead: false
   // Whether the project the window was opened on was picked.
   property bool opened: false
   // Every project as a sidebar row, in order (Sidebar.js), its groups under
   // the search, and every mark for the folded strip.
   readonly property var entries: Sidebar.entries({
     projects: listing.boardProjects, conversations: listing.boardConversations, works: listing.boardWorks,
-    summaries: listing.summaries, unreachable: listing.unreachable, seen: seen
+    summaries: listing.summaries, unreachable: listing.unreachable, readMarks: listing.boardReadMarks
   }, now)
   readonly property var groups: Sidebar.groups(entries, query)
   readonly property var marks: Sidebar.marks(entries)
@@ -89,8 +86,10 @@ Singleton {
     talk.close()
     talk.lastAgent = ""
     madeId = ""
+    projectSpend = Usage.spend(null)
     Qt.callLater(follow)
     Qt.callLater(armAgent)
+    Qt.callLater(loadProjectSpend)
   }
 
   // Project id -> whether the person may start a conversation and write in it,
@@ -169,32 +168,66 @@ Singleton {
   property string panelTab: ""
   readonly property var panelTabs: ["tree", "files", "cost", "jobs"]
   readonly property bool panelOpen: panelTab !== ""
-
-  // The works of every conversation of the project picked: the registry's, but
-  // the chat's own, which `talk` holds fresher. Only the chat's runs and
-  // requests are read (`talk.runs`, `talk.requests`); the project's other
-  // conversations count by their works alone.
-  // While `talk` reads the chat, the registry's works of it stand in.
-  readonly property var projectWorks: {
-    const others = (listing.boardWorks[project] || []).filter(work => !talk.loaded || work.conversation_id !== talk.conversationId)
-    return talk.loaded ? others.concat(talk.works.map(work => Object.assign({ project: project }, work))) : others
+  // A composer asked for a job: the message it starts with, whether the form
+  // is still to open, and a tick that reaches a panel already open.
+  property string jobFormMessage: ""
+  property bool jobFormPending: false
+  property int jobFormTick: 0
+  function openJobForm(message) {
+    jobFormMessage = message || ""
+    jobFormPending = true
+    jobFormTick += 1
+    panelTab = "jobs"
   }
+
   // The work a message goes to: the one in focus when it is of the chat,
   // else "", the chat itself; a work of another conversation is only looked at.
   readonly property string sendWork: talk.work(focusId) ? focusId : ""
-  // The project's works by state for the panel's tree, as Tree.byState gives
-  // them: {"needs-you", working, done}; kept soon after what it derives from
-  // changes.
-  property var tree: Tree.byState(null, null)
-  // Where those works are, as Conversation.derive gives it: the progress a
-  // TreeOutline draws, with `roots` the works of a group.
+  // Every readable conversation's works, runs and requests of the project
+  // picked, with the open chat's fresher data laid over the registry's.
+  readonly property var projectWorks: {
+    const all = listing.boardWorks[project] || []
+    if (!talk.loaded)
+      return all
+    return all.filter(work => work.conversation_id !== talk.conversationId)
+      .concat(talk.works.map(work => Object.assign({ project: project }, work)))
+  }
+  readonly property var projectRuns: {
+    const runs = (listing.boardProjectRuns[project] || []).slice()
+    if (!talk.loaded)
+      return runs
+    const known = new Set(talk.runs.map(run => run.id))
+    return runs.filter(run => !known.has(run.id)).concat(talk.runs)
+  }
+  readonly property var projectRequests: {
+    const requests = (listing.boardProjectRequests[project] || []).slice()
+    if (!talk.loaded)
+      return requests
+    const known = new Set(talk.requests.map(request => request.id))
+    return requests.filter(request => !known.has(request.id)).concat(talk.requests)
+  }
+  // The project-wide tree: every readable conversation's works, runs and
+  // requests, by state, as the kit computes it.
+  property var tree: ({ "needs-you": [], working: [], done: [] })
   property var projectProgress: null
+  property var projectDepths: ({})
   function retree() {
     treeTimer.stop()
-    projectProgress = talk.derive(projectWorks, talk.runs, talk.requests)
-    tree = Tree.byState(projectProgress, { works: projectWorks, runs: talk.runs })
+    const lanes = {}
+    for (const work of projectWorks)
+      lanes[work.id] = talk.laneOf(work)
+    const result = Tree.projectByState(projectWorks, projectRuns.map(run => talk.runErrors[run.id] ? Object.assign({}, run, { error: talk.runErrors[run.id] }) : run), projectRequests, {
+      lanes: lanes, calling: talk.calling, callArgs: talk.callArgs, asked: talk.pendingCalls,
+      runStarts: talk.runStarts, journeys: talk.journeys, replies: talk.replies, noted: talk.noted,
+      calls: talk.callsOf, rootAgent: talk.agent || talk.lastAgent, me: me, now: talk.tick
+    })
+    projectProgress = result.progress
+    projectDepths = Chat.projectDepths(projectWorks, projectRuns)
+    tree = result.groups
   }
   onProjectWorksChanged: treeTimer.restart()
+  onProjectRunsChanged: treeTimer.restart()
+  onProjectRequestsChanged: treeTimer.restart()
   Connections {
     target: root.talk
     function onProgressChanged() { treeTimer.restart() }
@@ -205,13 +238,30 @@ Singleton {
     onTriggered: root.retree()
   }
 
-  // Picks the project `id`: records that the person looked at it and reads
-  // what it lets them write.
+  // What every readable conversation of the project used and cost, read from
+  // the project's usage; "" while none.
+  property var projectSpend: Usage.spend(null)
+  function loadProjectSpend() {
+    if (project === "")
+      return
+    const on = project
+    listing.http.call(socket, "GET", "/v1/projects/" + project + "/usage", null, false, data => {
+      if (on === root.project)
+        projectSpend = Usage.spend(data)
+    }, () => {})
+  }
+  onPanelTabChanged: if (panelTab === "cost") loadProjectSpend()
+  Timer {
+    interval: 15000
+    repeat: true
+    running: root.panelTab === "cost" && root.project !== ""
+    onTriggered: root.loadProjectSpend()
+  }
+
+  // Picks the project `id`: marks it read and reads what it lets them write.
   function pick(id) {
     project = id
-    const row = entries.find(each => each.id === id)
-    if (row)
-      look(row)
+    markProjectRead(id)
     loadCapabilities(id)
     Qt.callLater(follow)
   }
@@ -226,33 +276,36 @@ Singleton {
   function togglePanel(tab) { panelTab = panelTab === tab ? "" : tab }
   function closePanel() { panelTab = "" }
 
-  function look(row) {
-    if (seen[row.id] === row.at)
+  // Marks every conversation of the project read up to the sequence the
+  // registry has summarized, so the sidebar stops treating it as new. The
+  // server write keeps the marks locally and publishes no event, so no
+  // summary or work turns stale.
+  function markProjectRead(id) {
+    const place = listing.boardProjects.find(each => each.id === id)
+    if (!place)
       return
-    seen = Object.assign({}, seen, { [row.id]: row.at })
-    seenFile.setText(JSON.stringify(seen))
+    const marks = listing.boardReadMarks[id] || {}
+    for (const conversation of listing.boardConversations[id] || []) {
+      const summary = listing.summaries[conversation.id]
+      const sequence = summary ? (summary.sequence || 0) : 0
+      const read = marks[conversation.id]
+      const marked = read && read.read_sequence !== undefined ? Number(read.read_sequence) : 0
+      if (sequence > marked)
+        listing.markRead(place, conversation.id, sequence, "")
+    }
   }
 
-  // The projects met for the first time are not news; the one open is not
-  // unread while it is open.
+  // The project the window was opened on is picked once it is listed; the one
+  // open is not unread while it is open.
   function settle() {
-    if (!seenRead)
-      return
-    // The window was opened on a project: its chat opens once it is listed.
-    // A project the person picked meanwhile stays.
     if (!opened && project !== "")
       opened = true
     if (!opened && connection.project !== "" && entries.some(each => each.id === connection.project)) {
       opened = true
       pick(connection.project)
     }
-    const next = Sidebar.baseline(entries, seen)
-    if (next) {
-      seen = next
-      seenFile.setText(JSON.stringify(seen))
-    }
     if (current && current.unread)
-      look(current)
+      markProjectRead(project)
   }
 
   function loadCapabilities(id) {
@@ -278,25 +331,6 @@ Singleton {
     onTriggered: {
       listing.boardProjects.filter(each => listing.unreachable[each.id]).forEach(each => listing.loadBoardConversations(each, true))
       Object.keys(unreadable).forEach(id => root.loadCapabilities(id))
-    }
-  }
-
-  FileView {
-    id: seenFile
-    path: Quickshell.statePath("seen.json")
-    printErrors: false
-    onLoaded: {
-      try {
-        const read = JSON.parse(text())
-        if (read !== null && typeof read === "object" && !Array.isArray(read))
-          root.seen = read
-      } catch (e) {}
-      root.seenRead = true
-      root.settle()
-    }
-    onLoadFailed: {
-      root.seenRead = true
-      root.settle()
     }
   }
 }

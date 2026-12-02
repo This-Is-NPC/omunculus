@@ -43,7 +43,7 @@ ShellRoot {
     }
 
     function summary(kind) {
-      const base = { started: true, running: 0, waiting: 0, finished: false, failed: false, since: "2026-11-24T11:58:00Z", agent: "seller", question: "", asks: asks({}) }
+      const base = { started: true, running: 0, waiting: 0, finished: false, failed: false, since: "2026-11-24T11:58:00Z", agent: "seller", question: "", asks: asks({}), sequence: 1 }
       if (kind === "ask") return Object.assign(base, { waiting: 1, asks: asks({ questions: 1 }) })
       if (kind === "review") return Object.assign(base, { waiting: 1, question: "publish the menu of the bakery with every price changed", asks: asks({ reviews: 1 }) })
       if (kind === "several") return Object.assign(base, { waiting: 3, asks: asks({ questions: 3 }) })
@@ -64,24 +64,25 @@ ShellRoot {
       const ids = Object.keys(assign)
       const conversations = {}
       const all = {}
-      const stamps = {}
+      const marks = {}
       const off = {}
       const sums = {}
       for (const id of ids) {
         if (assign[id] === "reading")
           continue
-        conversations[id] = [{ id: "c-" + id, created_at: "2026-11-20T10:00:00Z" }]
-        sums["c-" + id] = summary(assign[id])
+        const cid = "c-" + id
+        conversations[id] = [{ id: cid, created_at: "2026-11-20T10:00:00Z" }]
+        sums[cid] = summary(assign[id])
         all[id] = works(assign[id], id)
         if (assign[id] === "off")
           off[id] = true
-        stamps[id] = assign[id] === "unread" ? "2026-11-23T00:00:00Z" : "2026-11-24T11:00:00Z"
+        marks[id] = assign[id] === "unread" ? {} : { [cid]: { conversation_id: cid, read_sequence: sums[cid].sequence || 1 } }
       }
-      Omunculus.seen = stamps
       registry.boardProjects = ids.map(id => ({ id: id, socket: "/none/" + id }))
       registry.boardConversations = conversations
       registry.boardWorks = all
       registry.summaries = sums
+      registry.boardReadMarks = marks
       registry.unreachable = off
     }
 
@@ -151,12 +152,13 @@ ShellRoot {
     property int stage: 0
 
     // The registry as one project with works at three depths, runs and prompts
-    // read (and a second quiet project to exercise baseline settling and
-    // project switching): the snapshot's works and conversation, and its summary.
+    // read (and a second quiet project to exercise project switching): the
+    // snapshot's works and conversation, its summary, and the read marks the
+    // server keeps per person.
     function depth() {
       const snapshot = JSON.parse(snapshotFile.text())
       const registry = Omunculus.registry
-      Omunculus.seen = {}
+      const snap = Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" })
       registry.boardProjects = [{ id: depthId, socket: "/none/" + depthId }, { id: otherId, socket: "/none/" + otherId }]
       registry.boardConversations = {
         [depthId]: [snapshot.conversation],
@@ -167,11 +169,14 @@ ShellRoot {
         [otherId]: works("quiet", otherId)
       }
       registry.summaries = {
-        [snapshot.conversation.id]: Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }),
+        [snapshot.conversation.id]: snap,
         ["c-" + otherId]: summary("quiet")
       }
+      registry.boardReadMarks = {
+        [depthId]: { [snapshot.conversation.id]: { conversation_id: snapshot.conversation.id, read_sequence: snap.sequence || 1 } },
+        [otherId]: { ["c-" + otherId]: { conversation_id: "c-" + otherId, read_sequence: 1 } }
+      }
       registry.unreachable = {}
-      Omunculus.seen = { [depthId]: "" }
     }
 
     // Everything the thread and the panel read is fed here, from two fixtures
@@ -254,6 +259,7 @@ ShellRoot {
       interval: 400
       onTriggered: {
         const snapshot = JSON.parse(snapshotFile.text())
+        const snap = Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" })
         const groups = Object.values(Omunculus.tree)
         const deepest = groups.reduce((most, list) => Math.max(most, win.levels(list)), 0)
         const talk = Omunculus.talk
@@ -266,9 +272,11 @@ ShellRoot {
           win.faults++
           console.log("FAULT the fixture did not reach the chat: works", Omunculus.talk.works.length, "tree levels", deepest)
         }
-        if (!Omunculus.seenRead || !Omunculus.seen[win.otherId] || Omunculus.seen[win.depthId] === "") {
+        const marks = Omunculus.registry.boardReadMarks
+        const depthMark = (marks[win.depthId] || {})[snapshot.conversation.id]
+        if (!depthMark || (depthMark.read_sequence || 0) < (snap.sequence || 0)) {
           win.faults++
-          console.log("FAULT seen did not settle:", Omunculus.seenRead, JSON.stringify(Omunculus.seen))
+          console.log("FAULT read mark missing for the three-depth project:", JSON.stringify(marks[win.depthId]))
         }
       }
     }
@@ -324,7 +332,7 @@ ShellRoot {
         registry.boardSetups = Object.assign({}, registry.boardSetups, {
           [noChatId]: { agents: [{ name: "concierge", depth: 0, workflow_only: false }], default_agent: "concierge", workflows: [], workspaces: [], workspace: "", root: "" }
         })
-        Omunculus.seen = Object.assign({}, Omunculus.seen, { [noChatId]: "" })
+        registry.boardReadMarks = Object.assign({}, registry.boardReadMarks, { [noChatId]: {} })
       } else if (at === 13) {
         Omunculus.pick(noChatId)
       } else if (at === 14) {

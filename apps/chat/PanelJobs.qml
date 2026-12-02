@@ -1,13 +1,369 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
+import "kit/client/Jobs.js" as Jobs
 import "kit/ui"
 import "kit/views"
 
-// PanelJobs is the JOBS tab: the project's jobs and their next fire, as a
-// list; it reads them each time it opens.
-JobsTable {
-  jobs: Omunculus.talk.jobs.items
-  active: true
-  loading: !Omunculus.talk.jobs.loaded
-  emptyText: Omunculus.talk.jobs.loaded ? "no job yet" : "reading the jobs"
-  Component.onCompleted: Omunculus.talk.jobs.load()
+// PanelJobs is the JOBS tab: the project's jobs, kept live by the kit's
+// JobsClient (a job or fire event refreshes this list alone, never the works
+// or summaries), each row opening its manage controls, and the form to make or
+// change one. A composer's `jobWanted` opens the form over the window, seeded
+// with the words after `/job`.
+Item {
+  id: panel
+
+  // The job the manage controls act on, by name; "" for none.
+  property string manageRef: ""
+  property bool editing: false
+  property bool sending: false
+  property string failure: ""
+  property var draft: Jobs.blank()
+
+  readonly property var jobs: Omunculus.talk.jobs
+  readonly property var managed: manageRef !== "" ? jobs.find(manageRef) : null
+  readonly property string problem: Jobs.problem(draft, !editing)
+  readonly property var targets: draft.kind === "agent"
+    ? Omunculus.talk.talkable.map(each => each.name)
+    : Omunculus.talk.setup ? Omunculus.talk.setup.workflows.map(each => each.name) : []
+
+  function openForm(message) {
+    const conversation = Omunculus.talk.conversationId
+    draft = Jobs.blank({
+      mode: conversation !== "" ? "fixed" : "new",
+      conversation: conversation,
+      target: Omunculus.talk.agent || Omunculus.talk.lastAgent || Omunculus.talk.startAgent || "",
+      message: message || ""
+    })
+    editing = false
+    sending = false
+    failure = ""
+    if (form.visible)
+      messageArea.text = draft.message
+    else
+      form.open()
+  }
+
+  function editJob(job) {
+    draft = Jobs.fromJob(job)
+    editing = true
+    sending = false
+    failure = ""
+    if (form.visible)
+      messageArea.text = draft.message
+    else
+      form.open()
+  }
+
+  function set(key, value) {
+    const next = Object.assign({}, draft)
+    next[key] = value
+    draft = next
+  }
+
+  function submit() {
+    if (problem !== "" || sending)
+      return
+    sending = true
+    failure = ""
+    const fail = reason => { sending = false; failure = reason }
+    if (editing)
+      jobs.act(draft.name, "edit", Jobs.body(draft, true), () => { sending = false; form.close() }, fail)
+    else
+      jobs.create(Jobs.body(draft, false), () => { sending = false; form.close() }, fail)
+  }
+
+  function actJob(action) {
+    if (manageRef === "")
+      return
+    failure = ""
+    jobs.act(manageRef, action, {}, () => { if (action === "archive") manageRef = "" }, reason => failure = reason)
+  }
+
+  // A composer asked for the form: take it once, whether this tab was already
+  // open or is being opened now.
+  function takeRequest() {
+    if (!Omunculus.jobFormPending)
+      return
+    Omunculus.jobFormPending = false
+    openForm(Omunculus.jobFormMessage)
+  }
+  Connections {
+    target: Omunculus
+    function onJobFormTickChanged() { panel.takeRequest() }
+  }
+  Component.onCompleted: {
+    jobs.load()
+    takeRequest()
+  }
+
+  ColumnLayout {
+    anchors.fill: parent
+    spacing: Theme.space.block
+
+    RowLayout {
+      Layout.fillWidth: true
+      Layout.margins: Theme.space.inset
+      Layout.bottomMargin: 0
+      spacing: Theme.space.gap
+
+      Label {
+        Layout.fillWidth: true
+        text: !jobs.loaded ? "JOBS" : jobs.items.length === 1 ? "1 JOB" : jobs.items.length + " JOBS"
+        color: Theme.dim
+        font.pixelSize: Theme.type.meta.size
+        font.letterSpacing: Theme.type.meta.tracking
+      }
+      Chip {
+        visible: Omunculus.canWrite
+        text: "NEW JOB"
+        tip: "make a job that sends on a schedule"
+        onClicked: panel.openForm("")
+      }
+    }
+
+    JobsTable {
+      Layout.fillWidth: true
+      Layout.fillHeight: true
+      jobs: panel.jobs.items
+      active: true
+      loading: !panel.jobs.loaded
+      emptyText: panel.jobs.loaded ? "no job yet" : "reading the jobs"
+      emptyAction: panel.jobs.loaded && Omunculus.canWrite ? "NEW JOB" : ""
+      emptyIcon: "plus"
+      onEmptyActed: panel.openForm("")
+      onOpened: job => panel.manageRef = panel.manageRef === job.name ? "" : job.name
+    }
+
+    // The selected job's actions, under its row.
+    Rectangle {
+      visible: panel.managed !== null
+      Layout.fillWidth: true
+      Layout.margins: Theme.space.inset
+      Layout.topMargin: 0
+      implicitHeight: manage.implicitHeight + Theme.space.block * 2
+      color: Theme.highlight
+      border.color: Theme.line
+
+      ColumnLayout {
+        id: manage
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
+        spacing: Theme.space.tight
+
+        Label {
+          Layout.fillWidth: true
+          text: panel.managed ? panel.managed.name : ""
+          font.pixelSize: Theme.type.body.size
+          font.bold: true
+          elide: Text.ElideRight
+        }
+        Label {
+          Layout.fillWidth: true
+          text: panel.managed ? Jobs.when(panel.managed.schedule) : ""
+          color: Theme.dim
+          font.pixelSize: Theme.type.log.size
+          wrapMode: Text.WordWrap
+        }
+        Flow {
+          Layout.fillWidth: true
+          spacing: Theme.space.tight
+
+          Chip {
+            visible: panel.managed !== null && panel.managed.state === "active"
+            text: "PAUSE"
+            tip: "pause this job"
+            onClicked: panel.actJob("pause")
+          }
+          Chip {
+            visible: panel.managed !== null && panel.managed.state === "paused"
+            text: "RESUME"
+            tip: "resume this job"
+            onClicked: panel.actJob("resume")
+          }
+          Chip {
+            visible: panel.managed !== null && panel.managed.state !== "archived"
+            text: "RUN NOW"
+            tip: "fire this job now"
+            onClicked: panel.actJob("run")
+          }
+          Chip {
+            visible: panel.managed !== null
+            text: "EDIT"
+            tip: "change this job"
+            onClicked: panel.editJob(panel.managed)
+          }
+          Chip {
+            visible: panel.managed !== null && panel.managed.state !== "archived"
+            text: "ARCHIVE"
+            tip: "archive this job"
+            onClicked: panel.actJob("archive")
+          }
+        }
+        FieldError { Layout.fillWidth: true; text: panel.failure }
+      }
+    }
+  }
+
+  // The job form: name, what it runs and sends, when, and where the replies go.
+  ModalDialog {
+    id: form
+
+    maxWidth: 560
+
+    contentItem: DialogPanel {
+      dialogOpen: form.visible
+      implicitHeight: formLayout.implicitHeight + Theme.space.page * 3
+      index: "jobs"
+      title: panel.editing ? "change job" : "new job"
+      active: true
+
+      ColumnLayout {
+        id: formLayout
+        anchors.fill: parent
+        spacing: Theme.space.block
+
+        Field {
+          Layout.fillWidth: true
+          label: "name"
+          value: panel.draft.name
+          placeholder: "morning-news"
+          enabled: !panel.editing
+          opacity: enabled ? 1 : 0.6
+          onEdited: text => panel.set("name", text)
+        }
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: Theme.space.tight
+          Caption { text: "RUNS" }
+          Flow {
+            Layout.fillWidth: true
+            spacing: Theme.space.tight
+            Chip {
+              text: "AN AGENT"
+              checked: panel.draft.kind === "agent"
+              onClicked: {
+                panel.set("kind", "agent")
+                panel.set("target", "")
+              }
+            }
+            Chip {
+              text: "A WORKFLOW"
+              checked: panel.draft.kind === "workflow"
+              onClicked: {
+                panel.set("kind", "workflow")
+                panel.set("target", "")
+              }
+            }
+            Dropdown {
+              options: panel.targets
+              current: panel.draft.target
+              label: panel.draft.target === "" ? "CHOOSE…" : panel.draft.target.toUpperCase()
+              onPicked: option => panel.set("target", option)
+            }
+          }
+        }
+
+        TextArea {
+          id: messageArea
+          Layout.fillWidth: true
+          label: "message"
+          placeholderText: "what it sends each time"
+          maxLines: 4
+          onTextChanged: panel.set("message", text)
+        }
+
+        GridLayout {
+          Layout.fillWidth: true
+          columns: 1
+          rowSpacing: Theme.space.block
+
+          Field {
+            Layout.fillWidth: true
+            label: "schedule"
+            value: panel.draft.schedule
+            placeholder: "daily at 07:00, every 2h or 0 9 * * 1"
+            onEdited: text => panel.set("schedule", text)
+          }
+          Field {
+            Layout.fillWidth: true
+            label: "time zone"
+            value: panel.draft.timezone
+            placeholder: "Europe/Paris"
+            onEdited: text => panel.set("timezone", text)
+          }
+        }
+
+        Field {
+          Layout.fillWidth: true
+          label: "condition tool (optional)"
+          value: panel.draft.condition
+          placeholder: "a tool that must pass before each fire"
+          onEdited: text => panel.set("condition", text)
+        }
+
+        Field {
+          Layout.fillWidth: true
+          label: "ends (optional)"
+          value: panel.draft.end
+          placeholder: "2026-12-31 or 2026-12-31 18:00, your time"
+          onEdited: text => panel.set("end", text)
+        }
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          spacing: Theme.space.tight
+          Caption { text: "DELIVERY" }
+          Flow {
+            Layout.fillWidth: true
+            spacing: Theme.space.tight
+            Chip {
+              text: "NONE"
+              checked: panel.draft.delivery === ""
+              onClicked: panel.set("delivery", "")
+            }
+            Chip {
+              text: "OWNER'S INBOX"
+              icon: "send"
+              tip: "each reply arrives in the owner's mailbox as a message from the job"
+              checked: panel.draft.delivery === "owner_inbox"
+              onClicked: panel.set("delivery", "owner_inbox")
+            }
+          }
+        }
+
+        JobPreview {
+          Layout.fillWidth: true
+          app: Omunculus.talk
+          fields: Jobs.formFields(panel.draft)
+        }
+
+        FieldError { Layout.fillWidth: true; text: panel.failure }
+        Label {
+          Layout.fillWidth: true
+          visible: panel.problem !== "" && panel.failure === ""
+          text: panel.problem
+          color: Theme.dim
+          font.pixelSize: Theme.type.meta.size
+          wrapMode: Text.Wrap
+        }
+
+        DialogFooter {
+          primaryText: panel.editing ? "SAVE" : "CREATE"
+          primaryIcon: panel.editing ? "check" : "plus"
+          primaryEnabled: panel.problem === "" && !panel.sending
+          primaryDim: panel.problem !== ""
+          onCancelled: form.close()
+          onAccepted: panel.submit()
+        }
+      }
+    }
+
+    onOpened: messageArea.text = panel.draft.message
+
+    onClosed: {
+      panel.sending = false
+      panel.failure = ""
+    }
+  }
 }

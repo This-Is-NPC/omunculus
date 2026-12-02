@@ -24,19 +24,19 @@ import "kit/ui"
 //                 "medium" or "narrow"
 //   projectWorks  the works of every conversation of the project, the chat's
 //                 from `talk` and the others' from the registry; plain data
-//   tree          the project's works by state, as Tree.byState gives them,
-//                 {"needs-you", working, done}, kept current; it is built
-//                 from `projectWorks` with the chat's runs and requests only
-//   projectProgress where those works are (Conversation.derive), the progress
-//                 a TreeOutline draws: one outline per group, `app:
-//                 Omunculus.talk`, `progress: Omunculus.projectProgress`,
-//                 `roots: group.map(entry => entry.work)`
-//                 The project's other conversations have no runs or requests
-//                 here: their works' depth comes from the parent chain and
-//                 what they ask of the person is not seen in the tree.
-//                 COST, FILES and the artifacts cover the chat's conversation
-//                 only. What the panel shows reads `talk.conversationId` and
+//   projectRuns   and `projectRequests`: every readable conversation's runs and
+//                 requests, the chat's from `talk` and the others' from the
+//                 registry, so the tree covers the whole project
+//   tree          the project's works by state, as Tree.projectByState gives
+//                 them, {"needs-you", working, done}, kept current
+//   projectProgress where those works are, the progress a TreeOutline draws:
+//                 one outline per group, `app: Omunculus.talk`, `progress:
+//                 Omunculus.projectProgress`, `roots: group.map(entry => entry.work)`
+//                 COST and FILES cover every readable conversation of the
+//                 project, and a file opens in the conversation it is of.
+//                 What the panel shows reads `talk.conversationId` and
 //                 `talk.loaded`, not the singleton's `conversationId`.
+//                 JOBS reads live, and a job or fire event refreshes it alone.
 //                 Opening JOBS, the panel calls `talk.jobs.load()`.
 //   talk          the chat's conversation, the kit's Conversation
 //                 (kit/client/Conversation.qml): the one `app` of every kit
@@ -58,24 +58,10 @@ import "kit/ui"
 Item {
   anchors.fill: parent
 
-  // Whether the project has conversations besides the chat, whose files and
-  // cost the tab does not cover.
-  readonly property bool others: (Omunculus.registry.boardConversations[Omunculus.project] || []).length > 1
-
   ColumnLayout {
     anchors.fill: parent
     spacing: Theme.space.tight
 
-    Label {
-      visible: parent.parent.others && ["files", "cost"].includes(Omunculus.panelTab)
-      Layout.fillWidth: true
-      Layout.margins: Theme.space.inset
-      Layout.bottomMargin: 0
-      wrapMode: Text.WordWrap
-      text: "Covers the chat's conversation only."
-      color: Theme.dim
-      font.pixelSize: Theme.type.meta.size
-    }
     Loader {
       Layout.fillWidth: true
       Layout.fillHeight: true
