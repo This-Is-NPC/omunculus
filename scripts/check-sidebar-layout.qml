@@ -13,7 +13,8 @@ import "kit/ui"
 // the three-depth snapshot (CHAT_SNAPSHOT) is picked, its chat's conversation
 // takes that snapshot as the server's would arrive, each tab of the panel is
 // opened, then on a medium window and on a phone (a tab switched in the sheet), so
-// the whole window, Thread and Panel included, loads with works at three depths;
+// the whole window, Thread and Panel included, loads with works at three depths,
+// and a composer's `/job` opens the job form over it;
 // scripts/check-list-layout fails on any QML error in the log. A view that
 // needs more state feeds it in `depth()` below.
 ShellRoot {
@@ -353,6 +354,13 @@ ShellRoot {
         if (Omunculus.talk.agent !== "concierge") {
           win.faults++
           console.log("FAULT rearmed agent", Omunculus.talk.agent)
+        }
+      } else if (at === 18) {
+        Omunculus.openJobForm("every morning")
+      } else if (at === 19) {
+        if (Omunculus.panelTab !== "jobs" || Omunculus.jobFormPending) {
+          win.faults++
+          console.log("FAULT the job form did not open:", Omunculus.panelTab, Omunculus.jobFormPending)
         }
       }
     }
