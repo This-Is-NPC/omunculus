@@ -43,13 +43,17 @@ documentation](docs/README.md) lists every page by the question it answers.
 Four presets come with it: `default` (a concierge, a worker and a reviewer,
 with the system team), `codex-like`, `pi-like` and `standard` (a concierge,
 a coordinator and an investigator, an implementer and a reviewer; only the
-implementer writes). `omunculus preset <name>` applies one.
+implementer writes, and the concierge must tell you what a work produced
+before it closes the work). `omunculus preset <name>` applies one.
 
 To use a project from a window, open `omunculus-chat`: your projects in a
-sidebar by what they need, and one chat with each ([the chat](docs/chat.md)).
-The `standard` preset is the one that matches it; [how to talk to a project
-from the chat app](docs/how-to-talk-to-a-project-from-the-chat.md) takes it to
-a first message.
+sidebar by what they need, and a chat with each ([the chat](docs/chat.md)).
+A project opens on its primary chat; another chat is an explicit switch or a
+new one. The header shows what the project's agents ask each other only when
+EXCHANGES is on, and TREE, FILES and COST cover every conversation you may
+read, not only the chat on screen. The `standard` preset is the one that
+matches it; [how to talk to a project from the chat app](docs/how-to-talk-to-a-project-from-the-chat.md)
+takes it to a first message.
 
 ## The big ideas
 
@@ -62,6 +66,11 @@ configuration, and nothing the file holds has a default in code.
 emit asks for more runs, which open concurrently up to `[execution]
 max_concurrent`; a command returns when every run it opened has finished.
 [The cycle](docs/cycle.md).
+
+**Conversations remember.** Older events fold into immutable summaries that a
+cold run gets under `## Conversation summaries`; an agent searches them with
+`history_search`, expands a range with `zoom`, and asks for more with `nap`.
+Memory entries are separate, and `recall` reads only those. [Memory](docs/tools.md#memory).
 
 **Agents hand work down.** Agents sit at depths. One at depth 0 talks with
 you and hands works to the agents below it, or through the stages of a
@@ -85,7 +94,9 @@ workspace files, imported at a depth on your models.
 
 **The apps are clients of the server.** The server serves each project on a
 local socket, and on TCP with signed tokens, under a versioned `/v1`
-contract that the apps and any other client share.
+contract that the apps and any other client share. Read marks are per
+principal on the server, and a client may read a project's works, artifacts,
+runs, requests and usage in one call.
 [The server](docs/server.md), [clients](docs/clients.md).
 
 ## The interface

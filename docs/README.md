@@ -19,7 +19,7 @@ Every page, in the order somebody meets it, with the question it answers.
 | [How to talk to a project from the chat app](how-to-talk-to-a-project-from-the-chat.md) | How do I open the chat on a project and answer its team? |
 | [The screens](screens.md) | What does each screen of the apps show, and which keys does it take? |
 | [The console](console.md) | How does the window on a project work? |
-| [The chat](chat.md) | What does the chat app show and read, and what are its limits? |
+| [The chat](chat.md) | What does the chat app show, how do its chats and work focus work, and what are its limits? |
 | [The mailbox](mailbox.md) | How does the e-mail client over every project work? |
 | [The studio](studio.md) | How do the project's settings work? |
 | [The command line](cli.md) | What does each command take and print? |
