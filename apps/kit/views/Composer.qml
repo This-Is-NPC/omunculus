@@ -27,16 +27,32 @@ ColumnLayout {
   property bool compact: Breakpoints.tight(width)
   // The work written to, or "" for the main thread.
   property string work: ""
+  // The title of the focused work, shown when the composer targets iteration on it.
+  property string focusTitle: ""
   // Whether this is the first message of a new conversation, whose words are
   // kept by no conversation yet.
   property bool starting: false
+
+  signal focusRestore()
+
+  // The work this composer targets: the explicit work, else the app's focused work.
+  readonly property string effectiveWork: work !== "" ? work : (typeof composer.app.focusedWork === "string" ? composer.app.focusedWork : "")
   // Whether the agent written to has a run open: the front agent's own,
   // in the main thread; the work's own in a work.
-  readonly property bool busy: work === "" ? composer.app.busy("") : composer.app.busy(work)
+  readonly property bool busy: effectiveWork === "" ? composer.app.busy("") : composer.app.busy(effectiveWork)
   // The agent written to, "" when none is known yet.
-  readonly property string addressee: work === "" ? composer.app.agent : (composer.app.work(work) || {}).assignee || ""
+  readonly property string addressee: effectiveWork === "" ? composer.app.agent : (composer.app.work(effectiveWork) || {}).assignee || ""
   // Whether the message has no agent to go to yet.
-  readonly property bool unaddressed: work === "" && composer.app.unaddressed
+  readonly property bool unaddressed: effectiveWork === "" && composer.app.unaddressed
+  readonly property bool focusActive: effectiveWork !== ""
+  readonly property string focusLabel: {
+    if (effectiveWork === "")
+      return ""
+    if (focusTitle !== "")
+      return focusTitle
+    const known = composer.app.work(effectiveWork)
+    return known && known.title ? known.title : effectiveWork
+  }
   // Whether the box holds nothing to send.
   readonly property bool empty: entry.text.trim() === ""
   // Whether a message is on its way to the server: the box is already empty
@@ -53,7 +69,7 @@ ColumnLayout {
   // A message on its way is not in the box, whatever opens.
   Connections {
     target: composer.app
-    enabled: composer.work === "" && !composer.starting
+    enabled: composer.effectiveWork === "" && !composer.starting
     function onConversationIdChanged() {
       if (!composer.sending)
         entry.text = composer.app.composerDrafts[composer.app.conversationId] || ""
@@ -65,7 +81,7 @@ ColumnLayout {
 
   // Put the keyboard in the box; in a work, `note` makes Enter leave a note.
   function focusEntry(note) {
-    noting = !!note && work !== ""
+    noting = !!note && effectiveWork !== ""
     entry.forceActiveFocus()
   }
 
@@ -92,7 +108,7 @@ ColumnLayout {
     const picked = files.take()
     entry.clear()
     composer.sending = true
-    composer.app.send(value, composer.work, picked, () => {
+    composer.app.send(value, composer.effectiveWork, picked, () => {
       composer.sending = false
     }, () => {
       // Refused: the words come back, ahead of anything typed since.
@@ -107,8 +123,32 @@ ColumnLayout {
     const value = take()
     if (!value)
       return
-    composer.app.note(value, composer.work)
+    composer.app.note(value, composer.effectiveWork)
     noting = false
+  }
+
+  RowLayout {
+    Layout.fillWidth: true
+    visible: composer.focusActive
+    spacing: Theme.space.gap
+
+    Label {
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      elide: Text.ElideRight
+      text: "Iterating on: " + composer.focusLabel
+      color: Theme.dim
+      font.pixelSize: Theme.type.log.size
+    }
+    Chip {
+      text: composer.compact ? "All" : "Show chat"
+      tip: "Show the whole chat again"
+      onClicked: {
+        if (composer.app.clearFocusWork)
+          composer.app.clearFocusWork()
+        composer.focusRestore()
+      }
+    }
   }
 
   FilePicker {
@@ -148,9 +188,9 @@ ColumnLayout {
         id: entry
         Layout.fillWidth: true
         framed: false
-        placeholderText: composer.noting ? "a note for its agents, without a run" : composer.work === "" ? composer.addressee ? "say to " + composer.addressee + " what you need" : "say what you need" : "write to " + (composer.addressee || "this work")
+        placeholderText: composer.noting ? "a note for its agents, without a run" : composer.effectiveWork === "" ? composer.addressee ? "say to " + composer.addressee + " what you need" : "say what you need" : "write to " + (composer.addressee || "this work")
         onSubmitted: composer.noting ? composer.note() : composer.submit()
-        onTextChanged: if (composer.work === "" && !composer.starting && composer.app.conversationId !== "") composer.app.composerDrafts[composer.app.conversationId] = text
+        onTextChanged: if (composer.effectiveWork === "" && !composer.starting && composer.app.conversationId !== "") composer.app.composerDrafts[composer.app.conversationId] = text
         Keys.onEscapePressed: event => {
           if (composer.noting)
             composer.noting = false
@@ -173,7 +213,7 @@ ColumnLayout {
         Layout.bottomMargin: (Theme.size.control - height) / 2
         role: composer.noting ? "primary" : "progress"
         implicitWidth: composer.compact ? Breakpoints.target(Window.width) : 110
-        visible: composer.work !== ""
+        visible: composer.effectiveWork !== ""
         icon: "plus"
         text: composer.compact ? "" : "NOTE"
         tip: "context for the work's agents, without a run"
