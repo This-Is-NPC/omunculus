@@ -89,6 +89,7 @@ Singleton {
     panelTab = ""
     selectedChat = ""
     fresh = false
+    doneAll = false
     settingsOpen = false
     talk.close()
     talk.lastAgent = ""
@@ -348,14 +349,17 @@ Singleton {
   function togglePanel(tab) { panelTab = panelTab === tab ? "" : tab }
   function closePanel() { panelTab = "" }
 
+  // Whether the thread shows the requests the project's agents make to each
+  // other; off by default, as in the console's history.
+  property bool showExchanges: false
   // Whether the project's settings dialog is open.
   property bool settingsOpen: false
   function openSettings() { settingsOpen = true }
   function closeSettings() { settingsOpen = false }
+  // Whether TREE's DONE group is opened past its latest few. It lives here,
+  // not in the panel, so closing the panel does not fold it again.
+  property bool doneAll: false
 
-  // Whether the thread shows the requests the project's agents make to each
-  // other; off by default, as in the console's history.
-  property bool showExchanges: false
   // Marks every conversation of the project read up to the sequence the
   // registry has summarized, so the sidebar stops treating it as new. The
   // server write keeps the marks locally and publishes no event, so no

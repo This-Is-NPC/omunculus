@@ -31,7 +31,8 @@ import "kit/ui"
 //                 them, {"needs-you", working, done}, kept current
 //   projectProgress where those works are, the progress a TreeOutline draws:
 //                 one outline per group, `app: Omunculus.talk`, `progress:
-//                 Omunculus.projectProgress`, `roots: group.map(entry => entry.work)`
+//                 Omunculus.projectProgress`, `roots: group.map(entry => entry.work)`;
+//                 `doneAll` keeps TREE's DONE fold across the panel closing.
 //                 COST and FILES cover every readable conversation of the
 //                 project, and a file opens in the conversation it is of.
 //                 What the panel shows reads `talk.conversationId` and

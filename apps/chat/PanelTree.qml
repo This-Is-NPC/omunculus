@@ -5,14 +5,16 @@ import "kit/views"
 
 // PanelTree is the TREE tab: the project's works as NEEDS YOU, WORKING and
 // DONE, each entry a TreeOutline of its agents; the latest few of DONE show,
-// the rest behind "show all". A work picked is the shared focus; picked again
-// it lets go.
+// the rest behind "show all". The fold lives in the state singleton, so
+// closing and reopening the panel keeps it as the person left it. A work
+// picked is the shared focus; picked again it lets go.
 ScrollPage {
   id: page
+  objectName: "panelTree"
 
   // How many of DONE show until "show all".
   readonly property int latest: 3
-  property bool all: false
+  property bool all: Omunculus.doneAll
   readonly property var groups: [
     { key: "needs-you", title: "NEEDS YOU", tone: Theme.primary },
     { key: "working", title: "WORKING", tone: Theme.dim },
@@ -74,7 +76,7 @@ ScrollPage {
           visible: group.modelData.key === "done" && group.entries.length > page.latest
           text: page.all ? "SHOW FEWER" : "SHOW ALL " + group.entries.length
           tip: page.all ? "show only the latest" : "show every finished work"
-          onClicked: page.all = !page.all
+          onClicked: Omunculus.doneAll = !Omunculus.doneAll
         }
       }
     }
