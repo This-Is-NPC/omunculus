@@ -6,9 +6,10 @@ import "kit/ui"
 // what is happening in it (in the accent while it needs you), the chat on
 // screen and the ways to switch or start another (a dropdown once the project
 // has more than one writable chat, a plus for a new one), a way back to the
-// projects on a phone and the toggles that open the right panel on its tabs,
-// each closing it again when its tab is the one open. EXCHANGES turns the
-// thread's internal agent requests on and off.
+// projects on a phone, the Settings dialog (on a phone, whose sidebar is the
+// first screen) and the toggles that open the right panel on its tabs, each
+// closing it again when its tab is the one open. EXCHANGES turns the thread's
+// internal agent requests on and off.
 GridLayout {
   id: head
 
@@ -61,6 +62,12 @@ GridLayout {
       reason: !Omunculus.chatKnown ? "reading the project's chats"
         : !Omunculus.canWrite ? Omunculus.readOnlyReason : ""
       onClicked: Omunculus.startChat()
+    }
+    IconButton {
+      visible: Omunculus.phone
+      name: "edit"
+      tip: "settings"
+      onClicked: Omunculus.openSettings()
     }
   }
 
