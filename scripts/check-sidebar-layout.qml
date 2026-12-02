@@ -38,6 +38,7 @@ ShellRoot {
     property int step: 0
     property int checked: 0
     property int faults: 0
+    property int unreadRows: 0
 
     function asks(fields) {
       return Object.assign({ questions: 0, decisions: 0, permissions: 0, reviews: 0 }, fields)
@@ -50,6 +51,24 @@ ShellRoot {
       if (kind === "several") return Object.assign(base, { waiting: 3, asks: asks({ questions: 3 }) })
       if (kind === "working") return Object.assign(base, { running: 1 })
       return base
+    }
+
+    // The sequence of a base64 cursor, as Projects.sequenceOf reads it; the
+    // harness decodes it itself because not every QML engine has `atob`.
+    function cursorSequence(cursor) {
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+      const text = String(cursor || "").replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "")
+      const bytes = []
+      for (let at = 0; at < text.length; at += 4) {
+        const chunk = [0, 1, 2, 3].map(offset => Math.max(0, chars.indexOf(text[at + offset] || "A")))
+        const value = (chunk[0] << 18) | (chunk[1] << 12) | (chunk[2] << 6) | chunk[3]
+        bytes.push((value >> 16) & 255, (value >> 8) & 255, value & 255)
+      }
+      bytes.length = Math.floor(text.length * 3 / 4)
+      let value = 0
+      for (const byte of bytes)
+        value = value * 256 + byte
+      return value
     }
 
     function works(kind, id) {
@@ -77,7 +96,10 @@ ShellRoot {
         all[id] = works(assign[id], id)
         if (assign[id] === "off")
           off[id] = true
-        marks[id] = assign[id] === "unread" ? {} : { [cid]: { conversation_id: cid, read_sequence: sums[cid].sequence || 1 } }
+        const mark = sums[cid].sequence || 1
+        marks[id] = assign[id] === "unread"
+          ? { [cid]: { conversation_id: cid, read_sequence: Math.max(0, mark - 1) } }
+          : { [cid]: { conversation_id: cid, read_sequence: mark } }
       }
       registry.boardProjects = ids.map(id => ({ id: id, socket: "/none/" + id }))
       registry.boardConversations = conversations
@@ -113,6 +135,9 @@ ShellRoot {
       const top = item => item.mapToItem(null, 0, 0).y
       const sorted = found.rows.sort((a, b) => top(a) - top(b))
       checked += sorted.length
+      const unread = sorted.filter(row => row.entry && row.entry.mark === "unread").length
+      if (unread > unreadRows)
+        unreadRows = unread
       for (let i = 1; i < sorted.length; i++)
         if (top(sorted[i]) < top(sorted[i - 1]) + sorted[i - 1].height) {
           faults++
@@ -154,12 +179,13 @@ ShellRoot {
 
     // The registry as one project with works at three depths, runs and prompts
     // read (and a second quiet project to exercise project switching): the
-    // snapshot's works and conversation, its summary, and the read marks the
-    // server keeps per person.
+    // snapshot's works and conversation, its summary, and read marks that are
+    // behind the summary, so picking the project must write the mark.
     function depth() {
       const snapshot = JSON.parse(snapshotFile.text())
       const registry = Omunculus.registry
-      const snap = Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" })
+      const sequence = Math.max(1, cursorSequence(snapshot.cursor))
+      const snap = Object.assign(Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }), { sequence: sequence })
       registry.boardProjects = [{ id: depthId, socket: "/none/" + depthId }, { id: otherId, socket: "/none/" + otherId }]
       registry.boardConversations = {
         [depthId]: [snapshot.conversation],
@@ -174,7 +200,7 @@ ShellRoot {
         ["c-" + otherId]: summary("quiet")
       }
       registry.boardReadMarks = {
-        [depthId]: { [snapshot.conversation.id]: { conversation_id: snapshot.conversation.id, read_sequence: snap.sequence || 1 } },
+        [depthId]: { [snapshot.conversation.id]: { conversation_id: snapshot.conversation.id, read_sequence: sequence - 1 } },
         [otherId]: { ["c-" + otherId]: { conversation_id: "c-" + otherId, read_sequence: 1 } }
       }
       registry.unreachable = {}
@@ -208,6 +234,12 @@ ShellRoot {
       talk.spend = Usage.spend(more.usage)
       talk.jobs.items = more.jobs
       talk.jobs.loaded = true
+      // The registry's project-wide runs and requests: the open chat's are the
+      // same ids as `talk`'s, so the merge must keep one of each.
+      const registry = Omunculus.registry
+      const on = Omunculus.project
+      registry.boardProjectRuns = Object.assign({}, registry.boardProjectRuns, { [on]: snapshot.runs })
+      registry.boardProjectRequests = Object.assign({}, registry.boardProjectRequests, { [on]: more.requests })
       treeCheck.start()
     }
 
@@ -239,6 +271,20 @@ ShellRoot {
       return null
     }
 
+    function findNamed(item, name) {
+      if (!item)
+        return null
+      if (item.objectName === name)
+        return item
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++) {
+        const found = findNamed(kids[i], name)
+        if (found)
+          return found
+      }
+      return null
+    }
+
     Timer {
       id: artifactsFeed
       interval: 200
@@ -260,7 +306,7 @@ ShellRoot {
       interval: 400
       onTriggered: {
         const snapshot = JSON.parse(snapshotFile.text())
-        const snap = Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" })
+        const snap = Object.assign(Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }), { sequence: Math.max(1, win.cursorSequence(snapshot.cursor)) })
         const groups = Object.values(Omunculus.tree)
         const deepest = groups.reduce((most, list) => Math.max(most, win.levels(list)), 0)
         const talk = Omunculus.talk
@@ -278,6 +324,26 @@ ShellRoot {
         if (!depthMark || (depthMark.read_sequence || 0) < (snap.sequence || 0)) {
           win.faults++
           console.log("FAULT read mark missing for the three-depth project:", JSON.stringify(marks[win.depthId]))
+        }
+        // B1: the chat's jobs client must watch the same registry the project
+        // stream writes to, and a job tick must restart its refresh.
+        const registry = Omunculus.registry
+        if (talk.jobs.registry !== registry) {
+          win.faults++
+          console.log("FAULT jobs client has no registry:", talk.jobs.registry)
+        }
+        registry.jobsStale(Omunculus.project, { type: "job" })
+        if (!talk.jobs.settle.running) {
+          win.faults++
+          console.log("FAULT a job tick did not reach the jobs client")
+        }
+        // The merge keeps one work, run and request per id.
+        for (const list of [Omunculus.projectWorks, Omunculus.projectRuns, Omunculus.projectRequests]) {
+          const ids = list.map(each => each.id)
+          if (new Set(ids).size !== ids.length) {
+            win.faults++
+            console.log("FAULT the project merge duplicates an id:", ids.join(","))
+          }
         }
       }
     }
@@ -307,6 +373,14 @@ ShellRoot {
         if (tabs[at - 2] === "files") {
           artifactsFeed.tries = 0
           artifactsFeed.start()
+        }
+        if (at === 4 && !Omunculus.spendTimerRunning) {
+          win.faults++
+          console.log("FAULT the cost poll did not start")
+        }
+        if (at === 5 && Omunculus.spendTimerRunning) {
+          win.faults++
+          console.log("FAULT the cost poll did not stop")
         }
       } else if (at === 6) {
         Omunculus.closePanel()
@@ -356,11 +430,61 @@ ShellRoot {
           console.log("FAULT rearmed agent", Omunculus.talk.agent)
         }
       } else if (at === 18) {
+        Omunculus.talk.jobs.items = [{
+          id: "job-brief", name: "brief", state: "active", schedule: "every day at 09:00", timezone: "UTC",
+          next_fire: null, last_fire: null, fires: { fires: 0, success_rate: 0, usd: 0 },
+          owner: null, origin: { channel: "console" }, version: 1, message: "every morning", agent: "concierge"
+        }]
+        Omunculus.talk.jobs.loaded = true
         Omunculus.openJobForm("every morning")
       } else if (at === 19) {
         if (Omunculus.panelTab !== "jobs" || Omunculus.jobFormPending) {
           win.faults++
           console.log("FAULT the job form did not open:", Omunculus.panelTab, Omunculus.jobFormPending)
+        }
+        const panel = win.findNamed(screenWin.contentItem, "jobsPanel")
+        if (!panel) {
+          win.faults++
+          console.log("FAULT the jobs panel is not loaded")
+        } else {
+          if (!panel.formOpen) {
+            win.faults++
+            console.log("FAULT the job form is not visible")
+          }
+          if (panel.draft.message !== "every morning") {
+            win.faults++
+            console.log("FAULT the job form did not take /job's words:", panel.draft.message)
+          }
+          panel.set("name", "brief")
+          panel.set("schedule", "every day at 09:00")
+          panel.set("timezone", "UTC")
+          if (panel.problem !== "") {
+            win.faults++
+            console.log("FAULT the job form is not submittable:", panel.problem)
+          } else {
+            panel.submit()
+            if (!panel.sending) {
+              win.faults++
+              console.log("FAULT create did not start")
+            }
+          }
+          const job = panel.jobs.items[0]
+          if (!job) {
+            win.faults++
+            console.log("FAULT no job to manage")
+          } else {
+            panel.manageRef = job.name
+            if (panel.managed !== job) {
+              win.faults++
+              console.log("FAULT the manage controls are not bound to", job.name)
+            }
+            panel.editJob(job)
+            if (!panel.editing || !panel.formOpen || panel.draft.name !== job.name) {
+              win.faults++
+              console.log("FAULT edit did not open", job.name)
+            }
+            panel.actJob("run")
+          }
         }
       }
     }
@@ -374,6 +498,6 @@ ShellRoot {
     Timer { id: second; interval: 250; onTriggered: win.change() }
     Timer { id: third; interval: 400; onTriggered: win.change() }
     Timer { id: settle; interval: 1100; onTriggered: win.inspect() }
-    Timer { interval: 25000; running: true; onTriggered: { console.log("RESULT", win.checked, win.faults); Qt.quit() } }
+    Timer { interval: 25000; running: true; onTriggered: { if (win.unreadRows === 0) { win.faults++; console.log("FAULT no unread row rendered") } console.log("RESULT", win.checked, win.faults); Qt.quit() } }
   }
 }
