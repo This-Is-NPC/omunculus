@@ -47,15 +47,33 @@ function kind(work, snapshot) {
   return kindAt(work, depths(snapshot)[work.id]);
 }
 
-// The project's chat among its `conversations` ([{id, created_at, canWrite}]):
-// the oldest one, skipping any marked `canWrite: false` (the chat app marks
-// none; writing is allowed by the project's capabilities), as
-// {conversation, create: false}; with none, {conversation: null, create:
-// true}: the first message creates one. The
-// project's other conversations are not hidden: their works still count in
-// the group and the tree.
-function chat(conversations) {
-  const mine = (conversations || []).filter(each => each.canWrite !== false)
+// The conversations the viewer may write in, oldest first: the ones not
+// marked `canWrite: false` (the chat app marks none; writing is allowed by
+// the project's capabilities), in creation order. The project's other
+// conversations are not hidden: their works still count in the group and
+// the tree.
+function chats(conversations) {
+  return (conversations || []).filter(each => each.canWrite !== false)
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+// The primary chat: the oldest conversation the viewer may write in.
+function primary(conversations) {
+  const mine = chats(conversations);
+  return mine.length > 0 ? mine[0] : null;
+}
+
+// The project's chat among its `conversations` ([{id, created_at, canWrite}]):
+// the oldest one by default, or the conversation named by `selected` when it
+// is one the viewer may write in (an explicit opt-in choice of another chat);
+// with none writable, {conversation: null, create: true}: the first message
+// creates one. `selected` left out keeps the primary chat, so opening a
+// project lands on it with no extra ceremony.
+function chat(conversations, selected) {
+  const mine = chats(conversations);
+  if (selected) {
+    const picked = mine.find(each => each.id === selected);
+    if (picked) return { conversation: picked, create: false };
+  }
   return mine.length > 0 ? { conversation: mine[0], create: false } : { conversation: null, create: true };
 }

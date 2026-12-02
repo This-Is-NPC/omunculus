@@ -106,6 +106,33 @@ defmodule Omunculus.GuiChatTest do
     """)
   end
 
+  test "additional chats are opt-in: primary is default, selection is explicit" do
+    run!("""
+    const some = [
+      conversation("b", "2026-11-02"),
+      conversation("a", "2026-11-01"),
+      conversation("c", "2026-11-03")
+    ];
+    const writable = Chat.chats(some);
+    check(writable.map(each => each.id).join(), "a,b,c", writable);
+    check(Chat.primary(some).id, "a", Chat.primary(some));
+    check(Chat.chat(some).conversation.id, "a", "default is primary");
+    check(Chat.chat(some, undefined).conversation.id, "a", "undefined keeps primary");
+    check(Chat.chat(some, "").conversation.id, "a", "empty keeps primary");
+    const picked = Chat.chat(some, "c");
+    check(picked.conversation.id === "c" && !picked.create, "explicit selection", picked);
+    check(Chat.chat(some, "missing").conversation.id, "a", "unknown falls back to primary");
+    const limited = [
+      conversation("a", "2026-11-01"),
+      Object.assign(conversation("b", "2026-11-02"), {canWrite: false}),
+      conversation("c", "2026-11-03")
+    ];
+    check(Chat.chats(limited).map(each => each.id).join(), "a,c", "non-writable excluded");
+    check(Chat.chat(limited, "b").conversation.id, "a", "non-writable selection falls back to primary");
+    check(Chat.chat([]).create && Chat.primary([]) === null, "none", Chat.chat([]));
+    """)
+  end
+
   test "a work's depth is derived from its runs, else from its parents" do
     run!("""
     const depths = Chat.depths(snapshot);
