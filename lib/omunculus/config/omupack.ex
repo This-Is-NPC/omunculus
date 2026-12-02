@@ -27,6 +27,9 @@ defmodule Omunculus.Config.Omupack do
   Writes the pack in `dir` to the file `out` or, when `nil`,
   `<name>-<version>.omupack`, each relative to `base`; returns the file's
   path and sha256.
+
+  The export walks `dir` with `list/1`, so git-ignored entries are excluded
+  when `dir` is inside a git repository and not itself git-ignored.
   """
   @spec export(String.t(), String.t() | nil, String.t()) ::
           {:ok, String.t(), String.t()} | {:error, term}
@@ -45,22 +48,29 @@ defmodule Omunculus.Config.Omupack do
     end
   end
 
-  @doc "The regular files under `dir`, relative and sorted, VCS, build leftovers, and git-ignored entries left out."
+  @doc """
+  The regular files under `dir`, relative and sorted, VCS, build leftovers, and
+  git-ignored entries left out.
+
+  Git-ignored entries are skipped when `dir` is inside a git repository and is
+  not itself git-ignored. When `dir` is itself git-ignored, outer repository
+  ignore rules are not applied; an unreadable folder returns the named error.
+  """
   @spec list(String.t()) :: {:ok, [String.t()]} | {:error, String.t()}
   def list(dir) do
-    with {:ok, paths} <- walk(dir, "", git_repo?(dir)) do
+    with {:ok, paths} <- walk(dir, "", git_ignored(dir)) do
       {:ok, Enum.sort(paths)}
     end
   end
 
-  defp walk(root, rel, repo?) do
+  defp walk(root, rel, ignored) do
     with {:ok, names} <- ls(Path.join(root, rel)) do
       names
       |> Enum.reject(&(&1 in @skipped))
       |> Enum.reduce_while({:ok, []}, fn name, {:ok, acc} ->
         path = if rel == "", do: name, else: Path.join(rel, name)
 
-        if repo? and ignored?(root, path) do
+        if ignored_path?(ignored, path) do
           {:cont, {:ok, acc}}
         else
           case File.lstat(Path.join(root, path)) do
@@ -68,7 +78,7 @@ defmodule Omunculus.Config.Omupack do
               {:cont, {:ok, [path | acc]}}
 
             {:ok, %{type: :directory}} ->
-              case walk(root, path, repo?) do
+              case walk(root, path, ignored) do
                 {:ok, inner} -> {:cont, {:ok, inner ++ acc}}
                 {:error, _} = error -> {:halt, error}
               end
@@ -91,18 +101,39 @@ defmodule Omunculus.Config.Omupack do
     end
   end
 
-  defp git_repo?(root) do
-    git_ok?(root, ["rev-parse", "--is-inside-work-tree"]) and not ignored?(root, ".")
+  defp ignored_path?(nil, _path), do: false
+  defp ignored_path?(ignored, path), do: MapSet.member?(ignored, path)
+
+  # A set of git-ignored paths relative to root, or nil when git filtering does
+  # not apply: not a git repo, the root is itself git-ignored, or git fails.
+  # A single batched call keeps large packs fast.
+  defp git_ignored(root) do
+    with {:ok, _} <- File.ls(root),
+         true <- git_ok?(root, ["rev-parse", "--is-inside-work-tree"]),
+         false <- git_ok?(root, ["check-ignore", "-q", "--", "."]),
+         {:ok, out} <-
+           git_run(root, [
+             "ls-files",
+             "-z",
+             "--others",
+             "--ignored",
+             "--exclude-standard",
+             "--directory"
+           ]) do
+      out
+      |> String.split("\0", trim: true)
+      |> MapSet.new(&String.trim_trailing(&1, "/"))
+    else
+      _ -> nil
+    end
   end
 
-  defp ignored?(root, path) do
-    git_ok?(root, ["check-ignore", "-q", "--", path])
-  end
+  defp git_ok?(root, args), do: match?({:ok, _}, git_run(root, args))
 
-  defp git_ok?(root, args) do
-    match?({:ok, _}, Omunculus.Git.run(args, root))
+  defp git_run(root, args) do
+    Omunculus.Git.run(args, root)
   rescue
-    _ -> false
+    _ -> {:error, 1, ""}
   end
 
   defp read_files(dir, paths) do
