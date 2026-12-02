@@ -2,7 +2,7 @@ defmodule Omunculus.OmupackTest do
   use ExUnit.Case, async: true
 
   alias Omunculus.{Config, Fixtures}
-  alias Omunculus.Config.Packs
+  alias Omunculus.Config.{Omupack, Packs}
   alias Omunculus.Config.Toml, as: Encoder
   alias Omunculus.Tools.{Pack, PackExport, ProposePack}
 
@@ -337,5 +337,45 @@ defmodule Omunculus.OmupackTest do
     assert file == Path.join(dir, "team.omupack")
     refute File.exists?(Path.join(dir, ".omunculus"))
     refute Map.has_key?(Toml.decode_file!(config_path), "packs")
+  end
+
+  test "an unreadable folder returns a named error", %{team: team} do
+    locked = Path.join(team, "state")
+    File.mkdir_p!(locked)
+    File.write!(Path.join(locked, "data"), "secret")
+    File.chmod!(locked, 0o000)
+    on_exit(fn -> File.chmod!(locked, 0o755) end)
+
+    assert {:error, message} = Omupack.list(team)
+    assert message =~ "cannot read"
+    assert message =~ "state"
+  end
+
+  test "a git-ignored folder is not walked", %{dir: dir} do
+    pack = Path.join(dir, "ignored-pack")
+    File.mkdir_p!(pack)
+
+    File.write!(Path.join(pack, "pack.toml"), """
+    [pack]
+    name = "ignored-pack"
+    version = "0.1.0"
+    description = "Ignores state."
+    omunculus = ">= 0.1.0"
+    """)
+
+    File.write!(Path.join(pack, ".gitignore"), "/state/\n")
+    state = Path.join(pack, "state")
+    File.mkdir_p!(state)
+    File.write!(Path.join(state, "data"), "secret")
+    File.chmod!(state, 0o000)
+    on_exit(fn -> File.chmod!(state, 0o755) end)
+    File.mkdir_p!(Path.join(pack, "kept"))
+    File.write!(Path.join([pack, "kept", "file"]), "kept")
+
+    {_, 0} = System.cmd("git", ["init", "-q", pack])
+
+    assert {:ok, files} = Omupack.list(pack)
+    assert "kept/file" in files
+    refute Enum.any?(files, &String.starts_with?(&1, "state"))
   end
 end
