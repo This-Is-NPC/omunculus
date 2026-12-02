@@ -74,18 +74,21 @@ function working(works, summaries) {
 // `mark` is "you" (a request waits), "stuck" (a work broke), "work", "unread"
 // (delivered, not opened), "off" (its server does not answer) or "". `at` is
 // its newest activity and `wait` what orders NEEDS YOU: the oldest wait.
-// `data`: {conversations, works, summaries, unreachable, seen}, each by project
-// id but `summaries`, by conversation id; `now` in milliseconds.
+// `data`: {conversations, works, summaries, unreachable, seen, readMarks}, each
+// by project id but `summaries`, by conversation id; `now` in milliseconds.
+// `readMarks`, when given, are the server-side per-principal marks
+// (conversation id -> {read_sequence}); they take the place of `seen`.
 function entry(place, data, now) {
   const conversations = data.conversations[place.id];
   const works = data.works[place.id] || [];
+  const readMarks = data.readMarks ? data.readMarks[place.id] : undefined;
   const result = Projects.group({
     reachable: !data.unreachable[place.id], conversations: conversations, works: works,
-    summaries: data.summaries, seen: data.seen[place.id] || ""
+    summaries: data.summaries, seen: (data.seen || {})[place.id] || "", readMarks: readMarks
   });
   const summaries = (conversations || []).map(each => data.summaries[each.id]).filter(each => each);
   const wait = waiting(summaries);
-  const unread = result.unread && place.id in data.seen;
+  const unread = readMarks !== undefined ? result.unread : result.unread && place.id in (data.seen || {});
   const base = { id: place.id, socket: place.socket, group: result.group, reading: result.reading, unread: unread, at: result.last.at, wait: result.last.at };
   if (result.reason === "unreachable") return Object.assign(base, { mark: "off", line: "server not reachable" });
   if (!settled(base)) return Object.assign(base, { mark: "", line: "reading…" });

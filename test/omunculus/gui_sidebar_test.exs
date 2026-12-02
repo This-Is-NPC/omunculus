@@ -121,4 +121,38 @@ defmodule Omunculus.GuiSidebarTest do
     check(nothing.line === "reading…", "nothing known", nothing);
     """)
   end
+
+  test "server read marks make a quiet project unread until the mark catches up" do
+    run!("""
+    const marked = (read_sequence) => ({c: {read_sequence}});
+    const quiet = (sequence, at) => ({
+      conversations: {course: [talk("c", "2026-11-20T10:00:00Z")]},
+      works: {course: [work("done", at, {title: "Report"})]},
+      summaries: {c: summary({finished: true, sequence: sequence})},
+      readMarks: {course: marked(5)}
+    });
+    const unread = only("course", quiet(6, "2026-11-24T11:00:00Z"));
+    check(unread.group === "quiet" && unread.unread && unread.mark === "unread", "unread by read mark", unread);
+    const read = only("course", quiet(5, "2026-11-24T11:00:00Z"));
+    check(read.group === "quiet" && !read.unread && read.mark === "", "read at mark", read);
+    const never = only("course", {
+      conversations: {course: [talk("c")]}, works: {course: [work("done", "2026-11-24T11:00:00Z")]},
+      summaries: {c: summary({finished: true, sequence: 6})}, readMarks: {course: {}}
+    });
+    check(!never.unread && never.mark === "", "no read marks is not unread", never);
+    """)
+  end
+
+  test "job ticks take the jobs path without a works or summaries stale storm" do
+    run!("""
+    const job = Projects.stale({type: "job", conversation_id: "c"});
+    check(job.jobs && !job.works && !job.summaries && !job.runs && !job.requests, "job", job);
+    const fire = Projects.stale({type: "job_fire"});
+    check(fire.jobs && !fire.works && !fire.summaries, "job_fire", fire);
+    const changed = Projects.stale({type: "work", conversation_id: "c"});
+    check(!changed.jobs && changed.works && changed.summaries, "work still stale", changed);
+    const delta = Projects.stale({type: "run.delta"});
+    check(!delta.jobs && !delta.works && !delta.summaries, "delta", delta);
+    """)
+  end
 end

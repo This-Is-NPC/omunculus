@@ -82,8 +82,11 @@ QtObject {
   // Says something on the status line.
   function tell(text, isError) { notices.tell(text, isError) }
 
+  // The registry whose project stream carries job ticks.
+  property var registry: null
+
   // The project's scheduled jobs, which a job's preview in a request reads.
-  readonly property JobsClient jobs: JobsClient { client: root }
+  readonly property JobsClient jobs: JobsClient { client: root; registry: root.registry }
 
   property string conversationId: ""
   // The agent the conversation on screen is with: the one its first message

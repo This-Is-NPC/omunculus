@@ -18,14 +18,18 @@ QtObject {
   readonly property Http http: client.http
 
   // The projects listed, in the order of their ids, and by project id its
-  // works, its setup as the config route gives it, its conversations, and the
-  // runs open on its works (run id -> work id); and the ids of those whose
+  // works, its setup as the config route gives it, its conversations, the
+  // runs open on its works (run id -> work id), the runs and requests of every
+  // readable conversation, and your read marks; and the ids of those whose
   // socket did not answer.
   property var boardProjects: []
   property var boardWorks: ({})
   property var boardSetups: ({})
   property var boardConversations: ({})
   property var boardRuns: ({})
+  property var boardProjectRuns: ({})
+  property var boardProjectRequests: ({})
+  property var boardReadMarks: ({})
   property var unreachable: ({})
   // Conversation id -> its summary, as Projects.summary reads it from its snapshot.
   property var summaries: ({})
@@ -46,6 +50,8 @@ QtObject {
 
   // The conversations of the window's own project changed.
   signal conversationsStale()
+  // A job or job fire changed on a project's stream; the job list reads again.
+  signal jobsStale(string projectId, var event)
 
   // Reads each conversation's snapshot in turn, on its project's socket, for
   // its line in the history and its name on the board.
@@ -110,6 +116,9 @@ QtObject {
   function readProject(place) {
     loadWorks(place)
     loadBoardConversations(place, true)
+    loadProjectRuns(place)
+    loadProjectRequests(place)
+    loadReadMarks(place)
     http.setup(place.socket, place.id, read => keep("boardSetups", place.id, read))
   }
 
@@ -135,11 +144,53 @@ QtObject {
     }, () => keep("unreachable", place.id, true))
   }
 
+  function loadProjectRuns(place) {
+    http.call(place.socket, "GET", "/v1/projects/" + place.id + "/runs", null, false, data => {
+      keep("boardProjectRuns", place.id, data.items)
+    }, () => {})
+  }
+
+  function loadProjectRequests(place) {
+    http.call(place.socket, "GET", "/v1/projects/" + place.id + "/requests", null, false, data => {
+      keep("boardProjectRequests", place.id, data.items)
+    }, () => {})
+  }
+
+  // Reads the server-side per-principal read marks. A read mark is plain SQL
+  // on the server, so loading or writing one never marks anything stale.
+  function loadReadMarks(place) {
+    http.call(place.socket, "GET", "/v1/projects/" + place.id + "/read-marks", null, false, data => {
+      const marks = {}
+      for (const mark of data.items)
+        marks[mark.conversation_id] = mark
+      keep("boardReadMarks", place.id, marks)
+    }, () => {})
+  }
+
+  // Writes a server-side read mark and keeps it locally. The write does not
+  // publish :events, so it must not cause a refresh storm.
+  function markRead(place, conversationId, readSequence, readEventId) {
+    const body = { read_sequence: readSequence }
+    if (readEventId)
+      body.read_event_id = readEventId
+    http.call(place.socket, "PUT", "/v1/projects/" + place.id + "/conversations/" + conversationId + "/read-mark", body, false, data => {
+      const marks = Object.assign({}, boardReadMarks[place.id] || {})
+      marks[conversationId] = data
+      keep("boardReadMarks", place.id, marks)
+    }, () => {})
+  }
+
   // What an event of a project's stream changes: the runs open, the
   // project's works, the summary of the conversation it is of, and, for a
-  // new conversation, the project's conversations.
+  // new conversation, the project's conversations. Job ticks take their own
+  // path so they never mark works or summaries stale.
   function boardEvent(place, event) {
-    if (event.type === "run.delta")
+    const mark = Projects.stale(event)
+    if (mark.jobs) {
+      jobsStale(place.id, event)
+      return
+    }
+    if (!mark.works && !mark.runs && !mark.requests && !mark.conversations && !mark.summaries)
       return
     if (event.type === "start-run" || event.type === "end-run") {
       const runs = Object.assign({}, boardRuns[place.id] || {})
@@ -149,21 +200,25 @@ QtObject {
         delete runs[event.run_id]
       keep("boardRuns", place.id, runs)
     }
-    if (event.type === "conversation")
-      staleConversations[place.id] = place
-    if (event.conversation_id)
-      staleSummaries[event.conversation_id] = place
-    staleWorks[place.id] = place
+    if (mark.runs) staleProjectRuns[place.id] = place
+    if (mark.requests) staleProjectRequests[place.id] = place
+    if (mark.conversations) staleConversations[place.id] = place
+    if (mark.summaries) staleSummaries[event.conversation_id] = place
+    if (mark.works) staleWorks[place.id] = place
     settle.restart()
   }
 
-  // The projects whose works or conversations are read again, and the
-  // conversations summarized again (id -> its project), once events pause.
+  // The projects whose works, runs, requests or conversations are read again,
+  // and the conversations summarized again (id -> its project), once events pause.
   property var staleWorks: ({})
+  property var staleProjectRuns: ({})
+  property var staleProjectRequests: ({})
   property var staleConversations: ({})
   property var staleSummaries: ({})
   function refreshStale() {
     Object.values(staleWorks).forEach(place => loadWorks(place))
+    Object.values(staleProjectRuns).forEach(place => loadProjectRuns(place))
+    Object.values(staleProjectRequests).forEach(place => loadProjectRequests(place))
     Object.values(staleConversations).forEach(place => {
       loadBoardConversations(place, false)
       if (place.id === project)
@@ -174,6 +229,8 @@ QtObject {
       (ids[place.id] = ids[place.id] || { place: place, list: [] }).list.push(id)
     Object.values(ids).forEach(each => summarize(each.place, each.list))
     staleWorks = {}
+    staleProjectRuns = {}
+    staleProjectRequests = {}
     staleConversations = {}
     staleSummaries = {}
   }

@@ -9,6 +9,21 @@
 // summary. Every count of conversations comes from `state`, so the pages
 // agree.
 
+// The sequence of a snapshot cursor, 0 when there is none.
+function sequenceOf(cursor) {
+  if (!cursor) return 0;
+  const text = String(cursor).replace(/-/g, "+").replace(/_/g, "/");
+  const pad = text + "=".repeat((4 - text.length % 4) % 4);
+  try {
+    const bytes = atob(pad);
+    let value = 0;
+    for (let at = 0; at < bytes.length; at++) value = value * 256 + bytes.charCodeAt(at);
+    return value;
+  } catch (_error) {
+    return 0;
+  }
+}
+
 // A conversation as its snapshot says it, for its line in the lists:
 //   title: what was first said in it, on one line; agent: whom it is with,
 //   the agent of its first run at depth 0, "" before one; started;
@@ -46,7 +61,8 @@ function summary(data, ended, me) {
     waiting: waiting.length,
     asks: asks,
     since: waiting.length > 0 ? waiting[0].created_at : "",
-    question: newest ? Requests.question(newest, true).replace(/\s+/g, " ").trim() : ""
+    question: newest ? Requests.question(newest, true).replace(/\s+/g, " ").trim() : "",
+    sequence: sequenceOf(data.cursor)
   };
 }
 
@@ -181,9 +197,21 @@ function meta(row, last, budget, separator) {
   return candidates.find(text => text.length <= budget) || candidates[candidates.length - 1];
 }
 
+// The read sequence recorded for a conversation, 0 when there is none.
+function readSequence(marks, id) {
+  const mark = (marks || {})[id];
+  return mark && mark.read_sequence !== undefined ? Number(mark.read_sequence) : Number(mark) || 0;
+}
+
+// Whether a project has any server read mark.
+function hasReadMarks(marks) {
+  return marks && Object.keys(marks).length > 0;
+}
+
 // The group a project is in on the chat app's sidebar, from every conversation
 // of it. `project`: {reachable, conversations, works, summaries (conversation
-// id -> summary), seen (the stamp the person last looked at it, "" never)}.
+// id -> summary), seen (the stamp the person last looked at it, "" never),
+// readMarks (conversation id -> {read_sequence} or read_sequence)}.
 // Returns {group, reason, unread, last, reading}: `group` is "needs-you" when
 // a request waits on you or a work is broken with nobody to take it
 // (`Chat.broken` on the project's works; a conversation whose last run ended
@@ -191,8 +219,9 @@ function meta(row, last, budget, separator) {
 // else "working" while a run is open, else "quiet"; a project whose socket
 // did not answer is "quiet" with reason "unreachable". `last` is {at, text},
 // the newest work and the state it is in, else the newest conversation;
-// `unread` is whether it is newer than `seen`; both are meaningful for quiet.
-// `reading` is set while a summary is not read: that group may be wrong.
+// `unread` is whether it is newer than the read marks, or than `seen` when no
+// read marks are given; both are meaningful for quiet. `reading` is set while
+// a summary is not read: that group may be wrong.
 function group(project) {
   const conversations = project.conversations || [];
   const works = (project.works || []).filter(work => work.updated_at);
@@ -203,12 +232,41 @@ function group(project) {
     : opened ? { at: opened.created_at, text: "Conversation started" } : { at: "", text: "" };
   const states = conversations.map(each => state((project.summaries || {})[each.id] || null));
   const reading = project.reachable && (!project.conversations || states.includes(""));
+  const unread = (() => {
+    if (last.at === "") return false;
+    if (project.readMarks !== undefined) {
+      if (!hasReadMarks(project.readMarks)) return false;
+      return conversations.some(each => {
+        const summary = (project.summaries || {})[each.id];
+        return !!summary && (summary.sequence || 0) > readSequence(project.readMarks, each.id);
+      });
+    }
+    return last.at > (project.seen || "");
+  })();
   const named = (name, reason) => ({
-    group: name, reason: reason, unread: name === "quiet" && reason === "" && last.at !== "" && last.at > (project.seen || ""),
+    group: name, reason: reason, unread: name === "quiet" && reason === "" && unread,
     last: last, reading: reading
   });
   if (!project.reachable) return named("quiet", "unreachable");
   if (states.some(each => each === "needs-you" || each === "failed") || (project.works || []).some(Chat.broken)) return named("needs-you", "");
   if (states.includes("working")) return named("working", "");
   return named("quiet", "");
+}
+
+// What a project-stream event makes stale: `jobs` for a job tick (no stale
+// storm), else which project-wide lists and per-conversation summaries to read
+// again. `run.delta` changes nothing.
+function stale(event) {
+  if (!event || event.type === "run.delta")
+    return { jobs: false, works: false, runs: false, requests: false, conversations: false, summaries: false };
+  if (event.type === "job" || event.type === "job_fire")
+    return { jobs: true, works: false, runs: false, requests: false, conversations: false, summaries: false };
+  return {
+    jobs: false,
+    works: true,
+    runs: event.type === "start-run" || event.type === "end-run",
+    requests: event.type === "request",
+    conversations: event.type === "conversation",
+    summaries: !!event.conversation_id
+  };
 }

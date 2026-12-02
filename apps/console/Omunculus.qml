@@ -91,6 +91,7 @@ Singleton {
     theme: Theme
     setup: root.setup
     boardSetups: listing.boardSetups
+    registry: listing
     onRecorded: event => root.record(event)
     onCleared: root.forget()
     onReplayed: eventLog.flush()
