@@ -12,7 +12,7 @@ defmodule Omunculus.Store.SchemaTest do
       )
 
     assert Enum.map(rows, & &1.name) ==
-             ~w(command_receipts comments conversation_members conversations events inbox interceptions project_members prompts read_marks request_escalations requests runs works)
+             ~w(command_receipts comments conversation_members conversations events inbox interceptions project_members prompts read_marks request_escalations requests runs summary_cursors summary_nodes works)
   end
 
   test "foreign keys are enforced", %{conn: conn} do
@@ -142,23 +142,29 @@ defmodule Omunculus.Store.SchemaTest do
   end
 
   test "opens a pre-v2 store missing additive tables cleanly", %{conn: conn} do
-    assert :ok = Query.exec(conn, "DROP TABLE read_marks")
+    for table <- ~w(summary_cursors summary_nodes read_marks) do
+      assert :ok = Query.exec(conn, "DROP TABLE #{table}")
+    end
 
-    assert {:ok, rows} =
-             Query.all(
-               conn,
-               "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'read_marks'"
-             )
-
-    assert rows == []
+    for table <- ~w(summary_cursors summary_nodes read_marks) do
+      assert {:ok, []} =
+               Query.all(
+                 conn,
+                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                 [table]
+               )
+    end
 
     assert :ok = Omunculus.Store.Schema.create(conn)
 
-    assert {:ok, [%{name: "read_marks"}]} =
-             Query.all(
-               conn,
-               "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'read_marks'"
-             )
+    for table <- ~w(read_marks summary_cursors summary_nodes) do
+      assert {:ok, [%{name: ^table}]} =
+               Query.all(
+                 conn,
+                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                 [table]
+               )
+    end
   end
 
   test "escalation links are distinct, append only and cannot refer to themselves", %{conn: conn} do

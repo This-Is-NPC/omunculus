@@ -234,6 +234,120 @@ defmodule Omunculus.Store.View do
     )
   end
 
+  @doc "Conversation events and committed summaries for history search."
+  @spec conversation_history(Omunculus.Store.Connection.t(), String.t() | nil) :: {:ok, [map]}
+  def conversation_history(conn, conversation_id) when is_binary(conversation_id) do
+    with {:ok, events} <-
+           Query.all(
+             conn,
+             """
+             SELECT id, sequence, type, conversation_id, work_id, run_id, body, at
+             FROM events WHERE conversation_id = ?
+             ORDER BY sequence
+             """,
+             [conversation_id]
+           ),
+         {:ok, summaries} <-
+           Query.all(
+             conn,
+             """
+             SELECT n.id, n.lo, n.hi, n.summary, n.created_at, n.scope_id
+             FROM summary_nodes n
+             JOIN summary_cursors c
+               ON c.scope_type = n.scope_type AND c.scope_id = n.scope_id
+             WHERE n.scope_type = 'conversation' AND n.scope_id = ? AND n.hi <= c.committed_hi
+             ORDER BY n.lo, n.hi DESC, n.created_at DESC
+             """,
+             [conversation_id]
+           ) do
+      entries =
+        Enum.map(events, fn e ->
+          %{
+            "id" => e.id,
+            "kind" => e.type,
+            "sequence" => e.sequence,
+            "at" => e.at,
+            "conversation_id" => e.conversation_id,
+            "work_id" => e.work_id,
+            "run_id" => e.run_id,
+            "text" => e.body || ""
+          }
+        end) ++
+          Enum.map(summaries, fn s ->
+            %{
+              "id" => s.id,
+              "kind" => "summary",
+              "sequence" => s.lo,
+              "at" => s.created_at,
+              "conversation_id" => s.scope_id,
+              "source_range" => [s.lo, s.hi],
+              "text" => s.summary || ""
+            }
+          end)
+
+      {:ok, Enum.sort_by(entries, fn e -> {e["sequence"] || 0, e["at"] || ""} end)}
+    end
+  end
+
+  def conversation_history(_conn, _conversation_id), do: {:ok, []}
+
+  @doc "Committed summary nodes covering a conversation."
+  @spec conversation_summaries(Omunculus.Store.Connection.t(), String.t() | nil) :: {:ok, [map]}
+  def conversation_summaries(conn, conversation_id) when is_binary(conversation_id) do
+    with {:ok, cursor} <- Omunculus.Store.Summaries.cursor(conn, "conversation", conversation_id) do
+      case cursor do
+        nil ->
+          {:ok, []}
+
+        %{committed_hi: hi} ->
+          with {:ok, nodes} <-
+                 Omunculus.Store.Summaries.covering(conn, "conversation", conversation_id, 1, hi) do
+            {:ok, Enum.map(nodes, &summary_entry/1)}
+          end
+      end
+    end
+  end
+
+  def conversation_summaries(_conn, _conversation_id), do: {:ok, []}
+
+  @doc "All committed summary nodes for a conversation."
+  @spec conversation_summary_nodes(Omunculus.Store.Connection.t(), String.t() | nil) ::
+          {:ok, [map]}
+  def conversation_summary_nodes(conn, conversation_id) when is_binary(conversation_id) do
+    with {:ok, cursor} <- Omunculus.Store.Summaries.cursor(conn, "conversation", conversation_id) do
+      case cursor do
+        nil ->
+          {:ok, []}
+
+        %{committed_hi: hi} ->
+          with {:ok, nodes} <-
+                 Omunculus.Store.Summaries.committed_nodes(
+                   conn,
+                   "conversation",
+                   conversation_id,
+                   1,
+                   hi
+                 ) do
+            {:ok, Enum.map(nodes, &summary_entry/1)}
+          end
+      end
+    end
+  end
+
+  def conversation_summary_nodes(_conn, _conversation_id), do: {:ok, []}
+
+  defp summary_entry(node) do
+    %{
+      "id" => node.id,
+      "lo" => node.lo,
+      "hi" => node.hi,
+      "summary" => node.summary,
+      "child_lo_id" => node.child_lo_id,
+      "child_hi_id" => node.child_hi_id,
+      "summarizer_version" => node.summarizer_version
+    }
+  end
+
   defp with_records(conn, runs) do
     Enum.reduce_while(runs, {:ok, []}, fn run, {:ok, acc} ->
       case with_record(conn, run) do
