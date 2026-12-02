@@ -380,8 +380,8 @@ question, a review, a permission or a decision, a warning for a work that
 broke or a run that ended in an error. A project that did not answer is
 dimmed, with "server not reachable". What you looked at is the server's
 per-principal read mark: picking a project marks every conversation of it read
-up to the sequence its summary covers, so `new:` means a summary newer than
-that mark, and a project with no mark yet is not new.
+up to the latest event sequence the registry has read, so `new:` means a
+summary newer than that mark, and a project with no mark yet is not new.
 
 Folded, the sidebar is a strip: each project is its first two letters with the
 same mark, and the buttons to unfold, to start a project, to search and to

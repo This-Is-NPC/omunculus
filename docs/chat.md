@@ -65,13 +65,13 @@ at its right. Only what waits for you has the accent:
 
 The project open is a filled row. Folded, each project is its first two
 letters with the same mark at a corner; the strip also holds the buttons to
-unfold, to start a project, to search and to open the project's setup, which
-unfolds the sidebar.
+unfold, to start a project, to search (which unfolds the sidebar) and to open
+the project's setup.
 
 What you looked at is kept by the server, not by the app: a read mark per
 principal and conversation ([read marks](clients.md#read-marks)). Picking a
-project marks every conversation of it read up to the event sequence the
-registry has summarized, and keeps it marked while it stays open, so `new:`
+project marks every conversation of it read up to the latest event sequence
+the registry has read, and keeps it marked while it stays open, so `new:`
 clears there and the mark is the same in every window that reads it. A project
 with no read mark yet is not new: the app does not treat what it met on the
 first read as news. A project that did not answer is asked again every fifteen
@@ -93,7 +93,8 @@ primary one; the others are opt-in:
   names the chat on screen (`chat 1`) and lists each as
   `chat 1 · Today 14:02`, the primary adding `primary · `, in creation order;
 - the plus button starts a new chat: its first message makes it, and the
-  window follows it once the registry lists it;
+  window follows it as soon as the server returns its id; the registry
+  listing only clears the made id;
 - picking another project goes back to its primary chat; a made chat stays in
   the list and is picked explicitly.
 
