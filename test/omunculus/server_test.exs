@@ -2124,4 +2124,140 @@ defmodule Omunculus.ServerTest do
 
     Project.close(project)
   end
+
+  test "project event stream redacts historical job events that reference unreadable conversations" do
+    dir = Fixtures.tmp_dir()
+    Fixtures.install_default(dir)
+    project_path = Fixtures.config_path(dir)
+    File.write!(project_path, File.read!(project_path) <> "\n" <> @access)
+    project = Fixtures.open_project(dir)
+    admin = %{issuer: "test", subject: "admin"}
+    reader = %{issuer: "test", subject: "reader"}
+    :ok = Access.bootstrap(project, admin)
+    {:ok, %{id: shared}} = Access.create_conversation(project, admin)
+    {:ok, %{id: hidden}} = Access.create_conversation(project, admin)
+    :ok = Access.put_member(project, admin, reader, "client", shared)
+
+    {:ok, _} =
+      Omunculus.Store.Events.append(project.conn, %{
+        type: "job",
+        body:
+          Jason.encode!(%{
+            "op" => "create",
+            "id" => "job-moved",
+            "name" => "moved-job",
+            "state" => "active",
+            "version" => 1,
+            "conversation_id" => hidden,
+            "origin" => %{"author" => %{"kind" => "harness"}, "channel" => "cli"}
+          })
+      })
+
+    {:ok, _} =
+      Omunculus.Store.Events.append(project.conn, %{
+        type: "job",
+        body:
+          Jason.encode!(%{
+            "op" => "change",
+            "id" => "job-moved",
+            "version" => 2,
+            "fields" => %{"conversation_id" => shared},
+            "origin" => %{"author" => %{"kind" => "harness"}, "channel" => "cli"}
+          })
+      })
+
+    {:ok, _ids, reader_events} = Access.project_events(project, reader, 0)
+    reader_bodies = Enum.map(reader_events, & &1.body)
+
+    refute Enum.any?(reader_bodies, &String.contains?(&1, hidden))
+    refute Enum.any?(reader_bodies, &String.contains?(&1, "moved-job"))
+
+    {:ok, _ids, admin_events} = Access.project_events(project, admin, 0)
+    admin_bodies = Enum.map(admin_events, & &1.body)
+    assert Enum.any?(admin_bodies, &String.contains?(&1, "moved-job"))
+    assert Enum.any?(admin_bodies, &String.contains?(&1, hidden))
+
+    Project.close(project)
+  end
+
+  test "read marks are isolated per principal through HTTP" do
+    dir = Fixtures.tmp_dir()
+    Fixtures.install_default(dir)
+    project_path = Fixtures.config_path(dir)
+    File.write!(project_path, File.read!(project_path) <> "\n" <> @access)
+
+    assert {:ok, "access bootstrapped"} =
+             CLI.run(
+               ["--config", project_path, "access", "bootstrap"] ++
+                 ["--issuer", "test", "--subject", "admin"],
+               dir
+             )
+
+    private_key = JOSE.JWK.generate_key({:rsa, 2048})
+    {_fields, public_pem} = JOSE.JWK.to_pem(JOSE.JWK.to_public(private_key))
+    File.write!(Path.join(dir, "public.pem"), public_pem)
+    port = free_port()
+    server_path = Path.join(dir, "server.toml")
+
+    File.write!(server_path, """
+    [server]
+    host = "127.0.0.1"
+    port = #{port}
+    max_concurrent = 4
+    max_queue = 64
+    queue_timeout_ms = 30000
+    max_connections = 4
+
+    [auth]
+    issuer = "test"
+    audience = "omunculus"
+    algorithm = "RS256"
+    public_key = "public.pem"
+
+    [projects.alpha]
+    config = "omunculus.toml"
+    """)
+
+    {:ok, server} = Server.start_link(server_path)
+    base = "http://127.0.0.1:#{port}/v1/projects/alpha"
+    admin_h = auth(token(private_key, "admin"))
+    reader_h = auth(token(private_key, "reader"))
+
+    conversation =
+      Req.post!(base <> "/conversations",
+        headers: [{"idempotency-key", "rm-http"} | admin_h],
+        json: %{}
+      ).body["id"]
+
+    member = %{issuer: "test", subject: "reader", role: "reader"}
+
+    assert Req.post!(base <> "/conversations/#{conversation}/members",
+             headers: admin_h,
+             json: member
+           ).status == 200
+
+    mark = "/conversations/#{conversation}/read-mark"
+    assert Req.put!(base <> mark, headers: admin_h, json: %{read_sequence: 3}).status == 200
+    assert Req.put!(base <> mark, headers: reader_h, json: %{read_sequence: 7}).status == 200
+
+    assert Req.get!(base <> mark, headers: admin_h).body["read_sequence"] == 3
+    assert Req.get!(base <> mark, headers: reader_h).body["read_sequence"] == 7
+
+    admin_marks = Req.get!(base <> "/read-marks", headers: admin_h).body["items"]
+    reader_marks = Req.get!(base <> "/read-marks", headers: reader_h).body["items"]
+
+    assert Enum.any?(
+             admin_marks,
+             &(&1["conversation_id"] == conversation and &1["read_sequence"] == 3)
+           )
+
+    assert Enum.any?(
+             reader_marks,
+             &(&1["conversation_id"] == conversation and &1["read_sequence"] == 7)
+           )
+
+    refute Enum.any?(admin_marks, &(&1["read_sequence"] == 7 and &1["subject"] == "admin"))
+
+    :ok = Supervisor.stop(server)
+  end
 end
