@@ -81,6 +81,52 @@ Other tools run over `POST /v1/call` on the project's local socket,
 The config route loads the TOML in the harness's process; the sandbox hides
 the file from external tools.
 
+## Read marks
+
+Read state is per principal and lives on the server, not in a client's state
+directory. A client reads every mark it holds with
+`GET /v1/projects/{id}/read-marks` (`{"items":[{conversation_id, issuer,
+subject, read_sequence, read_event_id, updated_at}]}`), one with
+`GET /v1/projects/{id}/conversations/{conversation}/read-mark`, and sets one
+with `PUT` on that path and `{"read_sequence": n}`, optionally with
+`read_event_id`. `read_sequence` is a non-negative event sequence of the
+conversation; `read_event_id` is an optional event id.
+
+A mark is only read or written on a conversation the principal may read; a
+missing mark and a conversation outside that set answer `404`. The write is a
+plain SQL upsert: it appends no event and publishes no `:events` frame, so a
+client that writes a mark does not refresh the project's works or summaries
+for it. The chat app marks every conversation of a project read up to the
+sequence its summary covers when the project is opened, and keeps the mark
+locally before the write settles so the sidebar does not wait for a reload.
+
+## Project-wide reads
+
+A client that shows a whole project reads its state without a conversation
+id:
+
+- `GET /works?state={state}`, `GET /artifacts`, `GET /runs` and `GET /requests`
+  list the works, artifacts, runs and requests of every conversation the
+  principal may read. A work names its `conversation_id`, and an artifact's
+  version carries its own; a run names its `work_id` and `request_id`, and a
+  request its `work_id` and `run_id`.
+- `GET /usage` sums the model replies of every readable conversation per agent
+  and per work. Without `?conversation=`, replies that belong to no
+  conversation are included only for a principal whose project role grants
+  `project.manage_config`; another principal sees the usage of the
+  conversations they may read alone.
+- `GET /stream` carries the events and partial replies of every conversation
+  the principal may read. `job` and `job_fire` frames are authorized per event
+  by `job.read` on the job's conversation, or at project scope when the job has
+  none; the cursor is any event's, and each read decides again which
+  conversations the principal may read.
+
+The console keeps its conversation-scoped reads and its
+conversation-scoped `CostView` and `ArtifactsView`; the chat reads the
+project-wide routes above and sets those views to their `project` scope. The
+routes and fields the console uses are unchanged, so both clients can read
+the same project at once.
+
 ## The apps in this repository
 
 `apps/` holds the clients that come with Omunculus, each a folder that
@@ -171,7 +217,10 @@ All are QML on Quickshell and share `apps/kit`:
   property, `app`, and names the members it reads in a comment at its top; a
   view that holds others hands them the same `app`, which each app sets to
   its `Conversation` (`apps/kit/client/Conversation.qml`): the console's is
-  `Omunculus.talk`, the chat's the same name. The kit never names an app. An app imports them with
+  `Omunculus.talk`, the chat's the same name. `ArtifactsView` and `CostView`
+  take `scope: "project"` for every readable conversation and keep the
+  conversation as the default; the chat's panel sets it, the console does not.
+  The kit never names an app. An app imports them with
   `import "kit/views"`.
 - `apps/kit/client`: `Http`, which makes each request to a socket through
   `curl` or saves its answer into a file, posts a message with files through
@@ -179,10 +228,13 @@ All are QML on Quickshell and share `apps/kit`:
   `open-attachment`, the scripts beside it, `AgentImages`, which keeps the
   agents' images in Quickshell's cache, `EventStream`, which reads a
   WebSocket through `curl` and gives its JSON events, `Registry`, which reads
-  the projects the server lists with each one's works, setup, conversations
-  and summaries, kept current from their streams, for the pages that list
-  projects and their state, `Conversation`, one conversation of one project
+  the projects the server lists with each one's works, setup, conversations,
+  summaries, project-wide runs and requests and read marks, kept current from
+  their streams, for the pages that list projects and their state,
+  `Conversation`, one conversation of one project
   as a window shows it (below), `JobsClient`, the project's scheduled jobs,
+  whose list a job or fire tick refreshes through a 250 ms settle timer (a
+  burst of ticks coalesces, and an in-flight read keeps one pending reload),
   and `Requests.js`, the helpers
   that read a request's status and participants, the decisions it gathers
   from below and the option a reply chose, the request holding a question
@@ -193,10 +245,14 @@ All are QML on Quickshell and share `apps/kit`:
   spent, and fits one-line stages and phrases to a width in characters;
   `Tree.js`, which lays those works out as the tree page's rows in the order
   they were made, what shows and what folds, words each work's state and
-  moves through it by key, and groups the project's works by state for the
-  chat app (`byState`) with the work in focus (`focus`, `inFocus`, `select`);
-  `Chat.js`, the rules the chat app shares: a project's group on the sidebar
-  (`Projects.group`), its chat, and a work's depth and kind; `Sidebar.js`,
+  moves through it by key, groups one conversation's works by state
+  (`byState`), and, across every readable conversation's works, runs and
+  requests, derives the project-wide progress and groups the chat's panel
+  draws (`projectProgress`, `projectByState`), with the work in focus
+  (`focus`, `inFocus`, `select`); `Chat.js`, the rules the chat app shares: a
+  project's group on the sidebar (`Projects.group`), its chat, a work's depth
+  and kind, and the depth of every work across a project (`projectDepths`);
+  `Sidebar.js`,
   which makes of the registry's reads the sidebar's rows (their second line
   and mark), their groups and order, and the folded strip's marks;
   `Calls.js`, which groups a run's tool calls into rows and reads the diff
@@ -237,14 +293,18 @@ The chat app's rules, which the sidebar, the thread and the tree share:
   ended in an error with nothing running counts too), else
   "working" while a run is open, else "quiet". A project that does not answer
   is quiet, with the reason "unreachable". Quiet also carries the newest
-  work and its state, and `unread` when that is newer than the stamp the app
-  keeps of the last time the person looked: the server records no read mark.
+  work and its state, and `unread` when that is newer than the server's
+  per-principal read mark of the conversation; a project with no mark yet is
+  not unread. The works of its other conversations still count in the group
+  and the tree; merging the works, runs and requests of the several
+  conversations is `Tree.projectByState` and `Chat.projectDepths`.
 - Project chat: the oldest conversation of the project the person may write
-  in; with none, the first message creates one. No server data carries a
-  per-conversation `canWrite`: the app computes it for each conversation and
-  passes `false` when the person may not write there. The works of its other
-  conversations still count in the group and the tree; merging the works,
-  runs and requests of the several conversations is the caller's job.
+  in; with none, the first message creates one. `Chat.chat` keeps that primary
+  chat unless the person names another conversation; `undefined` or `""`
+  keeps it, and an unknown id falls back to it. No server data carries a
+  per-conversation `canWrite`: writing is allowed by the project's
+  capabilities, which the app passes to the conversation, and `Chat.chats`
+  leaves out only a conversation an app marks `canWrite: false` itself.
 - Tree: the project's works in "needs-you" (the same rule as the group:
   a work waits on you or is broken), "working" and "done". A healthy topic is
   the chat itself and not an entry: the works below it are. A topic that
