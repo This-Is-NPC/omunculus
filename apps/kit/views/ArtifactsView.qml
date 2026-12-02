@@ -168,7 +168,7 @@ FocusScope {
             x: parent.start
             width: item.room * 0.6 - parent.start
             anchors.verticalCenter: parent.verticalCenter
-            text: item.modelData.name
+            text: item.modelData.name || ""
             color: Theme.foreground
             font.pixelSize: Theme.type.body.size
             elide: Text.ElideRight
@@ -198,7 +198,7 @@ FocusScope {
           spacing: Theme.space.row
           Label {
             Layout.fillWidth: true
-            text: item.modelData.name
+            text: item.modelData.name || ""
             color: Theme.foreground
             font.pixelSize: Theme.type.body.size
             elide: Text.ElideRight
