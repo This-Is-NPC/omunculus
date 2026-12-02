@@ -9,6 +9,7 @@ defmodule Omunculus.GuiTreeTest do
     "Phrases",
     "Usage",
     "Time",
+    "Chat",
     "Progress",
     "Jobs",
     "Pending",
@@ -246,6 +247,26 @@ defmodule Omunculus.GuiTreeTest do
       lanes: {}, runs: [], requests: [], rootAgent: "concierge", now: 100
     });
     check(Tree.stream({progress: mixed}).map(row => row.key).join() === "work:p,work:a,work:b,fold:c", "solo closed stays work, consecutive closed fold", "");
+    """)
+  end
+
+  test "project-wide aggregates merge works and runs from every readable conversation" do
+    run!("""
+    const works = [
+      {id: "a1", title: "A", parent_id: null, assignee: "concierge", state: "done", created_at: iso(100), updated_at: iso(110), conversation_id: "ca"},
+      {id: "b1", title: "B", parent_id: null, assignee: "builder", state: "open", created_at: iso(200), updated_at: iso(210), conversation_id: "cb"}
+    ];
+    const runs = [
+      {id: "ra1", work_id: "a1", agent: "concierge", status: "done", depth: 1},
+      {id: "rb1", work_id: "b1", agent: "builder", status: "open", depth: 1}
+    ];
+    const progress = Progress.build({me: human, works, lanes: {}, runs, requests: [], rootAgent: "concierge", now: 300});
+    const groups = Tree.byState(progress, {works, runs});
+    check(groups["needs-you"].length === 0, "no needs-you", groups);
+    check(groups.working.length === 1 && groups.working[0].work === "b1", "working across conversations", groups.working);
+    check(groups.done.length === 1 && groups.done[0].work === "a1", "done across conversations", groups.done);
+    check(groups.working[0].depth === 1, "depth from project-wide runs", groups.working[0]);
+    check(groups.done[0].depth === 1, "depth from project-wide runs", groups.done[0]);
     """)
   end
 end

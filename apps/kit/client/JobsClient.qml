@@ -10,6 +10,9 @@ QtObject {
   // What the jobs are read through: a Project or a Conversation, anything with
   // `project`, `socket`, `base`, `http` and `call()`.
   property var client: null
+  // The registry whose project stream carries job ticks; when set, a job or
+  // job fire refreshes this list on its own path.
+  property var registry: null
   // The jobs the window may read, each with its totals, and whether they were read.
   property var items: []
   property bool loaded: false
@@ -74,6 +77,14 @@ QtObject {
     function onProjectChanged() {
       root.items = []
       root.loaded = false
+    }
+  }
+
+  readonly property Connections stream: Connections {
+    target: root.registry
+    function onJobsStale(projectId, event) {
+      if (root.client && projectId === root.client.project)
+        root.load()
     }
   }
 }
