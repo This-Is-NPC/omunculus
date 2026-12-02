@@ -24,12 +24,20 @@ FocusScope {
 
   // Whether the page is on screen.
   property bool shown: false
+  // "conversation" shows one conversation's artifacts; "project" shows every
+  // readable conversation's artifacts of the project.
+  property string scope: "conversation"
+  // The progress tree to group by in project scope; the conversation's by default.
+  property var progress: null
   signal leave()
 
   property var items: []
   property bool loading: false
   // "work" or "name".
   property string by: "work"
+
+  readonly property bool projectWide: scope === "project"
+  readonly property var sourceProgress: progress !== null ? progress : app.progress
 
   // The versions of every artifact, each with the artifact it is of.
   readonly property var versions: [].concat(...items.map(artifact => artifact.versions.map(version => ({
@@ -39,11 +47,11 @@ FocusScope {
 
   // The works that made a file, as the tree shows them, with their files.
   readonly property var works: {
-    const flat = view.app.progress ? view.app.progress.flat : []
+    const flat = view.sourceProgress ? view.sourceProgress.flat : []
     const opened = {}
     for (const node of flat)
       opened[node.work] = true
-    return Artifacts.byWork(Tree.rows(view.app.progress, opened, Artifacts.kept(flat, view.versions)), view.versions)
+    return Artifacts.byWork(Tree.rows(view.sourceProgress, opened, Artifacts.kept(flat, view.versions)), view.versions)
   }
 
   function open(item) {
@@ -52,6 +60,19 @@ FocusScope {
   }
 
   function load() {
+    if (projectWide) {
+      const on = view.app.project
+      if (on === "")
+        return
+      loading = true
+      view.app.call("GET", view.app.base + "/artifacts", null, false, data => {
+        if (on !== view.app.project)
+          return
+        items = data.items
+        loading = false
+      }, () => { loading = false })
+      return
+    }
     const on = view.app.conversationId
     if (on === "")
       return
@@ -74,6 +95,15 @@ FocusScope {
   Connections {
     target: view.app
     function onConversationIdChanged() {
+      if (view.projectWide)
+        return
+      view.items = []
+      if (view.shown)
+        view.load()
+    }
+    function onProjectChanged() {
+      if (!view.projectWide)
+        return
       view.items = []
       if (view.shown)
         view.load()
@@ -220,7 +250,7 @@ FocusScope {
       Layout.fillHeight: true
       verticalAlignment: Text.AlignTop
       wrapMode: Text.WordWrap
-      text: "No document was made in this conversation."
+      text: view.projectWide ? "No document was made in this project." : "No document was made in this conversation."
       color: Theme.dim
       font.pixelSize: Theme.type.body.size
     }
@@ -238,7 +268,7 @@ FocusScope {
       cells: entry => ["v" + entry.version.version, view.size(entry.version.bytes), entry.version.by || "", Time.clock(entry.version.at, Date.now())]
       tip: entry => entry.version.media_type || ""
       stacked: [[0], [1, 2, 3]]
-      emptyText: "No document was made in this conversation."
+      emptyText: view.projectWide ? "No document was made in this project." : "No document was made in this conversation."
       onOpened: entry => view.app.openArtifact(entry.name, entry.version)
       onBackRequested: view.leave()
     }

@@ -27,17 +27,27 @@ FocusScope {
   // What it reads from the app: progress, spend, tokens(), toneOf().
   required property var app
 
+  // "conversation" shows one conversation's cost; "project" shows every
+  // readable conversation's cost of the project.
+  property string scope: "conversation"
+  // The spend and progress to show; the conversation's by default.
+  property var spend: null
+  property var progress: null
+
   signal leave()
 
   // "work" or "agent".
   property string by: "work"
 
-  readonly property var all: view.app.spend.total
-  readonly property var agents: Object.keys(view.app.spend.agents).sort((a, b) => {
-    const used = name => view.app.spend.agents[name].input + view.app.spend.agents[name].output
+  readonly property bool projectWide: scope === "project"
+  readonly property var spendData: spend !== null ? spend : app.spend
+  readonly property var sourceProgress: progress !== null ? progress : app.progress
+  readonly property var all: view.spendData.total
+  readonly property var agents: Object.keys(view.spendData.agents).sort((a, b) => {
+    const used = name => view.spendData.agents[name].input + view.spendData.agents[name].output
     return used(b) - used(a) || a.localeCompare(b)
-  }).map(name => Object.assign({ name: name }, view.app.spend.agents[name]))
-  readonly property var total: view.app.spend.total
+  }).map(name => Object.assign({ name: name }, view.spendData.agents[name]))
+  readonly property var total: view.spendData.total
   // Whether any call has a price, so there are dollars to show.
   readonly property bool priced: view.total.usd > 0 || view.agents.some(entry => entry.usd !== null)
 
@@ -46,9 +56,9 @@ FocusScope {
   // The works, every one open, with their dollars and shares.
   readonly property var works: {
     const opened = {}
-    for (const node of view.app.progress ? view.app.progress.flat : [])
+    for (const node of view.sourceProgress ? view.sourceProgress.flat : [])
       opened[node.work] = true
-    return Usage.byWork(Tree.rows(view.app.progress, opened, null), view.app.spend)
+    return Usage.byWork(Tree.rows(view.sourceProgress, opened, null), view.spendData)
   }
 
   // An entry's replies, tokens read and tokens written.
