@@ -97,8 +97,9 @@ missing mark and a conversation outside that set answer `404`. The write is a
 plain SQL upsert: it appends no event and publishes no `:events` frame, so a
 client that writes a mark does not refresh the project's works or summaries
 for it. The chat app marks every conversation of a project read up to the
-sequence its summary covers when the project is opened, and keeps the mark
-locally before the write settles so the sidebar does not wait for a reload.
+latest event sequence the registry has read when the project is opened, and
+keeps the mark locally before the write settles so the sidebar does not wait
+for a reload.
 
 ## Project-wide reads
 

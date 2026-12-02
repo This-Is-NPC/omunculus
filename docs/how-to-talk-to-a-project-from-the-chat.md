@@ -38,10 +38,11 @@ what you should see, in words.
    opens straight on its chat.
 
 4. Pick the project. Its primary chat opens with one field under "What does
-   <project> need?" and the header above it: the chat's name, the plus for
-   another chat, EXCHANGES, and the toggles TREE, FILES, COST and JOBS.
-   Picking the project marks its conversations read on the server, so `new:`
-   clears here and in another window that reads the server.
+   <project> need?" and the header above it: the plus for another chat,
+   EXCHANGES, and the toggles TREE, FILES, COST and JOBS. A chat name and
+   dropdown appear only once the project has more than one chat. Picking the
+   project marks its conversations read on the server, so `new:` clears here
+   and in another window that reads the server.
 
 5. Write a message and send it. It goes to the concierge; you are not asked
    whom. The thread shows your message as a bubble, a live line says who is at
