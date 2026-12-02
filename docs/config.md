@@ -102,6 +102,15 @@ waiting on it ([the cycle](cycle.md#work)). Without it a parent reopens
 a work as often as it likes. A workspace sets it the same way as
 `max_retries`.
 
+`[policy] reply_before_done` is optional: `false` unless set. With `true`, a
+depth-0 root work that has taken a message or had a child return cannot close
+until a `notify` on that work comes after the last such event. A job's fire
+and a run that hands over because its context is full are exempt. A refused
+`continue` says `refused: this work received a child return; notify the person
+before closing it`. The key is a scalar of `[policy]`: a pack may set it, and
+the project's own value wins over the pack's. The `standard` pack sets it to
+`true` ([the standard team](../priv/packs/standard/README.md)).
+
 `[policy] default_agent` is optional: the name of an agent of depth 0
 that is not `workflow_only`, the front desk that receives a new
 conversation when the person names no agent.
@@ -135,8 +144,10 @@ gets each output whole. A workspace sets it the same way as
 
 `[policy] conversation_bytes` is optional: a positive integer, how much
 of its conversation's works and exchanges a run without a work is shown
-under `## Works` and `## Conversation`, the newest that fit. Without it
-they are shown whole.
+under `## Works` and `## Conversation`, the newest that fit. The same limit
+bounds the summaries and recent turns under `## Conversation summaries` and
+`## Recent conversation` when committed summaries exist. Without it they are
+shown whole.
 
 `[policy] media_bytes` is optional: a positive integer, the most an image
 or a PDF a tool shows the model may hold ([Media](tools.md#media)). A
@@ -147,7 +158,10 @@ not shown and the call's output says why. There is no default.
 prompt carries the newest memory entries that fit in that many bytes
 under `## Memory`, in the context after the instructions
 ([Memory](tools.md#memory)). Without it the prompt carries none; an agent
-reads memory with `recall`. There is no default.
+reads memory with `recall`. There is no default. Conversation summaries need
+no key of their own: the harness enqueues a `nap` when a run with a
+conversation closes, and a run without a work whose session starts over gets
+the committed summaries under `## Conversation summaries`.
 
 `[policy] send_catalog` is optional: `true` sends every run the
 catalog's model tools, not only its own, so all agents' requests start
