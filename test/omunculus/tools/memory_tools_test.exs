@@ -166,13 +166,13 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     end)
   end
 
-  defp summary_node(id, cid, version, summary, created_at) do
+  defp summary_node(id, cid, version, summary, created_at, lo \\ 1, hi \\ 2) do
     %{
       id: id,
       scope_type: "conversation",
       scope_id: cid,
-      lo: 1,
-      hi: 2,
+      lo: lo,
+      hi: hi,
       summarizer_version: version,
       summary: summary,
       summary_format: "text",
@@ -315,22 +315,41 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     assert {:ok, {:committed, _}} =
              Summaries.commit(
                conn,
-               summary_node("n-old", cid, "nap-v1", "older summary", "2026-01-01T00:00:00Z"),
+               summary_node("a-old", cid, "nap-v1", "older summary", "2026-01-01T00:00:00Z"),
                nil
              )
 
     assert {:ok, {:committed, _}} =
              Summaries.commit(
                conn,
-               summary_node("n-new", cid, "nap-v2", "newer summary", "2026-01-02T00:00:00Z"),
+               summary_node("z-new", cid, "nap-v2", "newer summary", "2026-01-02T00:00:00Z"),
                2
              )
 
-    assert {:ok, [entry]} = Omunculus.Store.conversation_summaries(conn, cid)
-    assert entry["id"] == "n-new"
-    assert entry["lo"] == 1
-    assert entry["hi"] == 2
-    assert entry["summary"] == "newer summary"
+    assert {:ok, {:committed, _}} =
+             Summaries.commit(
+               conn,
+               summary_node(
+                 "m-other",
+                 cid,
+                 "nap-v1",
+                 "other summary",
+                 "2026-01-03T00:00:00Z",
+                 3,
+                 4
+               ),
+               2
+             )
+
+    assert {:ok, [first, second]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert first["id"] == "z-new"
+    assert first["lo"] == 1
+    assert first["hi"] == 2
+    assert first["summary"] == "newer summary"
+    assert second["id"] == "m-other"
+    assert second["lo"] == 3
+    assert second["hi"] == 4
+    assert second["summary"] == "other summary"
   end
 
   test "zoom expands a summary range into child nodes or raw entries", %{conn: conn} do

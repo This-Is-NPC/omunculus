@@ -280,7 +280,8 @@ defmodule Omunculus.Store.Summaries do
 
   defp validate_node(_), do: {:error, :invalid_summary_node}
 
-  # Pick maximal covering nodes: prefer widest, then newest, no overlaps.
+  # Pick maximal covering nodes: prefer widest, then lowest `lo`, then newest
+  # `created_at`; `id` breaks ties, no overlaps.
   defp maximal_cover(nodes, lo, hi) do
     nodes
     |> Enum.filter(&(&1.lo >= lo and &1.hi <= hi))
