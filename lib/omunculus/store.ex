@@ -51,6 +51,9 @@ defmodule Omunculus.Store do
   defdelegate recent_runs(conn, limit), to: View
   defdelegate log(conn, last), to: Log, as: :read
   defdelegate conversation_roots(conn, conversation_id), to: View
+  defdelegate conversation_history(conn, conversation_id), to: View
+  defdelegate conversation_summaries(conn, conversation_id), to: View
+  defdelegate conversation_summary_nodes(conn, conversation_id), to: View
   defdelegate opener_run(conn, request_id), to: View
   defdelegate latest_run(conn), to: View
   defdelegate unread_inbox(conn, work_id), to: View

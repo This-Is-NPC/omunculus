@@ -233,6 +233,54 @@ defmodule Omunculus.Store.Schema do
       updated_at TEXT NOT NULL,
       PRIMARY KEY (conversation_id, issuer, subject)
     )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS summary_nodes (
+      id TEXT PRIMARY KEY,
+      scope_type TEXT NOT NULL,
+      scope_id TEXT NOT NULL,
+      lo INTEGER NOT NULL,
+      hi INTEGER NOT NULL,
+      summarizer_version TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      summary_format TEXT NOT NULL,
+      parent_id TEXT REFERENCES summary_nodes (id),
+      child_lo_id TEXT REFERENCES summary_nodes (id),
+      child_hi_id TEXT REFERENCES summary_nodes (id),
+      source_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      created_run_id TEXT NOT NULL REFERENCES runs (id),
+      CHECK (lo <= hi),
+      UNIQUE (scope_type, scope_id, lo, hi, summarizer_version)
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS summary_cursors (
+      scope_type TEXT NOT NULL,
+      scope_id TEXT NOT NULL,
+      committed_hi INTEGER NOT NULL,
+      committed_node_id TEXT NOT NULL REFERENCES summary_nodes (id),
+      summarizer_version TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      updated_run_id TEXT NOT NULL REFERENCES runs (id),
+      PRIMARY KEY (scope_type, scope_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS summary_nodes_scope_range ON summary_nodes (scope_type, scope_id, lo, hi)",
+    "CREATE INDEX IF NOT EXISTS summary_nodes_scope_created ON summary_nodes (scope_type, scope_id, created_at)",
+    """
+    CREATE TRIGGER IF NOT EXISTS summary_nodes_no_update
+    BEFORE UPDATE ON summary_nodes
+    BEGIN
+      SELECT RAISE(ABORT, 'summary_nodes: append only');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS summary_nodes_no_delete
+    BEFORE DELETE ON summary_nodes
+    BEGIN
+      SELECT RAISE(ABORT, 'summary_nodes: append only');
+    END
     """
   ]
 
