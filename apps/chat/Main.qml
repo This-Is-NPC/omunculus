@@ -8,9 +8,12 @@ import "kit/ui"
 // window, over its right on a medium one, a bottom sheet on a phone).
 Rectangle {
   id: main
+  objectName: "chatMain"
 
   // How wide a toast may be.
   readonly property int toastWidth: 340
+  // Whether the settings dialog is on screen, for the harness.
+  readonly property alias settingsVisible: settings.visible
 
   color: Theme.background
   border.color: Theme.line
@@ -107,6 +110,20 @@ Rectangle {
     id: newProject
     client: Omunculus.client
     onRegistered: id => Omunculus.registry.loadProjects()
+  }
+
+  SettingsDialog {
+    id: settings
+    onClosed: Omunculus.closeSettings()
+  }
+  Connections {
+    target: Omunculus
+    function onSettingsOpenChanged() {
+      if (Omunculus.settingsOpen)
+        settings.open()
+      else
+        settings.close()
+    }
   }
 
   Shortcut { sequence: "Ctrl+B"; enabled: !Omunculus.phone; onActivated: Omunculus.sidebarFolded = !Omunculus.sidebarFolded }

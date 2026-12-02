@@ -89,6 +89,7 @@ Singleton {
     panelTab = ""
     selectedChat = ""
     fresh = false
+    settingsOpen = false
     talk.close()
     talk.lastAgent = ""
     madeId = ""
@@ -346,6 +347,11 @@ Singleton {
   // Opens the panel on `tab`, or closes it when that tab is the open one.
   function togglePanel(tab) { panelTab = panelTab === tab ? "" : tab }
   function closePanel() { panelTab = "" }
+
+  // Whether the project's settings dialog is open.
+  property bool settingsOpen: false
+  function openSettings() { settingsOpen = true }
+  function closeSettings() { settingsOpen = false }
 
   // Whether the thread shows the requests the project's agents make to each
   // other; off by default, as in the console's history.
