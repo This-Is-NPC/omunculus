@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell.Io
+import "Chat.js" as Chat
 import "Events.js" as Events
 import "Mailbox.js" as Mailbox
 import "Model.js" as Model
@@ -49,6 +50,11 @@ QtObject {
   // Whether a project with no default agent starts with its first talkable
   // agent, rather than asking the person to choose.
   property bool firstAgent: false
+  // The project's conversations, for opt-in multi-chat selection. The primary
+  // chat is the oldest one the viewer may write in; others are explicit choices.
+  property var conversations: []
+  readonly property var chats: Chat.chats(conversations)
+  readonly property var primaryChat: Chat.primary(conversations)
 
   readonly property string base: "/v1/projects/" + project
 
@@ -287,6 +293,19 @@ QtObject {
   // Closes the conversation on screen; its agents go on without the window.
   function close() {
     clear("")
+  }
+
+  // Selects an existing chat of the project, the opt-in path to another chat.
+  function selectChat(id) {
+    if (id !== "" && id !== conversationId)
+      open(id)
+  }
+
+  // Starts a fresh chat; the first message creates it. The primary chat stays
+  // the default when a project is opened.
+  function newChat() {
+    clear("")
+    agent = startAgent
   }
 
   function refresh() {
