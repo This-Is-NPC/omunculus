@@ -173,18 +173,49 @@ ShellRoot {
       }
     }
 
+    // A dialog of its own in a real 390 × 844 window: the phone's width is
+    // what lays it out, not a phone-sized item inside the wide window.
+    FloatingWindow {
+      id: phoneWin
+      implicitWidth: 390
+      implicitHeight: 844
+      color: Theme.background
+      SettingsDialog { id: phoneSettings }
+      Connections {
+        target: Omunculus
+        function onSettingsOpenChanged() {
+          if (Omunculus.settingsOpen)
+            phoneSettings.open()
+          else
+            phoneSettings.close()
+        }
+      }
+      Connections {
+        target: phoneSettings
+        function onClosed() { Omunculus.closeSettings() }
+      }
+    }
+
     FileView { id: snapshotFile; path: Quickshell.env("CHAT_SNAPSHOT"); blockLoading: true; printErrors: false }
     FileView { id: eventsFile; path: Quickshell.env("CHAT_EVENTS"); blockLoading: true; printErrors: false }
     readonly property string depthId: "three-depth"
     readonly property string otherId: "second-project"
     readonly property string noChatId: "no-chat"
     // The project's configuration as the server would read it, for the
-    // settings dialog and the chat's start agent.
-    readonly property var setup: ({
-      agents: [{ name: "concierge", depth: 0, workflow_only: false }],
-      default_agent: "concierge", workspaces: [{ name: "project", root: "/tmp/project" }],
-      workflows: [], workspace: "project", root: "/tmp/project"
-    })
+    // settings dialog and the chat's start agent: a team and workspaces longer
+    // than the dialog's half window, so the setup page scrolls.
+    readonly property var setup: {
+      const agents = [{ name: "concierge", depth: 0, workflow_only: false }]
+      for (let i = 1; i <= 11; i++)
+        agents.push({ name: "agent-" + i, depth: 0, workflow_only: false })
+      const workspaces = [{ name: "project", root: "/tmp/project" }]
+      for (let i = 1; i <= 7; i++)
+        workspaces.push({ name: "workspace-" + i, root: "/tmp/project/" + i })
+      return {
+        agents: agents, default_agent: "concierge", workspaces: workspaces,
+        workflows: [], workspace: "project", root: "/tmp/project"
+      }
+    }
     property int stage: 0
     property string secondChatId: ""
 
@@ -584,9 +615,20 @@ ShellRoot {
         })
         Omunculus.switchChat(win.secondChatId)
       } else if (at === 21) {
+        const first = JSON.parse(snapshotFile.text()).conversation.id
         if (Omunculus.conversationId !== win.secondChatId || Omunculus.chatLabel !== "chat 2" || Omunculus.chats.length !== 2) {
           win.faults++
           console.log("FAULT the second chat was not picked:", Omunculus.conversationId, Omunculus.chatLabel, Omunculus.chats.length)
+        }
+        // An unknown or stale id never opens a conversation: the primary chat
+        // stays exactly as it was.
+        Omunculus.switchChat(first)
+        Omunculus.talk.clear(first)
+        const open = Omunculus.talk.conversationId
+        Omunculus.switchChat("no-such-chat")
+        if (Omunculus.conversationId !== first || Omunculus.talk.conversationId !== open) {
+          win.faults++
+          console.log("FAULT an unknown chat closed the visible one:", Omunculus.conversationId, Omunculus.talk.conversationId, open)
         }
         // A new chat starts empty, with the project's default agent, and the
         // primary chat is still what the project opens on.
@@ -595,7 +637,22 @@ ShellRoot {
           win.faults++
           console.log("FAULT the new chat did not start:", Omunculus.fresh, Omunculus.conversationId, Omunculus.talk.agent)
         }
-        Omunculus.switchChat(Omunculus.chats[0].id)
+        // The made chat's label and start date before the registry lists it,
+        // and the same after: no `chat N+1` drift and no primary date.
+        Omunculus.talk.created("c-made-chat")
+        const expected = "chat " + (Omunculus.chats.length + 1)
+        if (Omunculus.madeId !== "c-made-chat" || Omunculus.madeAt === "" || Omunculus.chatStartedAt !== Omunculus.madeAt || Omunculus.chatLabel !== expected) {
+          win.faults++
+          console.log("FAULT the made chat is mislabelled before listing:", Omunculus.madeId, Omunculus.chatLabel, expected, Omunculus.chatStartedAt)
+        }
+        Omunculus.registry.boardConversations = Object.assign({}, Omunculus.registry.boardConversations, {
+          [win.depthId]: Omunculus.registry.boardConversations[win.depthId].concat([{ id: "c-made-chat", created_at: "2026-11-25T10:00:00Z" }])
+        })
+        if (Omunculus.madeId !== "" || Omunculus.chatLabel !== expected || Omunculus.chatStartedAt !== "2026-11-25T10:00:00Z") {
+          win.faults++
+          console.log("FAULT the made chat is mislabelled after listing:", Omunculus.madeId, Omunculus.chatLabel, expected, Omunculus.chatStartedAt)
+        }
+        Omunculus.switchChat(first)
       } else if (at === 22) {
         const first = JSON.parse(snapshotFile.text()).conversation.id
         if (Omunculus.fresh || Omunculus.conversationId !== first) {
@@ -623,9 +680,10 @@ ShellRoot {
       } else if (at === 24) {
         const view = win.findThreadView(screenWin.contentItem)
         const row = view ? win.findRow(view, "ask:team-chat") : null
-        if (!view || view.showExchanges || (row && row.drawn)) {
+        const listed = view ? view.stream.some(each => each.key === "ask:team-chat") : false
+        if (!view || view.showExchanges || listed || (row && row.drawn)) {
           win.faults++
-          console.log("FAULT the exchange showed while off:", view ? view.showExchanges : "no view", row ? row.drawn : "no row")
+          console.log("FAULT the exchange stayed in the rows while off:", view ? view.showExchanges : "no view", listed, row ? row.drawn : "no row")
         }
         Omunculus.showExchanges = true
         if (view)
@@ -633,9 +691,10 @@ ShellRoot {
       } else if (at === 25) {
         const view = win.findThreadView(screenWin.contentItem)
         const row = view ? win.findRow(view, "ask:team-chat") : null
-        if (!view || !view.showExchanges || !row || !row.drawn) {
+        const listed = view ? view.stream.some(each => each.key === "ask:team-chat") : false
+        if (!view || !view.showExchanges || !listed || !row || !row.drawn) {
           win.faults++
-          console.log("FAULT the exchange did not show while on:", view ? view.showExchanges : "no view", row ? row.drawn : "no row")
+          console.log("FAULT the exchange did not show while on:", view ? view.showExchanges : "no view", listed, row ? row.drawn : "no row")
         }
         // The composer's one banner leads back to the whole chat.
         const composer = win.findNamed(screenWin.contentItem, "chatComposer")
@@ -653,6 +712,9 @@ ShellRoot {
         if (!main || !main.settingsVisible) {
           win.faults++
           console.log("FAULT settings did not open on a wide window:", main ? main.settingsVisible : "no main")
+        } else if (main.settingsWidth > main.width || main.settingsHeight > main.height) {
+          win.faults++
+          console.log("FAULT the settings dialog outgrew the wide window:", main.settingsWidth, main.settingsHeight, main.width, main.height)
         }
         Omunculus.closeSettings()
       } else if (at === 28) {
@@ -690,12 +752,24 @@ ShellRoot {
       } else if (at === 33) {
         Omunculus.openSettings()
       } else if (at === 34) {
-        const main = win.findNamed(screenWin.contentItem, "chatMain")
-        if (!main || !main.settingsVisible) {
+        if (!phoneSettings.visible) {
           win.faults++
-          console.log("FAULT settings did not open on a phone window:", main ? main.settingsVisible : "no main")
+          console.log("FAULT settings did not open in the phone window")
+        } else {
+          console.log("PHONE", phoneWin.width, phoneWin.height, "settings", phoneSettings.width, phoneSettings.height)
+          if (phoneSettings.width > phoneWin.width || phoneSettings.height > phoneWin.height) {
+            win.faults++
+            console.log("FAULT the settings dialog outgrew the phone window:", phoneSettings.width, phoneSettings.height, phoneWin.width, phoneWin.height)
+          }
         }
-        Omunculus.closeSettings()
+        phoneSettings.close()
+      } else if (at === 35) {
+        // The dialog's own close reaches the state, so the kit's cleanup ran
+        // beside it instead of being replaced.
+        if (Omunculus.settingsOpen || phoneSettings.visible) {
+          win.faults++
+          console.log("FAULT closing the dialog did not reach the state:", Omunculus.settingsOpen, phoneSettings.visible)
+        }
       }
     }
 
