@@ -5,16 +5,20 @@ import "kit/client"
 import "kit/client/Chat.js" as Chat
 import "kit/client/Mailbox.js" as Mailbox
 import "kit/client/Sidebar.js" as Sidebar
+import "kit/client/Time.js" as Time
 import "kit/client/Tree.js" as Tree
 import "kit/client/Usage.js" as Usage
 import "kit/ui"
 import "kit/ui/Breakpoints.js" as Breakpoints
 
 // Omunculus is the chat app's one state: the server's registry, the project
-// the person picked, the one chat that project has, and what the thread and
-// the right panel share (the work in focus, the panel's tab). The picked
-// project's chat is `talk`, the kit's Conversation, which the kit's views take
-// as their `app`. A project is a row of the sidebar; its works live in the
+// the person picked, the chat of it they see, and what the thread and the
+// right panel share (the work in focus, the panel's tab, whether exchanges
+// show, the fold of DONE). The picked project's chat is `talk`, the kit's
+// Conversation, which the kit's views take as their `app`; opening a project
+// lands on its primary chat, the oldest one the person may write in, and
+// another chat is an explicit choice (`switchChat`) or a new one
+// (`startChat`). A project is a row of the sidebar; its works live in the
 // panel, not in the list. Every read goes through the kit's Registry or
 // `talk`; read state is the server's per-principal read marks, so it follows
 // the person across windows.
@@ -83,6 +87,8 @@ Singleton {
   onProjectChanged: {
     focusId = ""
     panelTab = ""
+    selectedChat = ""
+    fresh = false
     talk.close()
     talk.lastAgent = ""
     madeId = ""
@@ -110,15 +116,26 @@ Singleton {
   // Whether the project's conversations were read: until then a project with
   // no chat may only have none listed yet, so no message makes one.
   readonly property bool chatKnown: listing.boardConversations[project] !== undefined
-  // The project's chat, as Chat.chat picks it from its conversations: the
-  // oldest one, whoever may write in it, so what the person may read stays on
-  // screen. {conversation, create}: `conversation` is null while the project
-  // has none; the first message then creates it, if `canWrite` and `chatKnown`.
-  readonly property var chat: Chat.chat(listing.boardConversations[project] || [])
+  // The project's conversations as the registry lists them, and the chat the
+  // window shows: the project's primary chat, the oldest one the person may
+  // write in, unless they picked another of them (`selectedChat`) or asked for
+  // a new one (`fresh`). {conversation, create}: `conversation` is null while
+  // the project has no chat or a new one is to be made; the first message then
+  // creates it, if `canWrite` and `chatKnown`.
+  readonly property var conversations: listing.boardConversations[project] || []
+  property string selectedChat: ""
+  // The person asked for a new chat; its first message makes it.
+  property bool fresh: false
+  readonly property var chat: fresh ? { conversation: null, create: true } : Chat.chat(conversations, selectedChat)
   // The conversation the first message made, until the registry lists it.
   property string madeId: ""
-  readonly property string conversationId: chat.conversation ? chat.conversation.id : madeId
+  readonly property string conversationId: fresh ? "" : madeId !== "" ? madeId : (chat.conversation ? chat.conversation.id : "")
   onConversationIdChanged: { Qt.callLater(follow); Qt.callLater(armAgent) }
+  // The made chat is listed: the registry holds it from here on.
+  onConversationsChanged: {
+    if (madeId !== "" && conversations.some(each => each.id === madeId))
+      madeId = ""
+  }
   onSocketChanged: Qt.callLater(follow)
   // The server answers again: a chat that could not be read is read again,
   // and read marks that did not answer are asked for.
@@ -141,8 +158,15 @@ Singleton {
     registry: listing
     canWrite: root.canWrite
     canCreate: root.chatKnown
+    conversations: root.conversations
     firstAgent: true
-    onCreated: id => root.madeId = id
+    onCreated: id => {
+      root.madeId = id
+      if (root.fresh) {
+        root.fresh = false
+        root.selectedChat = id
+      }
+    }
     onOpenFailed: root.talk.close()
   }
 
@@ -162,6 +186,46 @@ Singleton {
   Connections {
     target: root.talk
     function onStartAgentChanged() { root.armAgent() }
+  }
+
+  // The project's writable chats, oldest first (`talk.chats`), the one on
+  // screen named in the header, and the chat of an id as the switcher lists it.
+  readonly property var chats: talk.chats
+  readonly property string primaryChatId: talk.primaryChat ? talk.primaryChat.id : ""
+  readonly property int chatIndex: Math.max(0, chats.findIndex(each => each.id === conversationId))
+  readonly property string chatLabel: fresh ? "new chat"
+    : madeId !== "" && conversationId === madeId ? "chat " + (chats.length + 1)
+    : conversationId === "" ? "chat" : "chat " + (chatIndex + 1)
+  function chatName(id) {
+    const at = chats.findIndex(each => each.id === id)
+    if (at < 0)
+      return "chat"
+    const name = "chat " + (at + 1) + " · " + Time.clock(chats[at].created_at, root.now)
+    return id === primaryChatId ? "primary · " + name : name
+  }
+
+  // Starts another chat in the project: its first message makes it, and the
+  // window follows it once it is listed. Opening the project still lands on
+  // the primary chat.
+  function startChat() {
+    if (!canWrite || !chatKnown)
+      return
+    selectedChat = ""
+    madeId = ""
+    fresh = true
+    focusId = ""
+    talk.newChat()
+  }
+
+  // Shows the chat `id` of the project, another of the opt-in ones.
+  function switchChat(id) {
+    if (id === "" || id === conversationId)
+      return
+    fresh = false
+    madeId = ""
+    selectedChat = id
+    focusId = ""
+    talk.selectChat(id)
   }
 
   // The work in focus, "" for none, and the tab the right panel shows, "" while
@@ -275,11 +339,17 @@ Singleton {
 
   // Puts the work `id` in focus, or lets go when it already is.
   function focusWork(id) { focusId = Tree.select(focusId, id) }
+  // Lets go of the work in focus: the composer's "Show chat" leads back to
+  // the whole conversation.
+  function clearFocusWork() { focusId = "" }
 
   // Opens the panel on `tab`, or closes it when that tab is the open one.
   function togglePanel(tab) { panelTab = panelTab === tab ? "" : tab }
   function closePanel() { panelTab = "" }
 
+  // Whether the thread shows the requests the project's agents make to each
+  // other; off by default, as in the console's history.
+  property bool showExchanges: false
   // Marks every conversation of the project read up to the sequence the
   // registry has summarized, so the sidebar stops treating it as new. The
   // server write keeps the marks locally and publishes no event, so no

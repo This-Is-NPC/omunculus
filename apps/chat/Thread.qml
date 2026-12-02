@@ -61,9 +61,12 @@ import "kit/views"
 // the person sends or answers, to keep the end in view.
 // It shows the chat as history (the kit's ThreadView, with its live line) and
 // the Composer under it, or, while the project has no chat, one field that
-// starts it. Above the history, with a work in focus, a line says `Showing
-// only`. It reads, besides the singleton, `tree` (the panel's works by state,
-// for the title of a work of another conversation) and `chat`.
+// starts it. A work in focus narrows the history to it and the Composer names
+// it: there is one focus banner, the composer's, and one way back to the whole
+// chat. The thread shows the requests the agents make to each other only when
+// Omunculus.showExchanges is on, through the kit's request view. It reads,
+// besides the singleton, `tree` (the panel's works by state, for the title of a
+// work of another conversation) and `chat`.
 Item {
   id: root
 
@@ -126,6 +129,7 @@ Item {
         font.pixelSize: Theme.type.log.size
       }
       Composer {
+        objectName: "startComposer"
         Layout.fillWidth: true
         app: root.talk
         starting: true
@@ -150,28 +154,8 @@ Item {
       anchors.fill: parent
       spacing: Theme.space.gap
 
-      // With a work in focus, the thread is that work's lines alone.
-      RowLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: Theme.space.gap
-        visible: root.focused !== ""
-        spacing: Theme.space.gap
-
-        Label {
-          Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          elide: Text.ElideRight
-          text: "Showing only: " + root.focusTitle + (Omunculus.sendWork !== "" ? " (messages go to it)" : "")
-          color: Theme.dim
-          font.pixelSize: Theme.type.log.size
-        }
-        Chip {
-          text: Omunculus.phone ? "All" : "Show everything"
-          tip: "Show the whole chat again"
-          onClicked: Omunculus.focusWork(root.focused)
-        }
-      }
-
+      // With a work in focus, the thread is that work's lines alone; the
+      // composer under it names the work and leads back to the whole chat.
       ThreadView {
         id: list
         Layout.fillWidth: true
@@ -185,6 +169,8 @@ Item {
         lightRounds: true
         days: true
         inPlace: true
+        exchange: exchangeRow
+        showExchanges: Omunculus.showExchanges
         emptyText: root.talk.loaded ? "" : "Reading the conversation"
         onOpenWork: work => Omunculus.focusWork(work)
       }
@@ -209,12 +195,37 @@ Item {
         font.pixelSize: Theme.type.log.size
       }
       Composer {
+        objectName: "chatComposer"
         Layout.fillWidth: true
         Layout.bottomMargin: Theme.space.gap
         app: root.talk
         work: Omunculus.sendWork
+        focusTitle: root.focusTitle
         enabled: Omunculus.canWrite
+        onFocusRestore: Omunculus.clearFocusWork()
         onJobWanted: message => Omunculus.openJobForm(message)
+      }
+    }
+  }
+
+  // An exchange between agents, where it was asked: the kit's request view,
+  // drawn as history, folded to one line until chosen. The row's key and stamp
+  // reach it through the cell the thread fills.
+  Component {
+    id: exchangeRow
+    Item {
+      id: exchangeCell
+      property string key
+      property string stamp
+      implicitHeight: card.implicitHeight
+      width: parent ? parent.width : 0
+      RequestDecision {
+        id: card
+        width: exchangeCell.width
+        app: root.talk
+        key: exchangeCell.key
+        stamp: exchangeCell.stamp
+        collapsible: true
       }
     }
   }
