@@ -126,4 +126,92 @@ defmodule Omunculus.Tools.DoneTest do
 
     Project.close(project)
   end
+
+  test "reply_before_done gate refuses before notify, allows after notify, exempts job and context_full" do
+    dir = Fixtures.tmp_dir()
+
+    Fixtures.write_config(dir, """
+    [policy]
+    reply_before_done = true
+
+    [agents.concierge]
+    depth = 0
+    text = "hi"
+    tools = ["comment", "continue", "done", "end", "notify"]
+    """)
+
+    project = Fixtures.open_project(dir)
+    {:ok, config} = Fixtures.load_config(dir)
+
+    # work 1: refused, then allowed after notify
+    work_id = Fixtures.insert(project.conn, :works)
+    run_id = Fixtures.insert(project.conn, :runs, %{work_id: work_id, agent: "concierge"})
+
+    ctx = %{
+      run_id: run_id,
+      work_id: work_id,
+      agent: "concierge",
+      author: "agent",
+      config: config
+    }
+
+    child_id = Fixtures.insert(project.conn, :works, %{parent_id: work_id})
+
+    Fixtures.insert(project.conn, :events, %{
+      type: "continue",
+      work_id: child_id,
+      sequence: 1000,
+      body: Jason.encode!(%{from: nil, to: nil, parent_id: work_id})
+    })
+
+    assert {:error, {:continue, :reply_before_done}} =
+             Omunculus.Store.Actions.Sequence.continue(project.conn, ctx)
+
+    Fixtures.insert(project.conn, :events, %{
+      type: "notify",
+      work_id: work_id,
+      sequence: 2000,
+      body: "{}"
+    })
+
+    assert {:ok, _} = Omunculus.Store.Actions.Sequence.continue(project.conn, ctx)
+
+    # work 2: job via exempt
+    work2 = Fixtures.insert(project.conn, :works)
+    run2 = Fixtures.insert(project.conn, :runs, %{work_id: work2, agent: "concierge"})
+    child2 = Fixtures.insert(project.conn, :works, %{parent_id: work2})
+
+    Fixtures.insert(project.conn, :events, %{
+      type: "continue",
+      work_id: child2,
+      sequence: 3000,
+      body: Jason.encode!(%{from: nil, to: nil, parent_id: work2})
+    })
+
+    assert {:ok, _} =
+             Omunculus.Store.Actions.Sequence.continue(
+               project.conn,
+               ctx |> Map.merge(%{run_id: run2, work_id: work2, via: "job"})
+             )
+
+    # work 3: context_full handoff exempt
+    work3 = Fixtures.insert(project.conn, :works)
+    run3 = Fixtures.insert(project.conn, :runs, %{work_id: work3, agent: "concierge"})
+    child3 = Fixtures.insert(project.conn, :works, %{parent_id: work3})
+
+    Fixtures.insert(project.conn, :events, %{
+      type: "continue",
+      work_id: child3,
+      sequence: 4000,
+      body: Jason.encode!(%{from: nil, to: nil, parent_id: work3})
+    })
+
+    assert {:ok, _} =
+             Omunculus.Store.Actions.Sequence.continue(
+               project.conn,
+               ctx |> Map.merge(%{run_id: run3, work_id: work3, context_full: true})
+             )
+
+    Project.close(project)
+  end
 end

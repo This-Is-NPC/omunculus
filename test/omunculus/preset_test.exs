@@ -217,6 +217,7 @@ defmodule Omunculus.PresetTest do
                 ]
               })
             else
+              call.("notify", %{"body" => "note written"})
               call.("done", %{"report" => %{"done" => "told"}})
             end
 

@@ -1272,6 +1272,163 @@ defmodule Omunculus.Store.ActionsTest do
                Query.all(conn, "SELECT * FROM comments WHERE work_id = ?", [child_id])
     end
 
+    test "reopens a done child, parks a done parent on it, and resets to first stage", %{
+      conn: conn
+    } do
+      config =
+        Fixtures.config("""
+        [agents.concierge]
+        depth = 0
+        text = "c"
+
+        [agents.builder]
+        depth = 1
+        text = "b"
+
+        [agents.reviewer]
+        depth = 1
+        workflow_only = true
+        text = "r"
+
+        [workflows.delivery]
+        steps = [
+          { name = "build", agent = "builder" },
+          { name = "review", agent = "reviewer" }
+        ]
+
+        [policy.depth.1]
+        workflows = ["delivery"]
+        """)
+
+      parent_id = Fixtures.insert(conn, :works, %{state: "done"})
+
+      child_id =
+        Fixtures.insert(conn, :works, %{
+          parent_id: parent_id,
+          assignee: "reviewer",
+          workflow: "delivery",
+          stage: "review",
+          state: "done"
+        })
+
+      run_id = Fixtures.insert(conn, :runs)
+      ctx = %{@ctx | run_id: run_id, work_id: parent_id, config: config}
+
+      assert {:ok, [_tool_event, event]} = record_tool(conn, [reopen_emit(child_id)], ctx)
+      assert event.type == "reopen"
+      assert Jason.decode!(event.body)["stage"] == "build"
+
+      assert {:ok, %{state: "open", stage: "build", assignee: "builder"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+      assert {:ok, %{state: "waiting", waiting: "child"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [parent_id])
+    end
+
+    test "iterates done root and done child in a 3-depth chain without duplicates", %{conn: conn} do
+      config =
+        Fixtures.config("""
+        [agents.concierge]
+        depth = 0
+        text = "c"
+        tools = ["comment", "continue", "delegate", "done", "end", "notify", "work"]
+
+        [agents.coordinator]
+        depth = 1
+        text = "c"
+        tools = ["comment", "continue", "delegate", "done", "end", "work"]
+
+        [agents.implementer]
+        depth = 2
+        workflow_only = true
+        text = "i"
+        tools = ["comment", "continue", "done", "end"]
+
+        [agents.reviewer]
+        depth = 2
+        workflow_only = true
+        text = "r"
+        tools = ["comment", "continue", "done", "end"]
+
+        [workflows.delivery]
+        steps = [
+          { name = "build", agent = "implementer" },
+          { name = "check", agent = "reviewer" }
+        ]
+
+        [policy.depth.2]
+        workflows = ["delivery"]
+        """)
+
+      root_id = Fixtures.insert(conn, :works, %{assignee: "concierge", state: "done"})
+
+      child_id =
+        Fixtures.insert(conn, :works, %{
+          parent_id: root_id,
+          assignee: "coordinator",
+          state: "done"
+        })
+
+      grandchild_id =
+        Fixtures.insert(conn, :works, %{
+          parent_id: child_id,
+          assignee: "reviewer",
+          workflow: "delivery",
+          stage: "check",
+          state: "done"
+        })
+
+      run_id = Fixtures.insert(conn, :runs, %{work_id: root_id, agent: "concierge"})
+      ctx = %{@ctx | run_id: run_id, work_id: root_id, config: config}
+
+      # iterate done root via prompt
+      assert {:ok, _} =
+               Omunculus.Store.Actions.run(
+                 conn,
+                 [%{"type" => "prompt", "body" => %{"work_id" => root_id, "message" => "again"}}],
+                 ctx
+               )
+
+      assert {:ok, %{state: "open"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [root_id])
+
+      # iterate done child via reopen
+      assert {:ok, _} =
+               Omunculus.Store.Actions.run(
+                 conn,
+                 [%{"type" => "reopen", "body" => %{"work_id" => child_id, "body" => "again"}}],
+                 %{ctx | run_id: Fixtures.insert(conn, :runs)}
+               )
+
+      assert {:ok, %{state: "open"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+      assert {:ok, %{state: "waiting", waiting: "child"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [root_id])
+
+      # iterate done grandchild via reopen from child
+      assert {:ok, _} =
+               Omunculus.Store.Actions.run(
+                 conn,
+                 [
+                   %{
+                     "type" => "reopen",
+                     "body" => %{"work_id" => grandchild_id, "body" => "again"}
+                   }
+                 ],
+                 %{ctx | work_id: child_id, run_id: Fixtures.insert(conn, :runs)}
+               )
+
+      assert {:ok, %{state: "open", stage: "build", assignee: "implementer"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [grandchild_id])
+
+      assert {:ok, %{state: "waiting", waiting: "child"}} =
+               Query.one(conn, "SELECT * FROM works WHERE id = ?", [child_id])
+
+      # no duplicate works created
+      assert {:ok, %{count: 3}} = Query.one(conn, "SELECT COUNT(*) AS count FROM works")
+    end
+
     test "in a workflow, sends the broken work back to a stage up to its own", %{conn: conn} do
       config =
         Fixtures.config("""

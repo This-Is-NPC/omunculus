@@ -546,7 +546,8 @@ defmodule Omunculus.Run do
             author: "agent",
             agent: run.agent,
             execution: execution,
-            prepared: prepared
+            prepared: prepared,
+            context_full: full?(context)
           }
 
           result = Harness.dispatch(project, name, args, ctx)

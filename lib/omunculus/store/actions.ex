@@ -287,9 +287,9 @@ defmodule Omunculus.Store.Actions do
          :ok <-
            Helpers.tag_error(:prompt, Helpers.ensure_exist(conn, [{:works, body["work_id"]}])),
          {:ok, body} <- prompt_attachments(body, ctx),
-         {:ok, reopened} <- reopen_waiting_work(conn, body["work_id"]),
+         {:ok, reopened} <- reopen_for_prompt(conn, ctx, body["work_id"]),
          {:ok, prompt_event} <- write_prompt(conn, body, ctx) do
-      {:ok, Enum.reject([reopened, prompt_event], &is_nil/1)}
+      {:ok, List.flatten([reopened, prompt_event]) |> Enum.reject(&is_nil/1)}
     end
   end
 
@@ -303,13 +303,19 @@ defmodule Omunculus.Store.Actions do
         else: {:error, {:prompt, :subject_line}}
       )
 
-  defp reopen_waiting_work(_conn, nil), do: {:ok, nil}
-
   # A work waiting on its children keeps waiting: the message runs its
-  # agent while it waits, and the last child back still wakes it.
-  defp reopen_waiting_work(conn, work_id) do
+  # agent while it waits, and the last child back still wakes it. A done
+  # work iterates: a root reopens at its first stage; a child reopens and
+  # parks a done parent on it, never leaving a done parent with an open child.
+  defp reopen_for_prompt(_conn, _ctx, nil), do: {:ok, nil}
+
+  defp reopen_for_prompt(conn, ctx, work_id) do
     with {:ok, work} <-
-           Query.one(conn, "SELECT state, waiting FROM works WHERE id = ?", [work_id]) do
+           Query.one(
+             conn,
+             "SELECT id, parent_id, state, waiting, workflow, stage, assignee FROM works WHERE id = ?",
+             [work_id]
+           ) do
       case work do
         %{state: "waiting", waiting: waiting} when waiting != "child" ->
           with :ok <- Helpers.reopen_work(conn, work_id) do
@@ -320,11 +326,102 @@ defmodule Omunculus.Store.Actions do
             })
           end
 
+        %{state: "done"} ->
+          iterate_done_for_prompt(conn, ctx, work)
+
         _other ->
           {:ok, nil}
       end
     end
   end
+
+  # A done root reopens at its first workflow stage. A done child reopens and
+  # parks a done parent on it in the same transaction, so a done parent never
+  # holds an open child. Reopen events count against max_reopens like any other
+  # reopen of that child since the parent's last reply.
+  defp iterate_done_for_prompt(conn, ctx, %{parent_id: nil} = work) do
+    {stage, assignee} = first_stage(ctx.config, work)
+    now = Events.now()
+
+    with :ok <-
+           Query.exec(
+             conn,
+             "UPDATE works SET state = 'open', waiting = NULL, waiting_for = NULL, waiting_from = NULL, stage = ?, assignee = ?, updated_at = ? WHERE id = ?",
+             [stage, assignee, now, work.id]
+           ) do
+      Events.append(conn, %{
+        type: "work",
+        work_id: work.id,
+        body: Jason.encode!(%{state: "open", reason: "reopened_by_prompt"})
+      })
+    end
+  end
+
+  defp iterate_done_for_prompt(conn, ctx, work) do
+    with {:ok, parent} <- Helpers.fetch_work(conn, work.parent_id),
+         :ok <- ensure_iterate_reopens(conn, ctx, work, parent),
+         {stage, assignee} = first_stage(ctx.config, work),
+         now = Events.now(),
+         {:ok, event} <-
+           Events.append(conn, %{
+             type: "reopen",
+             run_id: ctx.run_id,
+             work_id: work.id,
+             body: Jason.encode!(%{parent_id: work.parent_id, stage: stage, reason: "iterated"})
+           }),
+         :ok <-
+           Query.exec(
+             conn,
+             "UPDATE works SET state = 'open', waiting = NULL, waiting_for = NULL, waiting_from = NULL, stage = ?, assignee = ?, updated_at = ? WHERE id = ?",
+             [stage, assignee, now, work.id]
+           ),
+         :ok <- park_done_parent(conn, ctx, parent) do
+      {:ok, event}
+    end
+  end
+
+  defp first_stage(config, %{workflow: workflow} = work) when is_binary(workflow) do
+    case Config.workflow(config, workflow) do
+      {:ok, [step | _]} -> {step.name, step.agent}
+      _other -> {work.stage, work.assignee}
+    end
+  end
+
+  defp first_stage(_config, work), do: {work.stage, work.assignee}
+
+  defp ensure_iterate_reopens(conn, ctx, work, parent) do
+    max = ctx.config.max_reopens
+
+    if is_integer(max) do
+      with {:ok, %{rounds: rounds}} <-
+             Query.one(
+               conn,
+               """
+               SELECT COUNT(*) AS rounds FROM events
+               WHERE type = 'reopen' AND work_id = ?
+                 AND sequence > COALESCE(
+                   (SELECT MAX(sequence) FROM events WHERE type = 'reply' AND work_id = ?), 0)
+               """,
+               [work.id, parent.id]
+             ) do
+        if rounds >= max, do: {:error, {:prompt, :reopen_past_limit}}, else: :ok
+      end
+    else
+      :ok
+    end
+  end
+
+  # A done parent must not be left with an open child: park it on children.
+  defp park_done_parent(conn, ctx, %{state: "done", id: id}) do
+    Query.exec(
+      conn,
+      "UPDATE works SET state = 'waiting', waiting = 'child', waiting_from = ?, updated_at = ? WHERE id = ?",
+      [ctx.agent, Events.now(), id]
+    )
+  end
+
+  defp park_done_parent(_conn, _ctx, %{state: "waiting", waiting: "child"}), do: :ok
+  defp park_done_parent(_conn, _ctx, _parent), do: :ok
 
   # A run may only message a work of its own conversation.
   defp write_prompt(conn, body, ctx) do

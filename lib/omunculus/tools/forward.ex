@@ -29,7 +29,7 @@ defmodule Omunculus.Tools.Forward do
       nil ->
         {:error, "no work #{id} under ## Works"}
 
-      %{state: state} when state in ["open", "waiting"] ->
+      %{state: state} when state in ["open", "waiting", "done"] ->
         :ok
 
       %{state: state} ->

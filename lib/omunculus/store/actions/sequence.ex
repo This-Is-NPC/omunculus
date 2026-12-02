@@ -127,7 +127,7 @@ defmodule Omunculus.Store.Actions.Sequence do
          :ok <- Helpers.ensure_text(:reopen, body, "body"),
          {:ok, parent} <- fetch_work(:reopen, conn, ctx.work_id),
          {:ok, child} <- fetch_work(:reopen, conn, body["work_id"]),
-         :ok <- broken_child(:reopen, child, parent),
+         :ok <- reopenable_child(:reopen, child, parent),
          {:ok, {stage, assignee}} <-
            reopen_assignee(conn, ctx.config, child, body["agent"], body["stage"]),
          {:ok, grants} <- reopen_grants(conn, ctx, child, parent, assignee, body["grant"]),
@@ -224,7 +224,16 @@ defmodule Omunculus.Store.Actions.Sequence do
   end
 
   # The broken work goes back to its agent, to another the parent names at
-  # that depth, or to the agent of a stage of its workflow up to its own.
+  # that depth, or to the agent of a stage of its workflow up to its own. A
+  # done child iterates from its first stage unless a stage is named.
+  defp reopen_assignee(_conn, config, %{state: "done", workflow: workflow} = child, nil, nil)
+       when is_binary(workflow) do
+    case Config.workflow(config, workflow) do
+      {:ok, [first | _]} -> {:ok, {first.name, first.agent}}
+      _other -> {:ok, {child.stage, child.assignee}}
+    end
+  end
+
   defp reopen_assignee(_conn, _config, child, nil, nil), do: {:ok, {child.stage, child.assignee}}
 
   defp reopen_assignee(_conn, config, child, nil, stage) when is_binary(stage) do
@@ -267,7 +276,20 @@ defmodule Omunculus.Store.Actions.Sequence do
   defp reopen_steps(:off), do: {:error, {:reopen, :no_workflow}}
   defp reopen_steps({:error, reason}), do: {:error, {:reopen, reason}}
 
-  # A work a parent may reopen or retire is its own child, parked by a break.
+  # A work a parent may reopen is its own broken child, or a done child being
+  # iterated. A work it may retire is a broken child only.
+  defp reopenable_child(_tag, %{parent_id: parent_id, state: "waiting", waiting: nil}, %{
+         id: parent_id
+       }),
+       do: :ok
+
+  defp reopenable_child(_tag, %{parent_id: parent_id, state: "done"}, %{id: parent_id}), do: :ok
+
+  defp reopenable_child(tag, %{parent_id: parent_id}, %{id: parent_id}),
+    do: {:error, {tag, :not_broken}}
+
+  defp reopenable_child(tag, _child, _parent), do: {:error, {tag, :not_a_child}}
+
   defp broken_child(_tag, %{parent_id: parent_id, state: "waiting", waiting: nil}, %{
          id: parent_id
        }),
@@ -490,6 +512,47 @@ defmodule Omunculus.Store.Actions.Sequence do
   defp ensure_open(tag, %{state: "waiting"}), do: {:error, {tag, :waiting}}
   defp ensure_open(tag, %{state: state}), do: {:error, {tag, {:not_open, state}}}
 
+  # A depth-0 root work that received a child back must be answered to the
+  # person with notify before it closes; job fires and context-full handoffs
+  # are exempt because they have no person turn to answer or no room to wait.
+  defp ensure_reply_before_done(conn, ctx, %{parent_id: nil} = work) do
+    if ctx.config.reply_before_done == true and
+         not exempt_reply_before_done?(ctx) and
+         View.work_depth(conn, work) == 0 do
+      case reply_before_done_satisfied?(conn, work.id) do
+        {:ok, true} -> :ok
+        {:ok, false} -> {:error, {:continue, :reply_before_done}}
+        {:error, _reason} = error -> error
+      end
+    else
+      :ok
+    end
+  end
+
+  defp ensure_reply_before_done(_conn, _ctx, _work), do: :ok
+
+  defp exempt_reply_before_done?(ctx),
+    do: Map.get(ctx, :via) == "job" or Map.get(ctx, :context_full, false) == true
+
+  defp reply_before_done_satisfied?(conn, work_id) do
+    with {:ok, row} <-
+           Query.one(
+             conn,
+             """
+             SELECT
+               (SELECT MAX(sequence) FROM events
+                 WHERE type = 'notify' AND work_id = ?1) AS notified,
+               (SELECT MAX(sequence) FROM events
+                 WHERE (type = 'prompt' AND work_id = ?1)
+                    OR (type IN ('continue', 'break', 'cancel')
+                        AND json_extract(body, '$.parent_id') = ?1)) AS anchor
+             """,
+             [work_id]
+           ) do
+      {:ok, row.anchor == nil or (row.notified != nil and row.notified > row.anchor)}
+    end
+  end
+
   defp next_step(_conn, config, work) do
     case Config.workflow(config, work.workflow) do
       {:ok, steps} -> Helpers.tag_error(:continue, Config.next_step(steps, work.stage))
@@ -499,7 +562,8 @@ defmodule Omunculus.Store.Actions.Sequence do
   end
 
   defp apply_continue(conn, ctx, work, nil) do
-    with {:ok, parent_id} <- close_work(conn, work) do
+    with :ok <- ensure_reply_before_done(conn, ctx, work),
+         {:ok, parent_id} <- close_work(conn, work) do
       Events.append(conn, %{
         type: "continue",
         run_id: ctx.run_id,

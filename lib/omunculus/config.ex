@@ -58,6 +58,7 @@ defmodule Omunculus.Config do
     :assemble,
     :max_retries,
     :max_reopens,
+    :reply_before_done,
     :accounts,
     :interceptors,
     :default_agent,
@@ -157,6 +158,7 @@ defmodule Omunculus.Config do
           assemble: String.t() | nil,
           max_retries: non_neg_integer,
           max_reopens: non_neg_integer | nil,
+          reply_before_done: boolean,
           accounts: %{String.t() => map},
           interceptors: [Omunculus.Interceptors.rule()],
           default_agent: String.t() | nil,
@@ -214,7 +216,7 @@ defmodule Omunculus.Config do
   @mcp_server_keys ~w(name command protocol_version secrets)
   @workspace_overlay_keys ~w(execution models agents workflows tools policy mcp auth)
   @workspace_file_keys ~w(policy agents workflows mcp execution project tools models auth)
-  @policy_extra_keys ~w(depth workflows workspace assemble max_retries max_reopens last_run_output_bytes tool_output_bytes conversation_bytes memory_bytes media_bytes send_catalog session_ttl_ms session_max_bytes default_agent report_required)
+  @policy_extra_keys ~w(depth workflows workspace assemble max_retries max_reopens reply_before_done last_run_output_bytes tool_output_bytes conversation_bytes memory_bytes media_bytes send_catalog session_ttl_ms session_max_bytes default_agent report_required)
   @agent_extra_keys ~w(depth text workflow_only model assemble image)
   # The files an agent's image may be.
   @image_extensions ~w(.png .jpg .jpeg .webp .gif)
@@ -797,8 +799,8 @@ defmodule Omunculus.Config do
              {:ok, workflows, isolated} <-
                parse_workflows(Map.get(data, "workflows", %{}), agents),
              {:ok, policy, depths, policy_workflows, policy_workspace, depth_workflows, assemble,
-              max_retries, max_reopens, last_run_output_bytes, tool_output_bytes,
-              conversation_bytes, send_catalog,
+              max_retries, max_reopens, reply_before_done, last_run_output_bytes,
+              tool_output_bytes, conversation_bytes, send_catalog,
               session} <-
                parse_policy(Map.get(data, "policy", %{}), workflows, workspaces),
              {:ok, accounts} <- Omunculus.Accounts.parse(Map.get(data, "accounts"), agents),
@@ -836,6 +838,7 @@ defmodule Omunculus.Config do
               assemble: assemble,
               max_retries: max_retries,
               max_reopens: max_reopens,
+              reply_before_done: reply_before_done,
               accounts: accounts,
               interceptors: interceptors,
               default_agent: default_agent,
@@ -1454,14 +1457,15 @@ defmodule Omunculus.Config do
              {:ok, assemble} <- tag_error(fetch_assemble(assemble_data), :policy),
              {:ok, max_retries} <- fetch_max_retries(data),
              {:ok, max_reopens} <- fetch_max_reopens(data),
+             {:ok, reply_before_done} <- fetch_reply_before_done(data),
              {:ok, last_run_output_bytes} <- fetch_positive(data, :last_run_output_bytes),
              {:ok, tool_output_bytes} <- fetch_positive(data, :tool_output_bytes),
              {:ok, conversation_bytes} <- fetch_positive(data, :conversation_bytes),
              {:ok, send_catalog} <- fetch_send_catalog(data),
              {:ok, session} <- fetch_session(data) do
           {:ok, policy, depths, policy_workflows, policy_workspace, depth_workflows, assemble,
-           max_retries, max_reopens, last_run_output_bytes, tool_output_bytes, conversation_bytes,
-           send_catalog, session}
+           max_retries, max_reopens, reply_before_done, last_run_output_bytes, tool_output_bytes,
+           conversation_bytes, send_catalog, session}
         end
     end
   end
@@ -1484,6 +1488,15 @@ defmodule Omunculus.Config do
       nil -> {:ok, nil}
       n when is_integer(n) and n >= 0 -> {:ok, n}
       _invalid -> {:error, {:policy, {:invalid, :max_reopens}}}
+    end
+  end
+
+  # Absent, closing a depth-0 root work is not gated on a reply to the person.
+  defp fetch_reply_before_done(data) do
+    case Map.get(data, "reply_before_done") do
+      nil -> {:ok, false}
+      flag when is_boolean(flag) -> {:ok, flag}
+      _invalid -> {:error, {:policy, {:invalid, :reply_before_done}}}
     end
   end
 

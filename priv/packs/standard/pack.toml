@@ -86,6 +86,9 @@ steps = [
 
 # The ceilings no agent's tools widen: the person's side and the planning
 # layer write nothing, and every work at depth 2 goes through delivery.
+[policy]
+reply_before_done = true
+
 [policy.depth.0]
 deny = ["fs.write"]
 
