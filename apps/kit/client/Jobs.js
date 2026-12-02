@@ -314,3 +314,25 @@ function command(text) {
 function commandHint(text) {
   return command(text) === null ? "" : "Enter opens the job form";
 }
+
+// ---- Live refresh coalescing
+
+// The state of a burst of job ticks: one in flight, one reload pending.
+function burstState() { return { fetching: false, pending: false }; }
+
+// Records a reload request: true when it may start now, false when one is
+// already in flight and a reload is remembered for later.
+function requestLoad(state) {
+  if (state.fetching) { state.pending = true; return false; }
+  state.fetching = true;
+  state.pending = false;
+  return true;
+}
+
+// Finishes an in-flight reload: true when a pending reload should run now.
+function finishLoad(state) {
+  state.fetching = false;
+  const again = !!state.pending;
+  state.pending = false;
+  return again;
+}

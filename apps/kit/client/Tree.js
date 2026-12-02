@@ -385,6 +385,24 @@ function byState(progress, snapshot) {
   return groups;
 }
 
+// A project-wide progress from every readable conversation's works, runs and
+// requests. `options` pass through to Progress.build (me, now, lanes,
+// runStarts, rootAgent, ...).
+function projectProgress(works, runs, requests, options) {
+  return Progress.build(Object.assign({ works: works || [], runs: runs || [], requests: requests || [] }, options || {}));
+}
+
+// Project-wide tree groups from every readable conversation's works, runs and
+// requests. Returns {progress, groups, depths} so the chat can render the tree
+// and keep group states consistent across all readable conversations.
+function projectByState(works, runs, requests, options) {
+  const allWorks = works || [];
+  const allRuns = runs || [];
+  const progress = projectProgress(allWorks, allRuns, requests, options);
+  const snapshot = { works: allWorks, runs: allRuns };
+  return { progress: progress, groups: byState(progress, snapshot), depths: Chat.depths(snapshot) };
+}
+
 // The ids of a work and every work below it in the groups of `byState`, the
 // work in focus; null for "" or a work not in them: nothing is focused.
 function focus(groups, id) {

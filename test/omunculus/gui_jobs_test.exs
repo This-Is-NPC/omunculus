@@ -262,4 +262,16 @@ defmodule Omunculus.GuiJobsTest do
     same(Jobs.commandHint("hello"), "", "plain text says nothing");
     """)
   end
+
+  test "a burst of job ticks coalesces into one in-flight reload and one pending reload" do
+    run!("""
+    const state = Jobs.burstState();
+    same(Jobs.requestLoad(state), true, "first starts");
+    same(Jobs.requestLoad(state), false, "second waits");
+    same(Jobs.requestLoad(state), false, "third coalesces");
+    same(Jobs.finishLoad(state), true, "one pending reload");
+    same(Jobs.requestLoad(state), true, "pending reload starts");
+    same(Jobs.finishLoad(state), false, "nothing pending");
+    """)
+  end
 end

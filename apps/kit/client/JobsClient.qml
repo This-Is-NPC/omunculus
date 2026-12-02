@@ -16,19 +16,35 @@ QtObject {
   // The jobs the window may read, each with its totals, and whether they were read.
   property var items: []
   property bool loaded: false
+  property bool fetching: false
+  property bool pending: false
 
   readonly property string base: client ? client.base + "/jobs" : ""
 
   function path(ref) { return base + "/" + encodeURIComponent(ref) }
 
-  // Reads the list again.
+  // Reads the list again. A burst of job ticks coalesces through the settle
+  // timer; an in-flight request keeps one pending reload.
   function load() {
+    if (fetching) {
+      pending = true
+      return
+    }
     const on = client.project
+    fetching = true
+    pending = false
     client.call("GET", base, null, false, data => {
-      if (on !== client.project)
+      fetching = false
+      if (on !== client.project) {
+        if (pending) { pending = false; load() }
         return
+      }
       items = data.items
       loaded = true
+      if (pending) load()
+    }, () => {
+      fetching = false
+      if (pending) load()
     })
   }
 
@@ -75,16 +91,24 @@ QtObject {
   readonly property Connections follows: Connections {
     target: root.client
     function onProjectChanged() {
+      root.settle.stop()
       root.items = []
       root.loaded = false
+      root.fetching = false
+      root.pending = false
     }
+  }
+
+  readonly property Timer settle: Timer {
+    interval: 250
+    onTriggered: root.load()
   }
 
   readonly property Connections stream: Connections {
     target: root.registry
     function onJobsStale(projectId, event) {
       if (root.client && projectId === root.client.project)
-        root.load()
+        root.settle.restart()
     }
   }
 }

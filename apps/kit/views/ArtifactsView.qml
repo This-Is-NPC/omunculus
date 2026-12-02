@@ -55,7 +55,11 @@ FocusScope {
   }
 
   function open(item) {
-    if (item.kind !== "work")
+    if (item.kind === "work")
+      return
+    if (view.projectWide && view.app.openArtifactIn)
+      view.app.openArtifactIn(item.version ? item.version.conversation_id : "", item.name, item.version)
+    else
       view.app.openArtifact(item.name, item.version)
   }
 
@@ -269,7 +273,7 @@ FocusScope {
       tip: entry => entry.version.media_type || ""
       stacked: [[0], [1, 2, 3]]
       emptyText: view.projectWide ? "No document was made in this project." : "No document was made in this conversation."
-      onOpened: entry => view.app.openArtifact(entry.name, entry.version)
+      onOpened: entry => view.projectWide && view.app.openArtifactIn ? view.app.openArtifactIn(entry.version.conversation_id, entry.name, entry.version) : view.app.openArtifact(entry.name, entry.version)
       onBackRequested: view.leave()
     }
   }

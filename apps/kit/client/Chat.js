@@ -27,6 +27,11 @@ function depths(snapshot) {
   return found;
 }
 
+// Depths across every readable conversation's works and runs.
+function projectDepths(works, runs) {
+  return depths({ works: works || [], runs: runs || [] });
+}
+
 // Whether a work row is broken with nobody to take it: its state is "broken",
 // or it "waits" for nothing it names. The one meaning of a broken work, for
 // the project group and the tree: with a request waiting on the person, what
