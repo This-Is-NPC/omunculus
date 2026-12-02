@@ -37,8 +37,11 @@ what you should see, in words.
    "nothing said yet". `--project <id>` (the id you gave in `server.toml`)
    opens straight on its chat.
 
-4. Pick the project. Its chat opens with one field under "What does
-   <project> need?" and the toggles TREE, FILES, COST and JOBS above it.
+4. Pick the project. Its primary chat opens with one field under "What does
+   <project> need?" and the header above it: the chat's name, the plus for
+   another chat, EXCHANGES, and the toggles TREE, FILES, COST and JOBS.
+   Picking the project marks its conversations read on the server, so `new:`
+   clears here and in another window that reads the server.
 
 5. Write a message and send it. It goes to the concierge; you are not asked
    whom. The thread shows your message as a bubble, a live line says who is at
@@ -53,6 +56,14 @@ what you should see, in words.
    sidebar and a card appears in the thread. Answer it on the card; it folds
    to one line with your answer. A message that makes the team hand work down
    shows as lines of the hierarchy under it; open TREE to see them by state.
+
+7. To work on one of those works, pick it in TREE. The thread narrows to its
+   branch and the composer says "Iterating on: <work>"; a message there goes
+   to that work, and "Show chat" goes back to the whole chat. The header's
+   EXCHANGES chip, off by default, shows the requests the agents make to each
+   other. A project with more than one chat lists them in the header; the plus
+   starts a new one, whose first message makes it. PROJECT SETUP in the sidebar
+   shows the project's team and workflows read-only.
 
 ## Troubleshooting
 

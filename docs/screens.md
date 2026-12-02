@@ -359,6 +359,7 @@ These keys work in the chat:
 | PgUp · PgDn | five rows up or down |
 | Home | the first row |
 | End | the end of the thread |
+| `/job`, then Enter, in the composer | open the form of a new job, with the words after it as its message; nothing is sent |
 
 The chat has no keys dialog and no Quickshell IPC of its own.
 
@@ -369,18 +370,23 @@ sidebar and NEW PROJECT, which registers another project with the server: its
 id and the path of its config file. Under them the search, which filters the
 projects by name as you type, and the projects in groups with a count each:
 NEEDS YOU, WORKING and QUIET, and READING under them while a project's
-conversations are still being read. At the bottom, who you are and whether the
-server answers.
+conversations are still being read. Then PROJECT SETUP, which opens the
+project's setup read-only. At the bottom, who you are and whether the server
+answers.
 
 A project is one row: its name, one line of what is happening in it, and a
 mark at its right. Only what waits for you has the accent: a dot for a
 question, a review, a permission or a decision, a warning for a work that
 broke or a run that ended in an error. A project that did not answer is
-dimmed, with "server not reachable". There is no Settings entry.
+dimmed, with "server not reachable". What you looked at is the server's
+per-principal read mark: picking a project marks every conversation of it read
+up to the sequence its summary covers, so `new:` means a summary newer than
+that mark, and a project with no mark yet is not new.
 
-Folded, the sidebar is a strip: each project is its first two letters with
-the same mark, and the buttons to unfold, to start a project and to search.
-The marks and lines are in [the chat](chat.md#the-sidebar).
+Folded, the sidebar is a strip: each project is its first two letters with the
+same mark, and the buttons to unfold, to start a project, to search and to
+open the project's setup. The marks and lines are in
+[the chat](chat.md#the-sidebar).
 
 | Keys | What they do |
 | --- | --- |
@@ -388,19 +394,26 @@ The marks and lines are in [the chat](chat.md#the-sidebar).
 | / | search the projects |
 | Tab · Enter · Space | reach a row and open its chat |
 
-### 21. A project's empty chat
+### 21. The header and a project's empty chat
+
+Picking a project opens its primary chat. The header has the project's name,
+the line its sidebar row says, the chat on screen and the ways to switch or
+start another, the EXCHANGES chip and the toggles TREE, FILES, COST and JOBS.
+A project with more than one conversation gets a chat dropdown, naming the
+chat on screen (`chat 1`) and listing each as `chat 1 · Today 14:02`, the
+primary adding `primary · `; the plus starts a new chat, whose first message
+makes it. Opening the project again returns to the primary chat. On a phone the header also has
+a back control and an info button for the project's setup.
 
 A project with no chat yet shows one field under "What does <project> need?".
 Your first message makes the chat and goes to the project's default agent, or
-to the first agent you may talk to; you are never asked whom. The header above
-it has the project's name, the line its sidebar row says and the toggles TREE,
-FILES, COST and JOBS. When you may not write in the project the field is off
-and the reason shows above it. While nothing is picked, the main area says
-"Pick a project to talk to its team."
+to the first agent you may talk to; you are never asked whom. When you may not
+write in the project the field is off and the reason shows above it. While
+nothing is picked, the main area says "Pick a project to talk to its team."
 
 ### 22. The thread
 
-The project's chat read as history, newest at the bottom, in a column up to
+The chat on screen read as history, newest at the bottom, in a column up to
 600 px wide. What you and the agent you talk to said are bubbles; the notes
 its team left are quoted cards. Under the words, each work the team took on is
 a line of the hierarchy: the agent it was handed to, its state and the works
@@ -411,10 +424,20 @@ it does.
 
 The thread follows the newest line while you stay at the bottom. Scrolled up,
 it stays where you put it, and a pill counts the lines that arrive below and
-takes you back to the end. Exchanges between agents are not shown.
+takes you back to the end.
 
-With a work picked in TREE, a line says "Showing only: <work>" with a control
-that shows the whole chat again.
+Picking a work in TREE puts it in focus, open or done. The thread then shows
+that work's branch alone, and the composer carries the one banner "Iterating
+on: <work>" with a "Show chat" control that shows the whole chat again; the
+thread does not repeat the line. A message written there goes to that work, so
+a message to a done work iterates it. A work of another conversation is only
+looked at: the thread says its lines are in the panel, and the composer sends
+to the chat on screen.
+
+Requests the agents make to each other are hidden until the header's
+EXCHANGES chip is on. On, each is a folded card where it was asked, saying who
+decides and what was asked; it is read-only history unless you are its
+arbiter. Off, a hidden exchange leaves no row behind.
 
 ### 23. A question in the thread
 
@@ -430,22 +453,43 @@ that tab, and close it when pressed again. A wide window (1100 px and over)
 docks it beside the thread; a medium one (700 to 1100 px) lays it over the
 thread's right.
 
-- TREE: the project's works as NEEDS YOU, WORKING and DONE; DONE shows the
-  latest three, with SHOW ALL. Picking a work narrows the thread to it;
-  picking it again lets go.
-- FILES: the documents the chat's agents made, opened with a preview.
-- COST: what the chat used, by work and then by agent.
-- JOBS: the project's jobs and their next fire; it only lists.
+- TREE: the project's works as NEEDS YOU, WORKING and DONE, each with its
+  count; DONE shows the latest three, with SHOW ALL. The fold of DONE is kept
+  when the panel closes and opens again. Picking a work narrows the thread to
+  it, open or done; picking it again lets go.
+- FILES: the documents the project's agents made in every readable
+  conversation, by work or by name, opened with a preview in the conversation
+  it is of.
+- COST: what the project used and cost across every readable conversation, by
+  work and then by agent; it reads the usage again while the tab stays open.
+- JOBS: the project's jobs and their next fire, kept live. A row opens PAUSE
+  or RESUME, RUN NOW, EDIT and ARCHIVE; NEW JOB opens the job form.
 
-FILES and COST cover the chat's conversation only, and a line says so when
-the project has other conversations.
+### 25. The job form
 
-### 25. The phone layout
+From NEW JOB, from a job's EDIT, or from `/job` in a composer: name, what it
+runs (an agent or a workflow), the message, the schedule and its time zone, an
+optional condition tool and end, and the delivery (none, or the owner's
+inbox). Beside the fields, the preview gives the next three fires and the
+estimated cost of a fire, or why there is none. CREATE is the one filled
+action, SAVE when changing a job.
+
+### 26. PROJECT SETUP
+
+From PROJECT SETUP in the sidebar, or the header's info button on a phone, the
+project's setup as the server read it: the project's id, who you are and
+whether the server answers, the socket, the default agent, every agent with
+its depth, whether it is workflow-only and its model, the workspaces with
+their roots, and the workflows. It is read-only and says so: the
+[studio](studio.md) is where the project is changed. CLOSE, Esc or a press
+outside closes it.
+
+### 27. The phone layout
 
 Under 700 px wide the sidebar is the first screen. Picking a project shows its
-chat with a back control in the header. The panel rises from the bottom over
-the chat, with the four tabs in its own top line; pressing outside it, or its
-close button, lowers it.
+chat with a back control in the header and the setup's info button in its
+place. The panel rises from the bottom over the chat, with the four tabs in
+its own top line; pressing outside it, or its close button, lowers it.
 
 ## The mailbox
 

@@ -1,10 +1,12 @@
 # The chat
 
-`apps/chat/` is your projects and one chat with each, a client of the server
+`apps/chat/` is your projects and a chat with each, a client of the server
 like the others, on the same kit. The sidebar's rows are projects, never
-conversations: you pick a project and talk to it. This page describes what the
-app does today: the sidebar, the main area, the thread, the panel and its
-limits. Each screen in order of use is in [the screens](screens.md#the-chat).
+conversations: you pick a project and talk to it in one of its chats. This
+page describes what the app does today: the sidebar, the header and the
+chats, the thread and the work it can focus, the panel and its tabs, and the
+project's read-only setup. Each screen in order of use is in
+[the screens](screens.md#the-chat).
 
 ## Requirements and launch
 
@@ -24,12 +26,12 @@ From the top:
   running server: its id and the path of its config file;
 - the search, which filters the projects by name as you type (`/` focuses it);
 - the projects in groups, each with its count;
+- PROJECT SETUP, which opens the project's setup read-only; the
+  [studio](studio.md) is where it is edited;
 - who you are, and whether the server answers.
 
 Notices from the app appear as toasts at the bottom right, and each can be
 dismissed.
-
-There is no Settings entry yet: nothing stands behind it.
 
 A project is in exactly one group, decided by the server's data
 ([the rule](clients.md), under the chat app's rules):
@@ -63,26 +65,45 @@ at its right. Only what waits for you has the accent:
 
 The project open is a filled row. Folded, each project is its first two
 letters with the same mark at a corner; the strip also holds the buttons to
-unfold, to start a project and to search, which unfolds the sidebar.
+unfold, to start a project, to search and to open the project's setup, which
+unfolds the sidebar.
 
-What you looked at is kept by the app, in Quickshell's state directory
-(`seen.json`), as the server records no read mark: picking a project records
-its newest activity, and a project the app meets for the first time starts as
-seen. A project that did not answer is asked again every fifteen seconds.
+What you looked at is kept by the server, not by the app: a read mark per
+principal and conversation ([read marks](clients.md#read-marks)). Picking a
+project marks every conversation of it read up to the event sequence the
+registry has summarized, and keeps it marked while it stays open, so `new:`
+clears there and the mark is the same in every window that reads it. A project
+with no read mark yet is not new: the app does not treat what it met on the
+first read as news. A project that did not answer is asked again every fifteen
+seconds.
 
-## The main area
+## The header and the chats
 
-Picking a project opens its chat in the main area. Its header has the
-project's name, the line its row says, and the toggles TREE, FILES, COST and
-JOBS, which open the right panel on that tab and close it when pressed
-again; the open tab is a plain checked chip, as the accent is only for what
-waits for you. The chat is the project's oldest conversation (`Chat.chat`); you may write
-when the project's capabilities include `conversation.create` and
-`conversation.send`.
+Picking a project opens its primary chat in the main area: the oldest of its
+conversations. The header has the project's name, the line its row says, the
+chats and the ways to move between them, the EXCHANGES toggle, and the
+toggles TREE, FILES, COST and JOBS, which open the right panel on that tab and
+close it when pressed again. The open tab is a plain checked chip, as the
+accent is only for what waits for you.
+
+A project may have several chats. Opening the project always lands on the
+primary one; the others are opt-in:
+
+- once the project has more than one conversation, a dropdown in the header
+  names the chat on screen (`chat 1`) and lists each as
+  `chat 1 · Today 14:02`, the primary adding `primary · `, in creation order;
+- the plus button starts a new chat: its first message makes it, and the
+  window follows it once the registry lists it;
+- picking another project goes back to its primary chat; a made chat stays in
+  the list and is picked explicitly.
+
+The chats are the project's conversations, oldest first (`Chat.chats`). The
+app has no per-chat title: the number is the chat's place in creation order
+and the time is when it began.
 
 ## The thread
 
-The thread is the project's chat read as history, newest at the bottom, in a
+The thread is the chat on screen read as history, newest at the bottom, in a
 column up to 600 px wide. A project with no chat yet shows one field under
 "What does <project> need?"; your first message makes the chat and goes to the
 project's default agent, or to the first agent you may talk to. You are never
@@ -115,21 +136,33 @@ and takes you back to the end. Sending or answering takes you to the end. A
 turn that streams taller than the thread is held by its top, so its first
 words stay readable.
 
-The composer sends to the chat. When you may not write in the project it is
-off and the reason shows above it. With a work in focus (picked in the
-panel's tree), a line says "Showing only: <work>" with a control that shows
-the whole chat again; the thread then shows that work's branch alone, with the
-tool calls and notes of its agents, and, when the work is of the chat, your
-messages go to it. A work of another conversation of the project is only
-looked at: the thread says so, and the composer sends to the chat. Picking
-another project resets the thread: the folds you made and the scroll position
-are not kept.
+## Working on one work
 
-On a phone the thread takes the window's width and keeps the same lines and
-their indent; the work's lines and the buttons use their shorter forms, and
-"Show everything" reads "All".
+Picking a work in the panel's tree puts it in focus, open or done. The thread
+then shows that work's branch alone: the work and everything it handed down,
+with the tool calls and notes of its agents. The composer carries the one
+focus banner, "Iterating on: <work>", with a control that shows the whole chat
+again; the thread does not repeat the line. A message written there goes to
+that work, not to the project's front agent, so a message to a done work
+iterates it: a done root reopens at its first stage, and a done child reopens
+and parks its parent on it ([the cycle](cycle.md#work)). Picking the same work
+again lets go.
 
-Exchanges between agents are not shown in the chat yet.
+A work of another conversation of the project is only looked at: the thread
+says its lines are in the panel, and the composer sends to the chat on screen.
+
+Switching chats or picking another project lets go of the focus. On a phone
+the thread takes the window's width; under 420 px its gutter narrows, the
+composer's buttons lose their words and "Show chat" reads "All".
+
+## Exchanges between agents
+
+Requests the project's agents make to each other are hidden by default. The
+header's EXCHANGES chip shows them in the thread, where they were asked,
+folded to one line until chosen. An exchange is read-only history: the card
+says who decides and what was asked, and you answer it only when you are the
+arbiter. With EXCHANGES off, a hidden exchange leaves no row behind, so
+keyboard navigation never lands on one.
 
 ## The panel
 
@@ -140,35 +173,45 @@ close control above it (on a phone, the four tabs take the name's place).
   group with its count and each entry with the agents it handed work down to.
   DONE shows the latest three, with SHOW ALL for the rest. Picking a work puts
   it in focus, which narrows the thread, and fills its row; picking it again
-  lets go. The fold of DONE is not kept: it is closed again when the panel
-  opens.
-- **FILES** lists the documents the chat's agents made, by work or by name,
-  and opens a file or version with its preview.
-- **COST** adds up what the chat used, by work and then by agent, naming the
-  model of each row.
-- **JOBS** lists the project's jobs with their next fire. It only lists: jobs
-  are made and changed elsewhere. It reads them each time the tab opens and does not refresh them while it
-  stays open.
+  lets go. The fold of DONE is kept by the app: closing the panel and opening
+  it again leaves DONE as you left it.
+- **FILES** lists the documents the project's agents made, by work or by
+  name, across every conversation you may read, and opens a file or version
+  with its preview in the conversation it is of.
+- **COST** adds up what the project used, by work and then by agent, naming
+  the model of each row. It covers every conversation you may read and reads
+  the project's usage again while the tab stays open.
+- **JOBS** lists the project's jobs with their next fire, kept live by the
+  kit's `JobsClient`: a job or fire event refreshes this list alone, never the
+  works or summaries. A row opens its controls: PAUSE or RESUME, RUN NOW, EDIT
+  and ARCHIVE. NEW JOB, or `/job` in a composer with the words after it as the
+  message, opens the form that makes or changes one.
 
-FILES and COST cover the chat's conversation only; when the project has other
-conversations, a line says so. The panel draws the kit's views (`TreeOutline`,
-`ArtifactsView`, `CostView`, `JobsTable`) and rebuilds none of them.
+The job form takes the name, what it runs (an agent or a workflow), the
+message, the schedule and its time zone, an optional condition tool and end,
+and the delivery (none, or the owner's inbox); beside it the preview gives the
+next three fires and the estimated cost of a fire, or says why there is none.
+CREATE is the one filled action, SAVE when changing.
+
+TREE, FILES and COST cover the works, files and cost of every readable
+conversation of the project, not only the chat on screen. The panel draws the
+kit's views (`TreeOutline`, `ArtifactsView`, `CostView`, `JobsTable`) and
+rebuilds none of them.
 
 ## What the thread and the panel read
 
 The state singleton holds one `Conversation`, the kit's model of a conversation
 (`apps/kit/client/Conversation.qml`, [the kit](clients.md)), as `Omunculus.talk`:
-the chat of the project picked, and the `app` of every kit view the thread and
-the panel draw. It is opened on the project's chat once that is known and
-closed when you pick another project or leave; it reads and writes on the
-picked project's own socket. If the history cannot be read, it is closed and
-read again when you pick the project again or the server answers again. What
-the thread and the panel show comes from `talk` (`talk.conversationId`,
-`talk.loaded`).
+the chat on screen, and the `app` of every kit view the thread and the panel
+draw. It is opened once that chat is known and closed when you switch chats or
+leave; it reads and writes on the picked project's own socket. If the history
+cannot be read, it is closed and read again when you pick the project again or
+the server answers again. What the thread shows comes from `talk`
+(`talk.conversationId`, `talk.loaded`).
 
-The chat is the project's oldest conversation, whoever may write in it: a
-project you may not write in, or whose permissions are not read yet, shows its
-chat read-only. You may send when the project's capabilities include
+The chat is a conversation of the project, whoever may write in it: a project
+you may not write in, or whose permissions are not read yet, shows its chats
+read-only. You may send when the project's capabilities include
 `conversation.create` and `conversation.send`; until they are read, or when
 they cannot be (they are asked again), the singleton says why in
 `readOnlyReason`. The first message of a project with no chat makes the
@@ -180,26 +223,35 @@ reserve). With a work of the chat in focus (`Omunculus.sendWork`), a message
 goes to that work; focus on a work of another conversation only looks at it,
 and a message then goes to the chat.
 
-The panel's tree is `Omunculus.tree`: the project's works by state
-(`Tree.byState`), from the works of every conversation of the project: the
-chat's, which `talk` keeps current, and the others', read by the registry. The
-chat's runs and requests are all it has: the project's other conversations
-count in the tree by their works alone, their depth comes from the parent
-chain and what they ask of you is not seen there. The kit's `TreeOutline`
-draws it, one outline per group, from `Omunculus.projectProgress` with
-`roots` set to the group's works. COST, FILES and the artifacts cover the
-chat's conversation only.
+The panel's tree is `Omunculus.tree`: the project's works by state, from the
+works, runs and requests of every readable conversation of the project. The
+chat's come from `talk`, which keeps them current; the others' from the open
+project's stream, read by the kit's `Registry`. The kit's `Tree.projectByState`
+lays them out, with each conversation's roots kept as its own rather than
+nested under the open chat's front agent, and the kit's `TreeOutline` draws
+one outline per group from `Omunculus.projectProgress`. COST reads the
+project's `GET /usage` for every readable conversation; FILES reads its
+artifacts; JOBS reads the project's jobs and follows their events.
 
 The panel docks beside the chat on a wide window (1100 px and over). On a
 medium one (700 to 1100 px) it lies over the right of the chat, under the
 header, so the chat keeps its width.
 
+## PROJECT SETUP
+
+PROJECT SETUP, from the sidebar or the header's info button on a phone, shows
+the project's setup as the server read it: the project's id, who you are and
+whether the server answers, the socket, the default agent when one is set,
+every agent with its depth, whether it is workflow-only and its model, the
+workspaces with their roots, and the workflows. It is read-only, says so, and edits nothing:
+the [studio](studio.md) owns changing the project.
+
 ## On a phone
 
 Under 700 px wide the sidebar is the first screen. Picking a project shows its
-chat with a back control in the header, and the panel rises from the bottom
-over the chat, with the four tabs in its own top line; pressing outside it, or
-its close button, lowers it.
+chat with a back control in the header and the setup's info button in its
+place. The panel rises from the bottom over the chat, with the four tabs in
+its own top line; pressing outside it, or its close button, lowers it.
 
 ## Keys
 
@@ -216,17 +268,20 @@ its close button, lowers it.
 
 ## Limits
 
-- Exchanges between agents are not shown in the chat.
-- The project's other conversations count in TREE by their works alone: their
-  depth comes from the parent chain and what they ask of you is not seen
-  there.
-- FILES and COST cover the chat's conversation only.
-- There is no Settings entry.
-- The fold of DONE in TREE is closed again each time the panel opens.
-- JOBS is read when its tab opens, not while it stays open.
+- A work of another conversation, picked in TREE, is only marked there: its
+  lines are not in the chat on screen, and a message goes to the chat.
+- Exchanges are off by default and read-only history; you answer a request
+  only when you are its arbiter.
+- Picking a project marks every conversation of it read, not only the chat on
+  screen.
+- A new chat has no title of its own: the header numbers it by creation order
+  and shows when it began.
+- PROJECT SETUP is read-only; change the project in the studio.
+- The chat has no keys dialog and no Quickshell IPC of its own.
 
 ## What it keeps
 
-Quickshell's state directory holds `seen.json`. `seen.json` stays on this
-machine. What reaches the server is what you send, answer or register
-through NEW PROJECT.
+The app keeps no read state of its own in a file: the read marks are the
+server's, per principal. What reaches the server is what you send, answer,
+register through NEW PROJECT, and the read marks it sets. Agent images live in
+Quickshell's cache, not in the project.
