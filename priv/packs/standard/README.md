@@ -23,6 +23,12 @@ Its depth layers are the rules, not the texts:
 - `[policy.depth.2]` requires the workflow `delivery`: a work at depth 2 goes
   through it (the implementer, then the reviewer), and a work naming an agent
   there is refused.
+- `[policy] reply_before_done = true`: a depth-0 root work that has taken a
+  message or had a child return cannot close until a `notify` tells the person
+  what the work produced, after that last event. A job's fire and a context-full
+  handoff are exempt. This is what makes the concierge's text rule a store
+  rule. The key defaults to `false` in a project that does not set it
+  ([the TOML](../../../docs/config.md)).
 
 ## How a request flows
 
@@ -44,6 +50,17 @@ The `standard` preset imports it and sets what a project alone may set:
 [how to import a pack](../../../docs/how-to-import-a-pack.md); it needs one
 model for its role `team`, and the project sets `[policy] default_agent =
 "concierge"` and `max_retries` (a pack cannot).
+
+## Memory
+
+The pack grants no memory tools: as it ships, no agent lists `memory` or a
+name in it, so `remember`, `recall`, `forget`, `nap`, `zoom` and
+`history_search` are absent from every agent's tools
+([Memory](../../../docs/tools.md#memory)). A project
+that wants them lists the names or the group in an agent's tools and, for
+entries in the prompt, sets `[policy] memory_bytes`; the preset does not set it
+either. The conversation summaries are kept by the harness without a key, so a
+cold run can still receive `## Conversation summaries`.
 
 ## Tasks
 
