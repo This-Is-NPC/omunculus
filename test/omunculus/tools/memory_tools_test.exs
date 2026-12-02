@@ -166,6 +166,25 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     end)
   end
 
+  defp summary_node(id, cid, version, summary, created_at) do
+    %{
+      id: id,
+      scope_type: "conversation",
+      scope_id: cid,
+      lo: 1,
+      hi: 2,
+      summarizer_version: version,
+      summary: summary,
+      summary_format: "text",
+      parent_id: nil,
+      child_lo_id: nil,
+      child_hi_id: nil,
+      source_hash: String.duplicate("e", 64),
+      created_at: created_at,
+      created_run_id: "run-hydrate"
+    }
+  end
+
   test "nap records model usage and commits cursor with CAS", %{conn: conn} do
     cid = insert_conversation(conn)
     seed_events(conn, cid, 12)
@@ -275,6 +294,43 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     assert Enum.all?(results, fn r -> match?({:ok, {_, _}}, r) end)
     assert {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
     assert cursor.committed_hi == 2
+  end
+
+  test "committed summaries hydrate through the store view", %{conn: conn} do
+    cid = insert_conversation(conn)
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "run-hydrate",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    assert {:ok, {:committed, _}} =
+             Summaries.commit(
+               conn,
+               summary_node("n-old", cid, "nap-v1", "older summary", "2026-01-01T00:00:00Z"),
+               nil
+             )
+
+    assert {:ok, {:committed, _}} =
+             Summaries.commit(
+               conn,
+               summary_node("n-new", cid, "nap-v2", "newer summary", "2026-01-02T00:00:00Z"),
+               2
+             )
+
+    assert {:ok, [entry]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert entry["id"] == "n-new"
+    assert entry["lo"] == 1
+    assert entry["hi"] == 2
+    assert entry["summary"] == "newer summary"
   end
 
   test "zoom expands a summary range into child nodes or raw entries", %{conn: conn} do

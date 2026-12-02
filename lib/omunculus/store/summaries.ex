@@ -286,7 +286,11 @@ defmodule Omunculus.Store.Summaries do
     |> Enum.filter(&(&1.lo >= lo and &1.hi <= hi))
     |> Enum.sort_by(&{&1.lo, -(&1.hi - &1.lo), &1.created_at, &1.id}, :desc)
     |> Enum.reduce([], fn node, acc -> [node | acc] end)
-    |> Enum.sort_by(&{-(&1.hi - &1.lo), &1.lo, -seq_created(&1)})
+    # Stable passes: widest first, then lowest lo, then newest. `created_at`
+    # is an ISO 8601 string, so compare it directly instead of negating it.
+    |> Enum.sort_by(& &1.id)
+    |> Enum.sort_by(& &1.created_at, :desc)
+    |> Enum.sort_by(&{-(&1.hi - &1.lo), &1.lo})
     |> select_non_overlapping(lo, hi, [])
     |> Enum.sort_by(& &1.lo)
   end
@@ -302,9 +306,6 @@ defmodule Omunculus.Store.Summaries do
   end
 
   defp no_overlap?(a, b), do: a.hi < b.lo or b.hi < a.lo
-
-  defp seq_created(%{created_at: at}) when is_binary(at), do: at
-  defp seq_created(_), do: ""
 
   defp dedupe_ids({:ok, rows}) do
     {:ok, Enum.uniq_by(rows, & &1.id)}
