@@ -146,8 +146,8 @@ gets each output whole. A workspace sets it the same way as
 of its conversation's works and exchanges a run without a work is shown
 under `## Works` and `## Conversation`, the newest that fit. The same limit
 bounds the summaries and recent turns under `## Conversation summaries` and
-`## Recent conversation` when committed summaries exist. Without it they are
-shown whole.
+`## Recent conversation` for a run whose session starts over, when committed
+summaries exist. Without it they are shown whole.
 
 `[policy] media_bytes` is optional: a positive integer, the most an image
 or a PDF a tool shows the model may hold ([Media](tools.md#media)). A
@@ -160,8 +160,8 @@ under `## Memory`, in the context after the instructions
 ([Memory](tools.md#memory)). Without it the prompt carries none; an agent
 reads memory with `recall`. There is no default. Conversation summaries need
 no key of their own: the harness enqueues a `nap` when a run with a
-conversation closes, and a run without a work whose session starts over gets
-the committed summaries under `## Conversation summaries`.
+conversation closes, and a run whose session starts over gets the
+conversation's committed summaries under `## Conversation summaries`.
 
 `[policy] send_catalog` is optional: `true` sends every run the
 catalog's model tools, not only its own, so all agents' requests start

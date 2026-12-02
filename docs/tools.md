@@ -229,7 +229,7 @@ argument of the call.
 | `artifacts` | the artifact versions of the run's conversation, oldest first, each as its event describes it with `event_id`, `at`, `by` and `tool`, the tool that wrote it | `prefix` keeps the names that begin with it; `include = ["data"]` adds `data`, the decoded content of the latest version of each name when it is `application/json` |
 | `memories` | the memory entries the run sees, oldest first: the project's, its agent's and its workspace's ([memory](#memory)) | from `run` |
 | `history` | the run's conversation as entries: each event with its `kind`, `sequence`, `at`, `work_id`, `run_id` and `text`, and each committed summary with `kind = "summary"` and its `source_range` | |
-| `summaries` | the committed summaries covering the run's conversation, oldest first | |
+| `summaries` | the committed summary ranges for the run's conversation, oldest first | |
 | `summary_nodes` | every committed summary node of the run's conversation, oldest first, with its child ids | |
 | `catalog` | the cards of the run's effective `model` tools, each with its `parameters` and marked `pinned` (declared) or not | |
 | `workspaces` | every configured workspace, its `root` and whether it is the call's | |
@@ -290,11 +290,14 @@ puts the newest entries that fit under `## Memory` in the context, after
 the instructions, which stay the same from run to run; without it the
 prompt holds none and an agent calls `recall`.
 
-A conversation's summaries cover its older events. `nap` folds the events
-after its cursor in ranges of two, up to four ranges a pass, leaving the
-newest eight for a later pass, and merges adjacent ranges into parent
+A conversation keeps summary ranges over its older events. `nap` folds the
+events after its cursor in ranges of two, up to four ranges a pass, leaving
+the newest eight for a later pass, and merges adjacent ranges into parent
 summaries; a summary is immutable and a cursor decides the newest committed
-range. A model expands one with `zoom` or finds
+range. The ranges are not guaranteed to meet: two committed ranges that share
+an endpoint leave the earlier part out of the cold prompt
+([what does not work](what-does-not-work.md#2-a-cold-prompt-can-miss-the-earlier-part-of-a-conversation)).
+A model expands one with `zoom` or finds
 one with `history_search`, whose `query` matches any of its words, ranks by
 how many matched, ties on the newer sequence, and returns JSON rows with
 `kind`, `sequence`, `at`, `conversation_id`, `work_id`, `run_id` and a
@@ -303,11 +306,11 @@ rows; `limit` is 10 by default and 50 at most. A summary row has the kind
 `summary` and its source range; an event row has the event's own kind.
 `history_search` never reads memory entries: `recall` is the memory tool.
 
-`assemble` shows the committed summaries to a run without a work whose
-session starts over, under `## Conversation summaries`, then a bounded number
-of recent turns under `## Recent conversation`; without summaries it shows
-`## Conversation` as before. [`[policy] conversation_bytes`](config.md#required-tables)
-bounds both sections.
+`assemble` shows the conversation's committed summaries to a run whose
+session starts over, under `## Conversation summaries`, then recent turns
+under `## Recent conversation`, bounded when
+[`[policy] conversation_bytes`](config.md#required-tables) is set. With no
+summaries, a run without a work still gets `## Conversation` as before.
 
 ## Attachments
 

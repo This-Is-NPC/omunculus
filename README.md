@@ -68,8 +68,9 @@ max_concurrent`; a command returns when every run it opened has finished.
 [The cycle](docs/cycle.md).
 
 **Conversations remember.** Older events fold into immutable summaries that a
-cold run gets under `## Conversation summaries`; an agent searches them with
-`history_search`, expands a range with `zoom`, and asks for more with `nap`.
+run whose session starts over gets under `## Conversation summaries`; an agent
+searches them with `history_search`, expands a range with `zoom`, and asks for
+more with `nap`.
 Memory entries are separate, and `recall` reads only those. [Memory](docs/tools.md#memory).
 
 **Agents hand work down.** Agents sit at depths. One at depth 0 talks with
@@ -139,9 +140,10 @@ everywhere; each screen's own are in [the screens](docs/screens.md):
 
 ## What is broken
 
-One defect is known; [what does not work](docs/what-does-not-work.md)
-says what to do meanwhile: the console does not show an agent's reply as
-it arrives.
+Two defects are known; [what does not work](docs/what-does-not-work.md)
+says what to do meanwhile: the console does not show an agent's reply as it
+arrives, and a cold prompt can miss the earlier part of a conversation when
+committed summary ranges overlap at an endpoint.
 
 Contributors start at [the design](docs/design.md).
 
