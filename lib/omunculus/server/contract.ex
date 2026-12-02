@@ -22,14 +22,17 @@ defmodule Omunculus.Server.Contract do
 
   def decode_cursor(_), do: {:error, :invalid}
 
-  @doc "The versions of a conversation's artifacts, grouped by artifact."
+  @doc "The versions of artifacts, grouped by artifact."
   @spec artifacts([map]) :: [map]
   def artifacts(versions) do
     versions
     |> Omunculus.Artifacts.group()
     |> Enum.map(fn artifact ->
       Map.update!(artifact, "versions", fn versions ->
-        Enum.map(versions, &Map.take(&1, ~w(version media_type bytes sha256 note at by work_id)))
+        Enum.map(
+          versions,
+          &Map.take(&1, ~w(conversation_id version media_type bytes sha256 note at by work_id))
+        )
       end)
     end)
   end
@@ -122,6 +125,9 @@ defmodule Omunculus.Server.Contract do
     }
 
   def member(row), do: Map.take(row, ~w(issuer subject role updated_at)a)
+
+  def read_mark(row),
+    do: Map.take(row, ~w(conversation_id issuer subject read_sequence read_event_id updated_at)a)
 
   @doc """
   Usage per agent and per work, from the model `calls` of `Access.usage/3`.

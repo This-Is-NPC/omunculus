@@ -47,11 +47,31 @@ defmodule Omunculus.Server.OpenAPI do
       status: 200,
       response: "Conversations"
     },
+    list_read_marks: %{
+      summary: "List your read marks on conversations you may read",
+      status: 200,
+      response: "ReadMarks"
+    },
     list_works: %{
       summary: "List the works of the conversations you may read",
       status: 200,
       response: "Works",
       states: true
+    },
+    list_project_artifacts: %{
+      summary: "List artifacts of the conversations you may read",
+      status: 200,
+      response: "Artifacts"
+    },
+    list_project_runs: %{
+      summary: "List runs of the conversations you may read",
+      status: 200,
+      response: "Runs"
+    },
+    list_project_requests: %{
+      summary: "List requests of the conversations you may read",
+      status: 200,
+      response: "Requests"
     },
     list_capabilities: %{
       summary: "List the project capabilities you hold",
@@ -71,6 +91,17 @@ defmodule Omunculus.Server.OpenAPI do
       cursor: true
     },
     get_conversation: %{summary: "Read a conversation", status: 200, response: "Conversation"},
+    get_read_mark: %{
+      summary: "Read your read mark on a conversation",
+      status: 200,
+      response: "ReadMark"
+    },
+    put_read_mark: %{
+      summary: "Set your read mark on a conversation",
+      status: 200,
+      response: "ReadMark",
+      request: "PutReadMark"
+    },
     snapshot: %{summary: "Read a conversation snapshot", status: 200, response: "Snapshot"},
     list_items: %{summary: "List conversation resources", status: 200, response: "Items"},
     events: %{
@@ -480,6 +511,27 @@ defmodule Omunculus.Server.OpenAPI do
       "CreatedConversation" => object(%{id: string(), cursor: string()}, ~w(id cursor)),
       "CreateConversation" => object(%{}),
       "Conversations" => object(%{items: array(ref("Conversation"))}, ["items"]),
+      "ReadMark" =>
+        object(
+          %{
+            conversation_id: string(),
+            issuer: string(),
+            subject: string(),
+            read_sequence: %{type: "integer", minimum: 0},
+            read_event_id: nullable_string(),
+            updated_at: string()
+          },
+          ~w(conversation_id issuer subject read_sequence read_event_id updated_at)
+        ),
+      "ReadMarks" => object(%{items: array(ref("ReadMark"))}, ["items"]),
+      "PutReadMark" =>
+        object(
+          %{
+            read_sequence: %{type: "integer", minimum: 0},
+            read_event_id: nullable_string()
+          },
+          ["read_sequence"]
+        ),
       "Projects" =>
         object(%{items: array(object(%{id: string(), socket: string()}, ["id"]))}, ["items"]),
       "Capabilities" => object(%{items: array(string())}, ["items"]),
@@ -655,6 +707,8 @@ defmodule Omunculus.Server.OpenAPI do
           ["id", "title", "goal", "state"]
         ),
       "Works" => object(%{items: array(ref("Work"))}, ["items"]),
+      "Runs" => object(%{items: array(ref("Run"))}, ["items"]),
+      "Requests" => object(%{items: array(ref("Request"))}, ["items"]),
       "Run" =>
         object(
           %{
@@ -892,12 +946,18 @@ defmodule Omunculus.Server.OpenAPI do
       "Artifacts" => object(%{items: array(ref("Artifact"))}, ["items"]),
       "Artifact" =>
         object(
-          %{name: string(), kind: string(), versions: array(ref("ArtifactVersion"))},
+          %{
+            name: string(),
+            kind: string(),
+            conversation_id: string(),
+            versions: array(ref("ArtifactVersion"))
+          },
           ~w(name kind versions)
         ),
       "ArtifactVersion" =>
         object(
           %{
+            conversation_id: string(),
             version: %{type: "integer"},
             media_type: string(),
             bytes: %{type: "integer"},

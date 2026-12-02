@@ -12,7 +12,7 @@ defmodule Omunculus.Store do
   """
 
   alias Omunculus.Store.Actions.Helpers
-  alias Omunculus.Store.{Connection, Interception, Log, Query, Runs, Schema, View}
+  alias Omunculus.Store.{Connection, Interception, Log, Query, ReadMarks, Runs, Schema, View}
 
   @spec open(String.t()) :: {:ok, Connection.t()} | {:error, term}
   def open(path) do
@@ -79,4 +79,10 @@ defmodule Omunculus.Store do
   defdelegate unended_messages(conn), to: Runs
   defdelegate deliver(conn, run, text), to: Runs
   defdelegate runnable(conn, params), to: Runs
+  defdelegate read_mark(conn, conversation_id, principal), to: ReadMarks, as: :get
+  defdelegate read_marks(conn, conversation_ids, principal), to: ReadMarks, as: :list
+
+  defdelegate put_read_mark(conn, conversation_id, principal, sequence, event_id),
+    to: ReadMarks,
+    as: :put
 end

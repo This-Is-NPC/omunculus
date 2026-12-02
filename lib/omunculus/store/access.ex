@@ -5,6 +5,7 @@ defmodule Omunculus.Store.Access do
   """
 
   alias Omunculus.{Config, Id, Project}
+  alias Omunculus.Store
   alias Omunculus.Store.{Events, Query}
 
   @type principal :: %{issuer: String.t(), subject: String.t()}
@@ -171,13 +172,148 @@ defmodule Omunculus.Store.Access do
           {:ok, [String.t()], [map]} | {:error, term}
   def project_events(project, principal, after_cursor) do
     with {:ok, ids} <- readable(project, principal),
-         {:ok, events} <-
+         {:ok, config} <- Config.load(project.config_path),
+         {:ok, job_conversations} <- job_conversations(project.conn),
+         do:
+           collect_project_events(
+             project,
+             config,
+             principal,
+             ids,
+             job_conversations,
+             after_cursor,
+             []
+           )
+  end
+
+  defp collect_project_events(project, config, principal, ids, job_conversations, cursor, acc) do
+    limit = 500 - length(acc)
+
+    with {:ok, rows} <-
            Query.all(
              project.conn,
-             "SELECT * FROM events WHERE conversation_id IN (SELECT value FROM json_each(?)) AND sequence > ? ORDER BY sequence LIMIT 500",
-             [Jason.encode!(ids), after_cursor]
+             """
+             SELECT * FROM events
+             WHERE sequence > ?1
+               AND (conversation_id IN (SELECT value FROM json_each(?2)) OR type IN ('job', 'job_fire'))
+             ORDER BY sequence LIMIT ?3
+             """,
+             [cursor, Jason.encode!(ids), limit]
            ) do
-      {:ok, ids, events}
+      authorized =
+        Enum.filter(rows, &project_event?(project, config, principal, ids, job_conversations, &1))
+
+      acc = acc ++ authorized
+
+      cond do
+        acc != [] and length(acc) >= 500 ->
+          {:ok, ids, Enum.take(acc, 500)}
+
+        rows == [] ->
+          {:ok, ids, acc}
+
+        true ->
+          collect_project_events(
+            project,
+            config,
+            principal,
+            ids,
+            job_conversations,
+            List.last(rows).sequence,
+            acc
+          )
+      end
+    end
+  end
+
+  defp project_event?(
+         _project,
+         _config,
+         _principal,
+         ids,
+         _job_conversations,
+         %{type: type} = event
+       )
+       when type not in ["job", "job_fire"] do
+    event.conversation_id in ids
+  end
+
+  defp project_event?(project, config, principal, _ids, job_conversations, %{type: type} = event)
+       when type in ["job", "job_fire"] do
+    case Jason.decode(event.body) do
+      {:ok, body} ->
+        case Map.fetch(job_conversations, body["id"]) do
+          {:ok, conversation_id} ->
+            check(project.conn, config.access, principal, "job.read", conversation_id) == :ok
+
+          :error ->
+            false
+        end
+
+      _ ->
+        false
+    end
+  end
+
+  # Job conversation ids are stable; `conversation_id = nil` means the job is
+  # project-wide and job.read is checked at project scope.
+  defp job_conversations(conn) do
+    with {:ok, rows} <-
+           Query.all(
+             conn,
+             "SELECT id, body FROM events WHERE type = 'job' ORDER BY sequence"
+           ) do
+      {:ok,
+       rows
+       |> Enum.reduce(%{}, fn %{id: _event_id, body: body}, jobs ->
+         case Jason.decode(body) do
+           {:ok, %{"op" => "create", "id" => id} = decoded} ->
+             Map.put(jobs, id, decoded["conversation_id"])
+
+           {:ok, %{"op" => "change", "id" => id, "fields" => fields}} when is_map(fields) ->
+             if Map.has_key?(fields, "conversation_id") do
+               Map.put(jobs, id, fields["conversation_id"])
+             else
+               jobs
+             end
+
+           _ ->
+             jobs
+         end
+       end)}
+    end
+  end
+
+  @doc "The read mark `principal` holds on `conversation_id`."
+  @spec read_mark(Project.t(), principal, String.t()) :: {:ok, map | nil} | {:error, term}
+  def read_mark(project, principal, conversation_id) do
+    with {:ok, _conversation} <- conversation(project, principal, conversation_id) do
+      Store.read_mark(project.conn, conversation_id, principal)
+    end
+  end
+
+  @doc "The read marks `principal` holds on conversations they may read."
+  @spec read_marks(Project.t(), principal) :: {:ok, [map]} | {:error, term}
+  def read_marks(project, principal) do
+    with {:ok, ids} <- readable(project, principal) do
+      Store.read_marks(project.conn, ids, principal)
+    end
+  end
+
+  @doc """
+  Sets `principal`'s read mark on `conversation_id`. The write is plain SQL and
+  does not append events or publish `:events`.
+  """
+  @spec put_read_mark(Project.t(), principal, String.t(), non_neg_integer, String.t() | nil) ::
+          {:ok, map} | {:error, term}
+  def put_read_mark(project, principal, conversation_id, read_sequence, read_event_id \\ nil) do
+    with {:ok, _conversation} <- conversation(project, principal, conversation_id),
+         true <- is_integer(read_sequence) and read_sequence >= 0,
+         true <- is_nil(read_event_id) or is_binary(read_event_id) do
+      Store.put_read_mark(project.conn, conversation_id, principal, read_sequence, read_event_id)
+    else
+      false -> {:error, :invalid}
+      error -> error
     end
   end
 
@@ -196,7 +332,58 @@ defmodule Omunculus.Store.Access do
     end
   end
 
-  defp readable(project, principal) do
+  @doc "The runs of every conversation `principal` may read, oldest first."
+  @spec runs(Project.t(), principal) :: {:ok, [map]} | {:error, term}
+  def runs(project, principal) do
+    with {:ok, ids} <- readable(project, principal) do
+      Query.all(
+        project.conn,
+        "SELECT * FROM runs WHERE conversation_id IN (SELECT value FROM json_each(?)) ORDER BY started_at, id",
+        [Jason.encode!(ids)]
+      )
+    end
+  end
+
+  @doc "The requests of every conversation `principal` may read, oldest first."
+  @spec requests(Project.t(), principal) :: {:ok, [map]} | {:error, term}
+  def requests(project, principal) do
+    with {:ok, ids} <- readable(project, principal),
+         {:ok, rows} <-
+           Query.all(
+             project.conn,
+             """
+             SELECT requests.* FROM requests
+             LEFT JOIN events opening ON opening.id = requests.event_id
+             LEFT JOIN works ON works.id = requests.work_id
+             LEFT JOIN runs ON runs.id = requests.run_id
+             WHERE COALESCE(opening.conversation_id, works.conversation_id, runs.conversation_id) IN (SELECT value FROM json_each(?1))
+             ORDER BY requests.created_at, requests.id
+             """,
+             [Jason.encode!(ids)]
+           ) do
+      Omunculus.Store.View.request_views(project.conn, rows)
+    end
+  end
+
+  @doc "The artifacts of every conversation `principal` may read, oldest first."
+  @spec project_artifacts(Project.t(), principal) :: {:ok, [map]} | {:error, term}
+  def project_artifacts(project, principal) do
+    with {:ok, ids} <- readable(project, principal) do
+      Enum.reduce_while(ids, {:ok, []}, fn id, {:ok, acc} ->
+        case Store.artifacts(project.conn, id) do
+          {:ok, versions} ->
+            {:cont, {:ok, acc ++ Enum.map(versions, &Map.put(&1, "conversation_id", id))}}
+
+          error ->
+            {:halt, error}
+        end
+      end)
+    end
+  end
+
+  @doc "The ids of conversations `principal` may read."
+  @spec readable(Project.t(), principal) :: {:ok, [String.t()]} | {:error, term}
+  def readable(project, principal) do
     with {:ok, rows} <- conversations(project, principal), do: {:ok, Enum.map(rows, & &1.id)}
   end
 
@@ -494,37 +681,99 @@ defmodule Omunculus.Store.Access do
   """
   @spec usage(Project.t(), principal, String.t() | nil) ::
           {:ok, %{calls: [map], parents: %{String.t() => String.t() | nil}}} | {:error, term}
-  def usage(project, actor, conversation_id \\ nil) do
-    with :ok <- usage_access(project, actor, conversation_id),
-         {:ok, rows} <-
-           Query.all(
-             project.conn,
-             "SELECT runs.agent AS agent, events.work_id AS work, events.body AS body FROM events JOIN runs ON runs.id = events.run_id WHERE events.type = 'model' AND (?1 IS NULL OR events.conversation_id = ?1) ORDER BY events.sequence",
-             [conversation_id]
-           ),
-         {:ok, works} <- Query.all(project.conn, "SELECT id, parent_id FROM works") do
-      {:ok,
-       %{
-         calls:
-           for row <- rows do
-             reply = Omunculus.Usage.reply(row.body)
+  def usage(project, actor, conversation_id \\ nil)
 
-             %{
-               agent: row.agent,
-               work: row.work || "",
-               reply: Map.take(reply, ~w(model model_key)),
-               totals: Omunculus.Usage.sum([reply])
-             }
-           end,
-         parents: Map.new(works, &{&1.id, &1.parent_id})
-       }}
+  def usage(project, actor, nil) do
+    with {:ok, config} <- Config.load(project.config_path),
+         {:ok, ids} <- readable(project, actor),
+         all? <- check(project.conn, config.access, actor, "project.manage_config", nil) == :ok,
+         {:ok, rows} <- usage_rows(project.conn, ids, all?),
+         {:ok, works} <- usage_works(project.conn, ids, all?) do
+      {:ok, %{calls: usage_calls(rows), parents: Map.new(works, &{&1.id, &1.parent_id})}}
     end
   end
 
-  defp usage_access(project, actor, nil), do: check(project, actor, "project.manage_config")
+  def usage(project, actor, conversation_id) do
+    with {:ok, _conversation} <- conversation(project, actor, conversation_id),
+         {:ok, rows} <-
+           Query.all(
+             project.conn,
+             """
+             SELECT runs.agent AS agent, events.work_id AS work, events.body AS body
+             FROM events JOIN runs ON runs.id = events.run_id
+             WHERE events.type = 'model' AND events.conversation_id = ?1
+             ORDER BY events.sequence
+             """,
+             [conversation_id]
+           ),
+         {:ok, works} <-
+           Query.all(
+             project.conn,
+             "SELECT id, parent_id FROM works WHERE conversation_id = ?1",
+             [conversation_id]
+           ) do
+      {:ok, %{calls: usage_calls(rows), parents: Map.new(works, &{&1.id, &1.parent_id})}}
+    end
+  end
 
-  defp usage_access(project, actor, id) do
-    with {:ok, _conversation} <- conversation(project, actor, id), do: :ok
+  # Unlinked spend (model events with no conversation_id) is visible only to
+  # principals whose project role grants `project.manage_config`; other
+  # principals see only usage from conversations they may read.
+  defp usage_rows(conn, ids, true) do
+    Query.all(
+      conn,
+      """
+      SELECT runs.agent AS agent, events.work_id AS work, events.body AS body
+      FROM events JOIN runs ON runs.id = events.run_id
+      WHERE events.type = 'model'
+        AND (events.conversation_id IS NULL OR events.conversation_id IN (SELECT value FROM json_each(?1)))
+      ORDER BY events.sequence
+      """,
+      [Jason.encode!(ids)]
+    )
+  end
+
+  defp usage_rows(conn, ids, false) do
+    Query.all(
+      conn,
+      """
+      SELECT runs.agent AS agent, events.work_id AS work, events.body AS body
+      FROM events JOIN runs ON runs.id = events.run_id
+      WHERE events.type = 'model'
+        AND events.conversation_id IN (SELECT value FROM json_each(?1))
+      ORDER BY events.sequence
+      """,
+      [Jason.encode!(ids)]
+    )
+  end
+
+  defp usage_works(conn, ids, true) do
+    Query.all(
+      conn,
+      "SELECT id, parent_id FROM works WHERE conversation_id IS NULL OR conversation_id IN (SELECT value FROM json_each(?1))",
+      [Jason.encode!(ids)]
+    )
+  end
+
+  defp usage_works(conn, ids, false) do
+    Query.all(
+      conn,
+      "SELECT id, parent_id FROM works WHERE conversation_id IN (SELECT value FROM json_each(?1))",
+      [Jason.encode!(ids)]
+    )
+  end
+
+  defp usage_calls(rows) do
+    for row <- rows do
+      reply = Omunculus.Usage.reply(row.body)
+
+      %{
+        agent: row.agent,
+        work: row.work || "",
+        reply: Map.take(reply, ~w(model model_key)),
+        totals: Omunculus.Usage.sum([reply])
+      }
+    end
   end
 
   @spec put_member(Project.t(), principal, principal, String.t(), String.t() | nil) ::

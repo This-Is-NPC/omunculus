@@ -12,7 +12,7 @@ defmodule Omunculus.Store.SchemaTest do
       )
 
     assert Enum.map(rows, & &1.name) ==
-             ~w(command_receipts comments conversation_members conversations events inbox interceptions project_members prompts request_escalations requests runs works)
+             ~w(command_receipts comments conversation_members conversations events inbox interceptions project_members prompts read_marks request_escalations requests runs works)
   end
 
   test "foreign keys are enforced", %{conn: conn} do
@@ -139,6 +139,26 @@ defmodule Omunculus.Store.SchemaTest do
 
     assert :ok = Query.exec(conn, "DROP TABLE request_escalations")
     assert {:error, :store_requires_recreation} = Omunculus.Store.Schema.create(conn)
+  end
+
+  test "opens a pre-v2 store missing additive tables cleanly", %{conn: conn} do
+    assert :ok = Query.exec(conn, "DROP TABLE read_marks")
+
+    assert {:ok, rows} =
+             Query.all(
+               conn,
+               "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'read_marks'"
+             )
+
+    assert rows == []
+
+    assert :ok = Omunculus.Store.Schema.create(conn)
+
+    assert {:ok, [%{name: "read_marks"}]} =
+             Query.all(
+               conn,
+               "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'read_marks'"
+             )
   end
 
   test "escalation links are distinct, append only and cannot refer to themselves", %{conn: conn} do
