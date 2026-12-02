@@ -14,11 +14,12 @@ import "kit/views"
 // (Omunculus.qml), and nothing else of it:
 //   project       the project's id, and `place` its {id, socket}
 //   chat          {conversation, create}: the project's chat as Chat.chat picks
-//                 it, the oldest conversation of the project whoever may
-//                 write in it; `create` is true while it has none;
-//                 `conversationId` is its id, "" for none. What is shown reads
-//                 `talk.conversationId` and `talk.loaded`, not this id, which
-//                 names the chat before `talk` has read it
+//                 it, the oldest conversation the person may write in unless
+//                 they picked another (`chats`, `chatLabel`); `create` is true
+//                 while it has none; `conversationId` is its id, "" for none.
+//                 What is shown reads `talk.conversationId` and `talk.loaded`,
+//                 not this id, which names the chat before `talk` has read it
+//   chatStartedAt when the chat on screen began, for the thread's start line
 //   canWrite      whether the person may write in the project, and
 //                 `readOnlyReason`, why not ("" when they may): a project is
 //                 readable and read-only until its capabilities are read
@@ -164,7 +165,7 @@ Item {
         visible: root.focused === "" || root.inChat
         app: root.talk
         me: Omunculus.me
-        startedAt: Omunculus.chat.conversation ? Omunculus.chat.conversation.created_at : ""
+        startedAt: Omunculus.chatStartedAt
         scope: root.inChat ? root.focused : ""
         lightRounds: true
         days: true

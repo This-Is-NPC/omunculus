@@ -94,6 +94,7 @@ Singleton {
     talk.close()
     talk.lastAgent = ""
     madeId = ""
+    madeAt = ""
     projectSpend = Usage.spend(null)
     Qt.callLater(follow)
     Qt.callLater(armAgent)
@@ -129,14 +130,22 @@ Singleton {
   // The person asked for a new chat; its first message makes it.
   property bool fresh: false
   readonly property var chat: fresh ? { conversation: null, create: true } : Chat.chat(conversations, selectedChat)
-  // The conversation the first message made, until the registry lists it.
+  // The conversation the first message made, until the registry lists it, and
+  // when the window saw it made: the thread's start line reads it until the
+  // registry's own `created_at` is listed.
   property string madeId: ""
+  property string madeAt: ""
   readonly property string conversationId: fresh ? "" : madeId !== "" ? madeId : (chat.conversation ? chat.conversation.id : "")
+  // When the chat on screen began: the listed conversation's stamp, or the
+  // made chat's as the window saw it made; "" before either is known.
+  readonly property string chatStartedAt: fresh ? "" : chat.conversation && chat.conversation.id === conversationId ? chat.conversation.created_at : madeAt
   onConversationIdChanged: { Qt.callLater(follow); Qt.callLater(armAgent) }
   // The made chat is listed: the registry holds it from here on.
   onConversationsChanged: {
-    if (madeId !== "" && conversations.some(each => each.id === madeId))
+    if (madeId !== "" && conversations.some(each => each.id === madeId)) {
       madeId = ""
+      madeAt = ""
+    }
   }
   onSocketChanged: Qt.callLater(follow)
   // The server answers again: a chat that could not be read is read again,
@@ -164,6 +173,7 @@ Singleton {
     firstAgent: true
     onCreated: id => {
       root.madeId = id
+      root.madeAt = new Date().toISOString()
       if (root.fresh) {
         root.fresh = false
         root.selectedChat = id
@@ -194,10 +204,12 @@ Singleton {
   // screen named in the header, and the chat of an id as the switcher lists it.
   readonly property var chats: talk.chats
   readonly property string primaryChatId: talk.primaryChat ? talk.primaryChat.id : ""
-  readonly property int chatIndex: Math.max(0, chats.findIndex(each => each.id === conversationId))
+  // Where the chat on screen is among them; -1 for a made chat the registry
+  // has not listed yet, which `chatLabel` numbers after the listed ones.
+  readonly property int chatAt: chats.findIndex(each => each.id === conversationId)
   readonly property string chatLabel: fresh ? "new chat"
-    : madeId !== "" && conversationId === madeId ? "chat " + (chats.length + 1)
-    : conversationId === "" ? "chat" : "chat " + (chatIndex + 1)
+    : conversationId === "" ? "chat"
+    : chatAt >= 0 ? "chat " + (chatAt + 1) : "chat " + (chats.length + 1)
   function chatName(id) {
     const at = chats.findIndex(each => each.id === id)
     if (at < 0)
@@ -214,20 +226,26 @@ Singleton {
       return
     selectedChat = ""
     madeId = ""
+    madeAt = ""
     fresh = true
     focusId = ""
     talk.newChat()
   }
 
-  // Shows the chat `id` of the project, another of the opt-in ones.
+  // Shows the chat `id` of the project, another of the opt-in ones. An id the
+  // person may not write in, or one the registry no longer lists, falls back to
+  // the primary chat rather than opening a conversation that would fail and
+  // close the chat on screen; `follow` opens the fallback.
   function switchChat(id) {
-    if (id === "" || id === conversationId)
+    const picked = Chat.chat(conversations, id)
+    if (!picked.conversation || picked.conversation.id === conversationId)
       return
     fresh = false
     madeId = ""
-    selectedChat = id
+    madeAt = ""
+    selectedChat = picked.conversation.id
     focusId = ""
-    talk.selectChat(id)
+    follow()
   }
 
   // The work in focus, "" for none, and the tab the right panel shows, "" while
