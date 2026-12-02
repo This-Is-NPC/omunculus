@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import "kit/ui"
 
 // Sidebar is the projects, top to bottom: the app's name and the fold, NEW
-// PROJECT, the search by name, the projects in their groups, SETTINGS, and who
-// you are and whether the server answers. Folded, it is one mark per project:
+// PROJECT, the search by name, the projects in their groups, PROJECT SETUP, and
+// who you are and whether the server answers. Folded, it is one mark per project:
 // its first letters, a dot when it needs you or works, the one open filled. A
 // project still being read waits in a group of its own until its group is
 // known.
@@ -136,9 +136,9 @@ Rectangle {
       Layout.leftMargin: Theme.space.inset
       Layout.rightMargin: Theme.space.inset
       Layout.alignment: Qt.AlignLeft
-      text: "SETTINGS"
-      icon: "edit"
-      tip: "the project's configuration"
+      text: "PROJECT SETUP"
+      icon: "info"
+      tip: "the project's setup, read-only"
       reason: Omunculus.project === "" ? "pick a project first" : ""
       onClicked: Omunculus.openSettings()
     }
@@ -178,8 +178,8 @@ Rectangle {
     }
     IconButton {
       Layout.alignment: Qt.AlignHCenter
-      name: "edit"
-      tip: "settings"
+      name: "info"
+      tip: "project setup"
       reason: Omunculus.project === "" ? "pick a project first" : ""
       onClicked: Omunculus.openSettings()
     }

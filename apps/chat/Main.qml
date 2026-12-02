@@ -12,8 +12,10 @@ Rectangle {
 
   // How wide a toast may be.
   readonly property int toastWidth: 340
-  // Whether the settings dialog is on screen, for the harness.
+  // Whether the settings dialog is on screen, and its size, for the harness.
   readonly property alias settingsVisible: settings.visible
+  readonly property alias settingsWidth: settings.width
+  readonly property alias settingsHeight: settings.height
 
   color: Theme.background
   border.color: Theme.line
@@ -114,7 +116,6 @@ Rectangle {
 
   SettingsDialog {
     id: settings
-    onClosed: Omunculus.closeSettings()
   }
   Connections {
     target: Omunculus
@@ -124,6 +125,12 @@ Rectangle {
       else
         settings.close()
     }
+  }
+  // The dialog's own closed signal, listened to beside the kit's handler
+  // rather than replacing it: its hint timer and focus return still run.
+  Connections {
+    target: settings
+    function onClosed() { Omunculus.closeSettings() }
   }
 
   Shortcut { sequence: "Ctrl+B"; enabled: !Omunculus.phone; onActivated: Omunculus.sidebarFolded = !Omunculus.sidebarFolded }
