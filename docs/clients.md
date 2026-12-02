@@ -140,7 +140,7 @@ and the studio ask for `--project`:
 | App | Is |
 | --- | --- |
 | [`apps/console`](console.md) | the window on one project: its conversations, each as threads of its agents' runs with their tool calls and the works they handed down, the progress of its works, and the tree page, its agents as a tree of who handed work to whom with their works and requests; and a board of the works of every project of the registry, by state |
-| [`apps/chat`](chat.md) | your projects by what they need, and one chat with each; the project's works, files, cost and jobs in a panel beside it |
+| [`apps/chat`](chat.md) | your projects by what they need, and a chat with each; its primary chat is the default and another is an explicit choice; the project's works, files, cost and jobs across every readable conversation in a panel beside it |
 | [`apps/mailbox`](mailbox.md) | an e-mail client over every project: a thread is a conversation with one agent of depth 0, and its requests to you are e-mails you reply to |
 | [`apps/studio`](studio.md) | the settings of a project: its flowchart on a canvas, then one item of the config at a time |
 
