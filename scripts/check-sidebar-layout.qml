@@ -132,6 +132,7 @@ ShellRoot {
     // The window's content at the width `screenWidth`, in a window of its own.
     property real screenWidth: 1240
     FloatingWindow {
+      id: screenWin
       implicitWidth: 1240
       implicitHeight: 700
       color: Theme.background
@@ -204,6 +205,46 @@ ShellRoot {
       treeCheck.start()
     }
 
+    // The artifacts view fetches its list with `talk.call`; feed it here so the
+    // FILES tab renders work and file rows and logs no QML warning.
+    function feedArtifacts() {
+      const view = findArtifacts(screenWin.contentItem)
+      if (!view)
+        return false
+      view.items = [{
+        name: "plan.md", kind: "document",
+        versions: [{ version: 1, bytes: 42, at: "2026-11-24T16:49:58Z", by: "concierge", work_id: "11e973e0fbb0d3bb65d378642698d2b1", media_type: "text/markdown" }]
+      }]
+      view.loading = false
+      return true
+    }
+
+    function findArtifacts(item) {
+      if (!item)
+        return null
+      if ("by" in item && "items" in item && "works" in item && "shown" in item)
+        return item
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++) {
+        const found = findArtifacts(kids[i])
+        if (found)
+          return found
+      }
+      return null
+    }
+
+    Timer {
+      id: artifactsFeed
+      interval: 200
+      repeat: true
+      property int tries: 0
+      onTriggered: {
+        tries++
+        if (win.feedArtifacts() || tries > 20)
+          stop()
+      }
+    }
+
     // How many levels the panel's tree has under `list`.
     function levels(list) {
       return list.reduce((deepest, entry) => Math.max(deepest, 1 + win.levels(entry.kids)), 0)
@@ -254,6 +295,10 @@ ShellRoot {
         Omunculus.togglePanel(tabs[0])
       } else if (at <= 5) {
         Omunculus.togglePanel(tabs[at - 2])
+        if (tabs[at - 2] === "files") {
+          artifactsFeed.tries = 0
+          artifactsFeed.start()
+        }
       } else if (at === 6) {
         Omunculus.closePanel()
         resize(900)
