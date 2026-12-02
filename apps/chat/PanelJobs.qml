@@ -12,6 +12,7 @@ import "kit/views"
 // with the words after `/job`.
 Item {
   id: panel
+  objectName: "jobsPanel"
 
   // The job the manage controls act on, by name; "" for none.
   property string manageRef: ""
@@ -19,6 +20,7 @@ Item {
   property bool sending: false
   property string failure: ""
   property var draft: Jobs.blank()
+  readonly property bool formOpen: form.visible
 
   readonly property var jobs: Omunculus.talk.jobs
   readonly property var managed: manageRef !== "" ? jobs.find(manageRef) : null
@@ -67,6 +69,8 @@ Item {
     sending = true
     failure = ""
     const fail = reason => { sending = false; failure = reason }
+    // The server's job channels are api and console only, so a job made here
+    // keeps the kit's console origin; edit and act do the same.
     if (editing)
       jobs.act(draft.name, "edit", Jobs.body(draft, true), () => { sending = false; form.close() }, fail)
     else
@@ -207,8 +211,6 @@ Item {
   // The job form: name, what it runs and sends, when, and where the replies go.
   ModalDialog {
     id: form
-
-    maxWidth: 560
 
     contentItem: DialogPanel {
       dialogOpen: form.visible

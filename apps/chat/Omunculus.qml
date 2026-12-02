@@ -120,8 +120,9 @@ Singleton {
   readonly property string conversationId: chat.conversation ? chat.conversation.id : madeId
   onConversationIdChanged: { Qt.callLater(follow); Qt.callLater(armAgent) }
   onSocketChanged: Qt.callLater(follow)
-  // The server answers again: a chat that could not be read is read again.
-  onConnectedChanged: if (connected) Qt.callLater(follow)
+  // The server answers again: a chat that could not be read is read again,
+  // and read marks that did not answer are asked for.
+  onConnectedChanged: if (connected) { Qt.callLater(follow); Qt.callLater(retryReadMarks) }
 
   // The chat of the project picked, the kit's Conversation on its socket: it
   // is opened once the project's chat is known and closed when the project
@@ -137,6 +138,7 @@ Singleton {
     theme: Theme
     setup: root.setup
     boardSetups: listing.boardSetups
+    registry: listing
     canWrite: root.canWrite
     canCreate: root.chatKnown
     firstAgent: true
@@ -207,10 +209,11 @@ Singleton {
     return requests.filter(request => !known.has(request.id)).concat(talk.requests)
   }
   // The project-wide tree: every readable conversation's works, runs and
-  // requests, by state, as the kit computes it.
+  // requests, by state, as the kit computes it. No `rootAgent`: each
+  // conversation's roots stay its own instead of nesting under the open chat's
+  // front agent.
   property var tree: ({ "needs-you": [], working: [], done: [] })
   property var projectProgress: null
-  property var projectDepths: ({})
   function retree() {
     treeTimer.stop()
     const lanes = {}
@@ -219,10 +222,9 @@ Singleton {
     const result = Tree.projectByState(projectWorks, projectRuns.map(run => talk.runErrors[run.id] ? Object.assign({}, run, { error: talk.runErrors[run.id] }) : run), projectRequests, {
       lanes: lanes, calling: talk.calling, callArgs: talk.callArgs, asked: talk.pendingCalls,
       runStarts: talk.runStarts, journeys: talk.journeys, replies: talk.replies, noted: talk.noted,
-      calls: talk.callsOf, rootAgent: talk.agent || talk.lastAgent, me: me, now: talk.tick
+      calls: talk.callsOf, me: me, now: talk.tick
     })
     projectProgress = result.progress
-    projectDepths = Chat.projectDepths(projectWorks, projectRuns)
     tree = result.groups
   }
   onProjectWorksChanged: treeTimer.restart()
@@ -251,7 +253,9 @@ Singleton {
     }, () => {})
   }
   onPanelTabChanged: if (panelTab === "cost") loadProjectSpend()
+  readonly property alias spendTimerRunning: spendTimer.running
   Timer {
+    id: spendTimer
     interval: 15000
     repeat: true
     running: root.panelTab === "cost" && root.project !== ""
@@ -279,19 +283,28 @@ Singleton {
   // Marks every conversation of the project read up to the sequence the
   // registry has summarized, so the sidebar stops treating it as new. The
   // server write keeps the marks locally and publishes no event, so no
-  // summary or work turns stale.
+  // summary or work turns stale. The guard keeps a local mark update from
+  // re-entering this through `settle()` while the loop is still running.
+  property bool marking: false
   function markProjectRead(id) {
+    if (marking)
+      return
     const place = listing.boardProjects.find(each => each.id === id)
     if (!place)
       return
-    const marks = listing.boardReadMarks[id] || {}
-    for (const conversation of listing.boardConversations[id] || []) {
-      const summary = listing.summaries[conversation.id]
-      const sequence = summary ? (summary.sequence || 0) : 0
-      const read = marks[conversation.id]
-      const marked = read && read.read_sequence !== undefined ? Number(read.read_sequence) : 0
-      if (sequence > marked)
-        listing.markRead(place, conversation.id, sequence, "")
+    marking = true
+    try {
+      const marks = listing.boardReadMarks[id] || {}
+      for (const conversation of listing.boardConversations[id] || []) {
+        const summary = listing.summaries[conversation.id]
+        const sequence = summary ? (summary.sequence || 0) : 0
+        const read = marks[conversation.id]
+        const marked = read && read.read_sequence !== undefined ? Number(read.read_sequence) : 0
+        if (sequence > marked)
+          listing.markRead(place, conversation.id, sequence, "")
+      }
+    } finally {
+      marking = false
     }
   }
 
@@ -306,6 +319,13 @@ Singleton {
     }
     if (current && current.unread)
       markProjectRead(project)
+  }
+
+  // A project whose read marks could not be read is asked again; until one
+  // answers, `boardReadMarks` has no entry for it.
+  readonly property bool readMarksMissing: listing.boardProjects.some(each => listing.boardReadMarks[each.id] === undefined)
+  function retryReadMarks() {
+    listing.boardProjects.filter(each => listing.boardReadMarks[each.id] === undefined).forEach(each => listing.loadReadMarks(each))
   }
 
   function loadCapabilities(id) {
@@ -323,14 +343,16 @@ Singleton {
   }
 
   Timer { interval: 60000; repeat: true; running: true; onTriggered: root.now = Date.now() }
-  // A project that did not answer is asked again, and its capabilities.
+  // A project that did not answer is asked again, its capabilities, and the
+  // read marks that could not be read.
   Timer {
     interval: 15000
     repeat: true
-    running: Object.keys(listing.unreachable).length > 0 || Object.keys(unreadable).length > 0
+    running: Object.keys(listing.unreachable).length > 0 || Object.keys(unreadable).length > 0 || root.readMarksMissing
     onTriggered: {
       listing.boardProjects.filter(each => listing.unreachable[each.id]).forEach(each => listing.loadBoardConversations(each, true))
       Object.keys(unreadable).forEach(id => root.loadCapabilities(id))
+      root.retryReadMarks()
     }
   }
 }
