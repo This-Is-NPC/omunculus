@@ -85,7 +85,7 @@ defmodule Omunculus.Tools.Assemble do
         work_section(view["work"]) ++
         comment_section(view["comments"]) ++
         last_run_section(view["last_run"] || view["opener"], name, args) ++
-        conversation_section(session, view["chat"], limit) ++
+        conversation_section(session, view["chat"], view["summaries"], limit) ++
         answered_section(session, view, limit) ++
         news
 
@@ -243,27 +243,69 @@ defmodule Omunculus.Tools.Assemble do
 
   # What the person and the agent said in the conversation, for a run
   # without a work whose session starts over: the agent's last reply that
-  # called no tool, not the notes it wrote beside its calls.
-  defp conversation_section(nil, [_ | _] = runs, limit) do
-    exchanges =
-      for run <- runs, run.message do
-        answer =
-          run.events
-          |> Enum.filter(&(&1.type == "model"))
-          |> Enum.map(&Record.answer(&1.body))
-          |> Enum.reject(&(String.trim(&1) == ""))
-          |> List.last()
+  # called no tool, not the notes it wrote beside its calls. When committed
+  # summary nodes exist, cold starts inject bounded tree summaries plus recent
+  # raw turns.
+  defp conversation_section(nil, runs, summaries, limit) do
+    summary_lines = summary_lines(summaries || [])
+    raw = raw_exchanges(runs || [])
 
-        "- person: #{run.message.body}" <> if(answer, do: "\n- you: #{answer}", else: "")
-      end
+    cond do
+      summary_lines == [] and raw == [] ->
+        []
 
-    case newest(exchanges, limit) do
-      [] -> []
-      kept -> ["## Conversation\n" <> Enum.join(kept, "\n")]
+      summary_lines == [] ->
+        case newest(raw, limit) do
+          [] -> []
+          kept -> ["## Conversation\n" <> Enum.join(kept, "\n")]
+        end
+
+      true ->
+        recent =
+          case limit do
+            nil -> raw
+            limit -> newest(raw, max(div(limit, 2), 1))
+          end
+
+        summary_block = "## Conversation summaries\n" <> Enum.join(summary_lines, "\n")
+
+        block =
+          case newest(recent, remaining(limit, summary_block)) do
+            [] -> summary_block
+            kept -> summary_block <> "\n\n## Recent conversation\n" <> Enum.join(kept, "\n")
+          end
+
+        [fit_block(block, limit)]
     end
   end
 
-  defp conversation_section(_session, _runs, _limit), do: []
+  defp conversation_section(_session, _runs, _summaries, _limit), do: []
+
+  defp raw_exchanges(runs) do
+    for run <- runs, run.message do
+      answer =
+        run.events
+        |> Enum.filter(&(&1.type == "model"))
+        |> Enum.map(&Record.answer(&1.body))
+        |> Enum.reject(&(String.trim(&1) == ""))
+        |> List.last()
+
+      "- person: #{run.message.body}" <> if(answer, do: "\n- you: #{answer}", else: "")
+    end
+  end
+
+  defp summary_lines(summaries) do
+    summaries
+    |> Enum.sort_by(&{&1["lo"] || 0, &1["hi"] || 0})
+    |> Enum.map(fn s -> "- [#{s["lo"]}..#{s["hi"]}] #{s["summary"]}" end)
+  end
+
+  defp remaining(nil, _block), do: nil
+  defp remaining(limit, block), do: max(limit - byte_size(block) - 2, 0)
+
+  defp fit_block(block, nil), do: block
+  defp fit_block(block, limit) when byte_size(block) <= limit, do: block
+  defp fit_block(block, limit), do: String.slice(block, 0, max(limit, 0))
 
   # The requests this agent raised in the conversation that were answered,
   # for a run without a work whose session starts over: a proposal the

@@ -264,6 +264,18 @@ defmodule Omunculus.Tool.Views do
     with :ok <- only_keys(table, []), do: {:ok, %{spec | from: ["run"]}}
   end
 
+  defp source_spec("history", table, spec) do
+    with :ok <- only_keys(table, []), do: {:ok, %{spec | from: ["run"]}}
+  end
+
+  defp source_spec("summaries", table, spec) do
+    with :ok <- only_keys(table, []), do: {:ok, %{spec | from: ["run"]}}
+  end
+
+  defp source_spec("summary_nodes", table, spec) do
+    with :ok <- only_keys(table, []), do: {:ok, %{spec | from: ["run"]}}
+  end
+
   defp source_spec(source, table, spec) when source in @computed do
     with :ok <- only_keys(table, []), do: {:ok, spec}
   end
@@ -310,7 +322,7 @@ defmodule Omunculus.Tool.Views do
     do: anchors_within(spec, from, ["work"])
 
   defp check_anchors(%{source: source} = spec)
-       when source in ~w(runs events prompts memories jobs log),
+       when source in ~w(runs events prompts memories jobs log history summaries summary_nodes),
        do: {:ok, spec}
 
   defp check_anchors(%{from: []} = spec), do: {:ok, spec}
@@ -498,6 +510,24 @@ defmodule Omunculus.Tool.Views do
 
   defp read_from(conn, %{source: "memories"}, _anchor, id, _scope),
     do: Store.memories(conn, id)
+
+  defp read_from(conn, %{source: "history"}, _anchor, id, _scope) do
+    with {:ok, run} <- Store.view(conn, "run", id) do
+      if run, do: Store.conversation_history(conn, run.conversation_id), else: {:ok, []}
+    end
+  end
+
+  defp read_from(conn, %{source: "summaries"}, _anchor, id, _scope) do
+    with {:ok, run} <- Store.view(conn, "run", id) do
+      if run, do: Store.conversation_summaries(conn, run.conversation_id), else: {:ok, []}
+    end
+  end
+
+  defp read_from(conn, %{source: "summary_nodes"}, _anchor, id, _scope) do
+    with {:ok, run} <- Store.view(conn, "run", id) do
+      if run, do: Store.conversation_summary_nodes(conn, run.conversation_id), else: {:ok, []}
+    end
+  end
 
   defp read_from(conn, %{source: "requests", relation: "answered"}, _anchor, id, _scope),
     do: Store.answered_requests(conn, id)

@@ -1,0 +1,14 @@
+name = "nap"
+kind = "tool"
+triggers = ["model"]
+description = "Enqueues hierarchical conversation-memory summarization for the current conversation. Nap folds older turns into committed summary nodes in the background."
+tags = ["memory"]
+groups = ["memory"]
+module = "Omunculus.Tools.Nap"
+
+[parameters]
+type = "object"
+required = []
+
+[parameters.properties.conversation_id]
+type = "string"

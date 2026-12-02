@@ -1,0 +1,45 @@
+name = "history_search"
+kind = "tool"
+triggers = ["model"]
+description = "Searches conversation history events and committed summaries by words and filters. Use recall for memory entries; use history_search for conversation history."
+tags = ["memory", "history"]
+groups = ["memory"]
+module = "Omunculus.Tools.HistorySearch"
+
+[parameters]
+type = "object"
+required = []
+
+[parameters.properties.query]
+type = "string"
+
+[parameters.properties.conversation_id]
+type = "string"
+
+[parameters.properties.work_id]
+type = "string"
+
+[parameters.properties.from_sequence]
+type = "integer"
+
+[parameters.properties.to_sequence]
+type = "integer"
+
+[parameters.properties.from_at]
+type = "string"
+
+[parameters.properties.to_at]
+type = "string"
+
+[parameters.properties.kinds]
+type = "array"
+
+[parameters.properties.kinds.items]
+type = "string"
+
+[parameters.properties.limit]
+type = "integer"
+minimum = 1
+
+[views.history]
+source = "history"

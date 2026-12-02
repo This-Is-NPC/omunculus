@@ -1,0 +1,23 @@
+name = "zoom"
+kind = "tool"
+triggers = ["model"]
+description = "Expands a committed conversation summary range [lo..hi] into child summary nodes or raw conversation entries."
+tags = ["memory"]
+groups = ["memory"]
+module = "Omunculus.Tools.Zoom"
+
+[parameters]
+type = "object"
+required = ["lo", "hi"]
+
+[parameters.properties.lo]
+type = "integer"
+
+[parameters.properties.hi]
+type = "integer"
+
+[views.summary_nodes]
+source = "summary_nodes"
+
+[views.history]
+source = "history"
