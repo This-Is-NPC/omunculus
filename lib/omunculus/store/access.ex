@@ -238,22 +238,45 @@ defmodule Omunculus.Store.Access do
     event.conversation_id in ids
   end
 
-  defp project_event?(project, config, principal, _ids, job_conversations, %{type: type} = event)
+  defp project_event?(project, config, principal, ids, job_conversations, %{type: type} = event)
        when type in ["job", "job_fire"] do
     case Jason.decode(event.body) do
       {:ok, body} ->
-        case Map.fetch(job_conversations, body["id"]) do
-          {:ok, conversation_id} ->
-            check(project.conn, config.access, principal, "job.read", conversation_id) == :ok
-
-          :error ->
-            false
+        with {:ok, conversation_id} <- Map.fetch(job_conversations, body["id"]),
+             true <-
+               check(project.conn, config.access, principal, "job.read", conversation_id) == :ok,
+             true <- readable_event_refs?(body, type, ids) do
+          true
+        else
+          _ -> false
         end
 
       _ ->
         false
     end
   end
+
+  # Job events carry conversation ids in their body; a principal must be able to
+  # read every referenced conversation to receive the frame.
+  defp readable_event_refs?(body, "job", ids) do
+    refs =
+      [body["conversation_id"]]
+      |> maybe_add_ref(body["fields"])
+      |> Enum.reject(&is_nil/1)
+      |> Enum.uniq()
+
+    Enum.all?(refs, &(&1 in ids))
+  end
+
+  defp readable_event_refs?(body, "job_fire", ids) do
+    case body["conversation_id"] do
+      nil -> true
+      conversation_id -> conversation_id in ids
+    end
+  end
+
+  defp maybe_add_ref(refs, %{"conversation_id" => conversation_id}), do: refs ++ [conversation_id]
+  defp maybe_add_ref(refs, _), do: refs
 
   # Job conversation ids are stable; `conversation_id = nil` means the job is
   # project-wide and job.read is checked at project scope.
