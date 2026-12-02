@@ -189,4 +189,16 @@ defmodule Omunculus.GuiThreadTest do
                script
              )
   end
+
+  test "team exchange rows are hidden unless exchanges are shown" do
+    script = """
+    const check = (got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw Error(JSON.stringify(got) + " != " + JSON.stringify(want)); };
+    const rows = [{kind: "work", key: "w"}, {kind: "team", key: "t"}, {kind: "ask", key: "a"}, {kind: "entry", key: "e"}];
+    check(ThreadRows.exchanges(rows, false).map(row => row.key), ["w", "a", "e"]);
+    check(ThreadRows.exchanges(rows, undefined).map(row => row.key), ["w", "a", "e"]);
+    check(ThreadRows.exchanges(rows, true).map(row => row.key), ["w", "t", "a", "e"]);
+    """
+
+    assert {"", 0} = Omunculus.GuiModules.run(["Time", "Chat", "ThreadRows"], script)
+  end
 end
