@@ -316,6 +316,21 @@ ShellRoot {
       return null
     }
 
+    // A TreeOutline inside `item`, found by what only it holds.
+    function findTreeOutline(item) {
+      if (!item)
+        return null
+      if ("roots" in item && "folds" in item && "picked" in item && "opened" in item)
+        return item
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++) {
+        const found = findTreeOutline(kids[i])
+        if (found)
+          return found
+      }
+      return null
+    }
+
     // The kit's ThreadView, found by what only it holds.
     function findThreadView(item) {
       if (!item)
@@ -736,6 +751,24 @@ ShellRoot {
         if (Omunculus.tree.done.length <= 3) {
           win.faults++
           console.log("FAULT DONE does not hold more than its latest few:", Omunculus.tree.done.length)
+        }
+        // Clicking the open icon on a TreeOutline row emits `opened`, which must focus the work.
+        const outline = win.findTreeOutline(panel)
+        if (!outline) {
+          win.faults++
+          console.log("FAULT no TreeOutline inside panelTree")
+        } else {
+          const targetWork = "54d8ffc366906c5bac88b87213c009d8"
+          outline.opened(targetWork)
+          if (Omunculus.focusId !== targetWork) {
+            win.faults++
+            console.log("FAULT PanelTree ignored TreeOutline.opened:", Omunculus.focusId)
+          }
+          outline.opened(targetWork)
+          if (Omunculus.focusId !== "") {
+            win.faults++
+            console.log("FAULT PanelTree did not toggle focus on second TreeOutline.opened:", Omunculus.focusId)
+          }
         }
         Omunculus.doneAll = true
       } else if (at === 30) {

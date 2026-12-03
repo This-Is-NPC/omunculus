@@ -71,6 +71,7 @@ ScrollPage {
           roots: group.shown.map(entry => entry.work)
           picked: Omunculus.focusId
           onChosen: work => Omunculus.focusWork(work)
+          onOpened: work => Omunculus.focusWork(work)
         }
         Chip {
           visible: group.modelData.key === "done" && group.entries.length > page.latest
