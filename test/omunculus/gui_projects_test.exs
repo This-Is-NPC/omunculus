@@ -154,6 +154,21 @@ defmodule Omunculus.GuiProjectsTest do
     """)
   end
 
+  test "sequenceOf decodes url-safe 64-bit cursors without atob" do
+    run!("""
+    check(Projects.sequenceOf("") === 0 && Projects.sequenceOf(null) === 0, "empty");
+    check(Projects.sequenceOf("AAAAAAAAAAA") === 0, "zero");
+    check(Projects.sequenceOf("AAAAAAAAAAU") === 5, "five");
+    check(Projects.sequenceOf("AAAAAAAAAHk") === 121, "fixture cursor");
+    check(Projects.sequenceOf("AAAAAAAAAHk=") === 121, "padded cursor");
+    check(Projects.sequenceOf("AAAAAQAAAAA") === 4294967296, "above 32-bit");
+    check(Projects.sequenceOf("AAAAAAAA-_8") === 64511, "url-safe chars");
+    check(Projects.sequenceOf("not!valid") === 0 && Projects.sequenceOf("A") === 0, "invalid");
+    const summarized = Projects.summary({cursor: "AAAAAAAAAHk", prompts: [], runs: [], works: [], requests: []}, "", null);
+    check(summarized.sequence === 121, "summary sequence " + summarized.sequence);
+    """)
+  end
+
   test "state: not started, needs you over working, done, idle, unread" do
     run!("""
     const s = fields => Object.assign({started: true, running: 0, waiting: 0, finished: false}, fields);

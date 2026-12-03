@@ -56,24 +56,6 @@ ShellRoot {
       return base
     }
 
-    // The sequence of a base64 cursor, as Projects.sequenceOf reads it; the
-    // harness decodes it itself because not every QML engine has `atob`.
-    function cursorSequence(cursor) {
-      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-      const text = String(cursor || "").replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "")
-      const bytes = []
-      for (let at = 0; at < text.length; at += 4) {
-        const chunk = [0, 1, 2, 3].map(offset => Math.max(0, chars.indexOf(text[at + offset] || "A")))
-        const value = (chunk[0] << 18) | (chunk[1] << 12) | (chunk[2] << 6) | chunk[3]
-        bytes.push((value >> 16) & 255, (value >> 8) & 255, value & 255)
-      }
-      bytes.length = Math.floor(text.length * 3 / 4)
-      let value = 0
-      for (const byte of bytes)
-        value = value * 256 + byte
-      return value
-    }
-
     function works(kind, id) {
       const made = (state, stage) => ({ id: id + state, state: state, updated_at: "2026-11-24T11:00:00Z", title: "Menu update", stage: stage, assignee: "project-manager" })
       if (kind === "stuck") return [made("broken", "build")]
@@ -226,8 +208,12 @@ ShellRoot {
     function depth() {
       const snapshot = JSON.parse(snapshotFile.text())
       const registry = Omunculus.registry
-      const sequence = Math.max(1, cursorSequence(snapshot.cursor))
-      const snap = Object.assign(Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }), { sequence: sequence })
+      const snap = Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" })
+      if (!snap.sequence || snap.sequence <= 0) {
+        faults++
+        console.log("FAULT Projects.summary did not decode snapshot cursor in QML:", snapshot.cursor, snap.sequence)
+      }
+      const sequence = Math.max(1, snap.sequence || 0)
       registry.boardProjects = [{ id: depthId, socket: "/none/" + depthId }, { id: otherId, socket: "/none/" + otherId }]
       registry.boardConversations = {
         [depthId]: [snapshot.conversation],
@@ -423,7 +409,7 @@ ShellRoot {
       interval: 400
       onTriggered: {
         const snapshot = JSON.parse(snapshotFile.text())
-        const snap = Object.assign(Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" }), { sequence: Math.max(1, win.cursorSequence(snapshot.cursor)) })
+        const snap = Projects.summary(snapshot, "", { kind: "human", issuer: "local", subject: "person" })
         const groups = Object.values(Omunculus.tree)
         const deepest = groups.reduce((most, list) => Math.max(most, win.levels(list)), 0)
         const talk = Omunculus.talk
@@ -785,6 +771,23 @@ ShellRoot {
         if (Omunculus.settingsOpen || phoneSettings.visible) {
           win.faults++
           console.log("FAULT closing the dialog did not reach the state:", Omunculus.settingsOpen, phoneSettings.visible)
+        }
+        // A newly created conversation in a previously empty project (no prior
+        // read marks) gets marked read once its summary arrives while open.
+        Omunculus.pick(win.noChatId)
+        const registry = Omunculus.registry
+        registry.boardReadMarks = Object.assign({}, registry.boardReadMarks, { [win.noChatId]: {} })
+        registry.boardConversations = Object.assign({}, registry.boardConversations, {
+          [win.noChatId]: [{ id: "c-no-chat-mark", created_at: "2026-11-25T11:00:00Z" }]
+        })
+        registry.summaries = Object.assign({}, registry.summaries, {
+          "c-no-chat-mark": Object.assign(summary("quiet"), { sequence: 7 })
+        })
+      } else if (at === 36) {
+        const createdMark = (Omunculus.registry.boardReadMarks[win.noChatId] || {})["c-no-chat-mark"]
+        if (!createdMark || Number(createdMark.read_sequence) !== 7) {
+          win.faults++
+          console.log("FAULT newly created conversation in empty project was not marked read:", JSON.stringify(Omunculus.registry.boardReadMarks[win.noChatId]))
         }
       }
     }

@@ -158,11 +158,15 @@ QtObject {
 
   // Reads the server-side per-principal read marks. A read mark is plain SQL
   // on the server, so loading or writing one never marks anything stale.
+  // Keeps any newer local mark in place so an in-flight load cannot regress an
+  // optimistic write.
   function loadReadMarks(place) {
     http.call(place.socket, "GET", "/v1/projects/" + place.id + "/read-marks", null, false, data => {
-      const marks = {}
-      for (const mark of data.items)
-        marks[mark.conversation_id] = mark
+      const marks = Object.assign({}, boardReadMarks[place.id] || {})
+      for (const mark of data.items) {
+        const current = marks[mark.conversation_id]
+        marks[mark.conversation_id] = current && (Number(current.read_sequence) || 0) > (Number(mark.read_sequence) || 0) ? current : mark
+      }
       keep("boardReadMarks", place.id, marks)
     }, () => {})
   }
