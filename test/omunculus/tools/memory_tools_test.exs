@@ -185,6 +185,42 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     }
   end
 
+  defp commit_summary_nodes(conn, specs) do
+    cid = insert_conversation(conn)
+    now = Events.now()
+
+    :ok =
+      Query.insert(conn, :runs, %{
+        id: "run-hydrate",
+        conversation_id: cid,
+        agent: "memory",
+        depth: "0",
+        status: "done",
+        tools: "[]",
+        started_at: now,
+        finished_at: now
+      })
+
+    Enum.reduce(specs, nil, fn spec, expected_hi ->
+      node =
+        summary_node(
+          spec[:id] || Id.new(),
+          cid,
+          spec[:version] || "nap-v1",
+          spec[:summary] || "summary #{spec.lo}-#{spec.hi}",
+          spec[:created_at] || now,
+          spec.lo,
+          spec.hi
+        )
+
+      assert {:ok, {:committed, _}} = Summaries.commit(conn, node, expected_hi)
+      {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
+      cursor.committed_hi
+    end)
+
+    cid
+  end
+
   test "nap records model usage and commits cursor with CAS", %{conn: conn} do
     cid = insert_conversation(conn)
     seed_events(conn, cid, 12)
@@ -350,6 +386,104 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     assert second["lo"] == 3
     assert second["hi"] == 4
     assert second["summary"] == "other summary"
+  end
+
+  test "summary cover keeps endpoint-sharing ranges without dropping earlier events", %{
+    conn: conn
+  } do
+    cid = commit_summary_nodes(conn, [%{id: "n1", lo: 1, hi: 4}, %{id: "n2", lo: 4, hi: 10}])
+
+    assert {:ok, [first, second] = summaries} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert {first["id"], first["lo"], first["hi"]} == {"n1", 1, 4}
+    assert {second["id"], second["lo"], second["hi"]} == {"n2", 4, 10}
+
+    assembled =
+      Assemble.run(%{
+        name: "assemble",
+        args: %{"text" => "sys"},
+        view: %{"catalog" => [], "chat" => [], "summaries" => summaries}
+      })
+
+    assert assembled["output"] =~
+             "## Conversation summaries\n- [1..4] summary 1-4\n- [4..10] summary 4-10"
+  end
+
+  test "summary cover keeps partially overlapping ranges to cover all committed events", %{
+    conn: conn
+  } do
+    cid = commit_summary_nodes(conn, [%{id: "n1", lo: 1, hi: 5}, %{id: "n2", lo: 3, hi: 10}])
+
+    assert {:ok, [first, second]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert {first["id"], first["lo"], first["hi"]} == {"n1", 1, 5}
+    assert {second["id"], second["lo"], second["hi"]} == {"n2", 3, 10}
+  end
+
+  test "summary cover skips subsumed child ranges when a wider node covers them", %{conn: conn} do
+    cid =
+      commit_summary_nodes(conn, [
+        %{id: "wide", lo: 1, hi: 10},
+        %{id: "left", lo: 1, hi: 4},
+        %{id: "right", lo: 4, hi: 10}
+      ])
+
+    assert {:ok, [only]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert {only["id"], only["lo"], only["hi"]} == {"wide", 1, 10}
+  end
+
+  test "summary cover skips a redundant bridge range across adjacent covered intervals", %{
+    conn: conn
+  } do
+    cid =
+      commit_summary_nodes(conn, [
+        %{id: "left", lo: 1, hi: 5},
+        %{id: "right", lo: 6, hi: 10},
+        %{id: "bridge", lo: 4, hi: 7}
+      ])
+
+    assert {:ok, [first, second]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert {first["id"], first["lo"], first["hi"]} == {"left", 1, 5}
+    assert {second["id"], second["lo"], second["hi"]} == {"right", 6, 10}
+  end
+
+  test "summary cover picks newest created_at for duplicate ranges", %{conn: conn} do
+    cid =
+      commit_summary_nodes(conn, [
+        %{
+          id: "a-old",
+          lo: 1,
+          hi: 4,
+          version: "nap-v1",
+          summary: "old",
+          created_at: "2026-01-01T00:00:00Z"
+        },
+        %{
+          id: "z-new",
+          lo: 1,
+          hi: 4,
+          version: "nap-v2",
+          summary: "new",
+          created_at: "2026-01-02T00:00:00Z"
+        }
+      ])
+
+    assert {:ok, [only]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert only["id"] == "z-new"
+    assert only["summary"] == "new"
+  end
+
+  test "summary cover handles huge sequence ranges in interval time", %{conn: conn} do
+    cid =
+      commit_summary_nodes(conn, [
+        %{id: "huge-1", lo: 1, hi: 1_000_000_000},
+        %{id: "huge-2", lo: 1_000_000_000, hi: 2_000_000_000}
+      ])
+
+    {elapsed_us, {:ok, [first, second]}} =
+      :timer.tc(fn -> Omunculus.Store.conversation_summaries(conn, cid) end)
+
+    assert {first["id"], first["lo"], first["hi"]} == {"huge-1", 1, 1_000_000_000}
+    assert {second["id"], second["lo"], second["hi"]} == {"huge-2", 1_000_000_000, 2_000_000_000}
+    assert elapsed_us < 1_000_000
   end
 
   test "zoom expands a summary range into child nodes or raw entries", %{conn: conn} do
