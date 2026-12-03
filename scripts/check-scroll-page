@@ -15,8 +15,9 @@ chmod 700 "$tmp/run"
 ln -s "$root/apps/kit" "$tmp/app/kit"
 cp "$root/scripts/check-scroll-page.qml" "$tmp/app/shell.qml"
 
-XDG_RUNTIME_DIR=$tmp/run XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state XDG_CACHE_HOME=$tmp/cache \
-  QT_QPA_PLATFORM=offscreen OMUNCULUS_SOCKET= NO_COLOR=1 \
+MISE_STATE_DIR="${MISE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/mise}" \
+  XDG_RUNTIME_DIR=$tmp/run XDG_CONFIG_HOME=$tmp/config XDG_STATE_HOME=$tmp/state XDG_CACHE_HOME=$tmp/cache \
+  QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= OMUNCULUS_SOCKET= NO_COLOR=1 \
   timeout 30 quickshell --no-color --path "$tmp/app" >"$tmp/log" 2>&1 || true
 
 result=$(grep -o 'RESULT [0-9-]* [0-9-]* [a-z]*' "$tmp/log" || true)
