@@ -241,9 +241,13 @@ defmodule Omunculus.Store.View do
            Query.all(
              conn,
              """
-             SELECT id, sequence, type, conversation_id, work_id, run_id, body, at
-             FROM events WHERE conversation_id = ?
-             ORDER BY sequence
+             SELECT e.id, e.sequence, e.type, e.conversation_id, e.work_id, e.run_id, e.body, e.at
+             FROM events e
+             LEFT JOIN runs r ON r.id = e.run_id
+             WHERE e.conversation_id = ?
+               AND COALESCE(r.via, '') != 'nap'
+               AND NOT (COALESCE(e.actor_kind, '') = 'agent' AND COALESCE(e.actor_id, '') = 'memory')
+             ORDER BY e.sequence
              """,
              [conversation_id]
            ),

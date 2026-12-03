@@ -450,4 +450,19 @@ defmodule Omunculus.GuiProgressTest do
     check(Phrases.said("delegate", {title: "x"}) === "Handed work down", "tool as a verb", 0);
     """)
   end
+
+  test "internal nap/memory runs do not appear as working agents or mask failures" do
+    run!("""
+    const napOpen = {id: "r_nap", agent: "memory", via: "nap", depth: "0", work_id: null, status: "open"};
+    const napDone = {id: "r_nap2", agent: "memory", via: "nap", depth: "0", work_id: null, status: "done"};
+    const idleWithNap = Progress.build({me: human, works: [], lanes: {}, journeys: {}, runs: [napOpen], requests: [], rootAgent: "concierge", now: 2000});
+    check(idleWithNap.state === "idle", "open nap is idle", idleWithNap.state);
+    check(idleWithNap.agents.length === 0 && idleWithNap.counts.agents === 0, "memory excluded from team agents", idleWithNap.agents);
+    check(Progress.live(idleWithNap, "", "concierge") === null, "no live indicator for nap", idleWithNap.now);
+    const failedRun = {id: "r_fail", agent: "concierge", depth: "0", work_id: null, status: "done", error: "boom"};
+    const afterNap = Progress.build({me: human, works: [], lanes: {}, journeys: {}, runs: [failedRun, napDone], requests: [], rootAgent: "concierge", now: 2000});
+    check(afterNap.state === "failed", "completed nap does not hide failed run", afterNap.state);
+    check(afterNap.agents.join() === "concierge", "only real agents listed", afterNap.agents);
+    """)
+  end
 end

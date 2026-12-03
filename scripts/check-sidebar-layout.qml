@@ -431,6 +431,22 @@ ShellRoot {
           win.faults++
           console.log("FAULT the events did not reach the chat: entries", talk.thread("").count, "jobs", talk.jobs.items.length)
         }
+        // Internal `agent:memory` / `via: "nap"` compaction events must never
+        // render as visible bubbles in the main chat thread.
+        const beforeNap = talk.thread("").count
+        talk.handle({
+          cursor: "nap-test-model", type: "model", run_id: "r-nap-test", work_id: null,
+          at: "2026-11-24T12:00:00Z", actor: { kind: "agent", id: "memory" },
+          body: { content: "Internal summary text", usage: { input_tokens: 10, output_tokens: 5 } }
+        })
+        talk.handle({
+          cursor: "nap-test-end", type: "end-run", run_id: "r-nap-test", work_id: null,
+          at: "2026-11-24T12:00:01Z", actor: { kind: "harness" }, body: {}
+        })
+        if (talk.thread("").count !== beforeNap) {
+          win.faults++
+          console.log("FAULT internal memory compaction event rendered in chat thread:", beforeNap, "->", talk.thread("").count)
+        }
         if (!Omunculus.talk.progress || Omunculus.talk.works.length !== snapshot.works.length || Omunculus.talk.prompts.length !== snapshot.prompts.length
             || Omunculus.talk.runs.length !== snapshot.runs.length || deepest < 2 || !Omunculus.projectProgress) {
           win.faults++

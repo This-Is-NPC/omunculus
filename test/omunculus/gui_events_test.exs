@@ -173,4 +173,20 @@ defmodule Omunculus.GuiEventsTest do
     says("model", {usage: {}}, "sales", "had nothing to add");
     """)
   end
+
+  test "internal nap/memory runs and events are flagged so chat threads never render them" do
+    run!("""
+    check(Events.internalRun({id: "r1", via: "nap", agent: "memory"}), "nap memory run", 0);
+    check(Events.internalRun({id: "r2", via: "nap", agent: "summarizer"}), "nap via run", 0);
+    check(Events.internalRun({id: "r3", via: null, agent: "memory"}), "memory agent run", 0);
+    check(!Events.internalRun({id: "r4", via: "prompt", agent: "concierge"}), "normal run", 0);
+    check(!Events.internalRun(null), "null run", 0);
+    const known = {r_nap: true};
+    check(Events.internalEvent({type: "model", run_id: "r_mem", actor: {kind: "agent", id: "memory"}, body: {content: "Summary"}}, {}), "agent:memory model event", 0);
+    check(Events.internalEvent({type: "end-run", run_id: "r_nap", actor: {kind: "harness"}, body: {}}, known), "end-run of internal run", 0);
+    check(Events.internalEvent({type: "start-run", run_id: "r_start", actor: {kind: "harness"}, body: {agent: "memory"}}, {}), "start-run for memory", 0);
+    check(!Events.internalEvent({type: "model", run_id: "r_ok", actor: {kind: "agent", id: "concierge"}, body: {content: "Hi"}}, known), "concierge reply is user-facing", 0);
+    check(!Events.internalEvent({type: "prompt", actor: human, body: {message: "Hello"}}, known), "prompt is user-facing", 0);
+    """)
+  end
 end
