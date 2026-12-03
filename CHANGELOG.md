@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.5.0](https://github.com/This-Is-NPC/omunculus/compare/v0.4.0...v0.5.0) (2026-12-03)
+
+
+### Features
+
+* **chat:** add the app's shell and project sidebar ([4f06452](https://github.com/This-Is-NPC/omunculus/commit/4f06452cd069a241bca7b96e999441a5ca1dc43a))
+* **chat:** draw the project's thread ([ca2b315](https://github.com/This-Is-NPC/omunculus/commit/ca2b315b5d803c881a961c0fcdea088e90186d6f))
+* **chat:** fill the right panel ([f76e6f8](https://github.com/This-Is-NPC/omunculus/commit/f76e6f8c2ba20f1035af135697b5dd575d1c6d4c))
+* **chat:** make the project setup read-only ([51eb3b6](https://github.com/This-Is-NPC/omunculus/commit/51eb3b6592ed9fd9f0d73e9542239a48f8d7dc94))
+* **chat:** open the project configuration ([ba3ee0c](https://github.com/This-Is-NPC/omunculus/commit/ba3ee0c2a12d20eb2b963ac6e7d1d1a84b9768ee))
+* **chat:** show project-wide server state ([3c8d2a6](https://github.com/This-Is-NPC/omunculus/commit/3c8d2a66b714178f0624c416513c3ff40baff6bb))
+* **chat:** switch chats and iterate on works ([264b51b](https://github.com/This-Is-NPC/omunculus/commit/264b51bca40960e27855ae33d508578afaad4a62))
+* **kit:** add exchange toggle path ([64712be](https://github.com/This-Is-NPC/omunculus/commit/64712bec021be1e2b14f5ade521b322f814187bf))
+* **kit:** add opt-in multi-chat model ([7f785e3](https://github.com/This-Is-NPC/omunculus/commit/7f785e3b19a5ae56d83a1eb6abb78ff522304b52))
+* **kit:** add project-wide artifact and cost views ([2f60c0e](https://github.com/This-Is-NPC/omunculus/commit/2f60c0e39ea1d07b9a0fe44ee778e0945df84842))
+* **kit:** add the chat app's project and work rules ([9587a29](https://github.com/This-Is-NPC/omunculus/commit/9587a29a08e81f94c8d8d11149254464674633f5))
+* **kit:** show work iteration focus in composer ([bf4e41f](https://github.com/This-Is-NPC/omunculus/commit/bf4e41f9b5ab00f5531a409fb6674bb1c4b12a8e))
+* **kit:** sync read marks and project aggregates ([fb1d56f](https://github.com/This-Is-NPC/omunculus/commit/fb1d56f2b07b99a621934d23b7214806d3d01154))
+* **packs:** add the standard pack and preset ([b6794e4](https://github.com/This-Is-NPC/omunculus/commit/b6794e41fa5519c4fee972a301a06eaef815268f))
+* **server:** add read marks and project aggregates ([3919641](https://github.com/This-Is-NPC/omunculus/commit/3919641dd83af9072a8ff3cc9adda504c212efd2))
+* **store:** add hierarchical summary storage ([d2de288](https://github.com/This-Is-NPC/omunculus/commit/d2de288408026e6e9c6b4b4b3372ac1ca98115ae))
+* **store:** add reply gate and done iteration ([f4c8604](https://github.com/This-Is-NPC/omunculus/commit/f4c86048df2f91011c859ce871c8972d7e9b5b4e))
+* **tools:** add hierarchical conversation memory tools ([20e42be](https://github.com/This-Is-NPC/omunculus/commit/20e42becfac41cee6c0e7321d3ab009dfb620ae4))
+
+
+### Bug Fixes
+
+* **chat:** avoid binding loop on agent arm ([6871db8](https://github.com/This-Is-NPC/omunculus/commit/6871db8631abd72ac0976944291b0deb7e4b9ac1))
+* **chat:** break entries binding loop ([f8e050d](https://github.com/This-Is-NPC/omunculus/commit/f8e050dec21e76396fa2e84160baa63262b83686))
+* **chat:** connect TreeOutline opened in PanelTree ([8fe4fcd](https://github.com/This-Is-NPC/omunculus/commit/8fe4fcd6220f3ce6045a0e2e4f6eadd3705d2da2))
+* **chat:** hide exchanges from the row model ([42cc61f](https://github.com/This-Is-NPC/omunculus/commit/42cc61f55bf071a8a346a610b9b834790806f842))
+* **chat:** keep the tree fold across panel visits ([0d6500d](https://github.com/This-Is-NPC/omunculus/commit/0d6500dd7187ff769314002fec526a8cf520d4af))
+* **chat:** make chat selection fail safe ([85d1eed](https://github.com/This-Is-NPC/omunculus/commit/85d1eed05d5df55e1a6ed7161e1bfb7ac436216e))
+* **chat:** watch jobs live and prove read marks ([364800e](https://github.com/This-Is-NPC/omunculus/commit/364800e069b0893379a76a84fb472539eb0354e7))
+* **chat:** write server read marks from cursors ([169b7c0](https://github.com/This-Is-NPC/omunculus/commit/169b7c0d6e63aa03ef5cc613c619ef348eb4a916))
+* **kit:** address review findings for project state ([d213c15](https://github.com/This-Is-NPC/omunculus/commit/d213c15b4f9d70bc196c5eeedafbb730080da416))
+* **kit:** break height binding loop in ThreadView ([5168859](https://github.com/This-Is-NPC/omunculus/commit/516885910b2d4304bb0f774580557954b07718e9))
+* **kit:** guard artifact name on work rows ([0c7be24](https://github.com/This-Is-NPC/omunculus/commit/0c7be244b591e5394ab4512c3e10a0177b3dc9fe))
+* **kit:** keep each request as its own work row ([f137b8e](https://github.com/This-Is-NPC/omunculus/commit/f137b8eb385a4d4c65dd04ee5e56b95d349c581b))
+* **kit:** keep read marks optimistically ([d24c8c0](https://github.com/This-Is-NPC/omunculus/commit/d24c8c09bf7c7785b8758887cbb7e8bdb661a0c6))
+* **kit:** keep single closed child as work row ([5fc3f91](https://github.com/This-Is-NPC/omunculus/commit/5fc3f914e70cb15afcd5f55f7bd15726126698a9))
+* **kit:** polish thread, tree, and files views ([5bab399](https://github.com/This-Is-NPC/omunculus/commit/5bab399c61ab63da2fc60477a0ae948577fc18bd))
+* **omupack:** batch gitignore checks in walk ([9c4ab94](https://github.com/This-Is-NPC/omunculus/commit/9c4ab94ff190ac6ef9838406c10bd4cd9573627a))
+* **omupack:** handle unreadable folders in walk ([fa28149](https://github.com/This-Is-NPC/omunculus/commit/fa28149862e9337fcc57bfe1b9d7000906e103da))
+* **packs:** send standard concierge replies via notify ([45d0299](https://github.com/This-Is-NPC/omunculus/commit/45d02990defacdb411dd7fec16a22a3228df9eff))
+* **scripts:** keep mise state in offscreen checks ([4b4ff77](https://github.com/This-Is-NPC/omunculus/commit/4b4ff776f2d0a08cdd20768f9c307b7130539131))
+* **server:** authorize job events by referenced conversations ([e77ca36](https://github.com/This-Is-NPC/omunculus/commit/e77ca3664d2bdc63572abb9b97623ca307500a4a))
+* **store:** harden done iteration guards ([e8a16bc](https://github.com/This-Is-NPC/omunculus/commit/e8a16bc72f9e7c8d8062d16b9ae831c1026d4bb2))
+* **store:** harden summary commit and assemble bounds ([fd2b9ef](https://github.com/This-Is-NPC/omunculus/commit/fd2b9ef9f5e7829c4e8d8f942beec9613105a94e))
+* **summaries:** keep overlapping ranges in cover ([91d8905](https://github.com/This-Is-NPC/omunculus/commit/91d8905781150ffd7c4ea9fc3b0cbd86d32ac332))
+* **summaries:** order committed nodes newest first ([fe1aeae](https://github.com/This-Is-NPC/omunculus/commit/fe1aeaec0ae83dab2fbd741a4b1e09d939087a35))
+* **summaries:** stop nap flood and chat leak ([2f0cd0b](https://github.com/This-Is-NPC/omunculus/commit/2f0cd0bffa74170825889ec54b0f459281fb4b87))
+* **test:** include deno runtime root in fixtures ([0b1a80e](https://github.com/This-Is-NPC/omunculus/commit/0b1a80e5858ce283e72a579cbeb58cbc8cb0c806))
+
 ## [0.4.0](https://github.com/This-Is-NPC/omunculus/compare/v0.3.0...v0.4.0) (2026-11-14)
 
 
