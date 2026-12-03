@@ -281,32 +281,50 @@ defmodule Omunculus.Store.Summaries do
   defp validate_node(_), do: {:error, :invalid_summary_node}
 
   # Pick maximal covering nodes: prefer widest, then lowest `lo`, then newest
-  # `created_at`; `id` breaks ties, no overlaps.
+  # `created_at`; `id` breaks ties. Skip candidates already contained in the
+  # merged covered intervals so overlapping or endpoint-sharing nodes do not drop
+  # uncovered events.
   defp maximal_cover(nodes, lo, hi) do
     nodes
     |> Enum.filter(&(&1.lo >= lo and &1.hi <= hi))
-    |> Enum.sort_by(&{&1.lo, -(&1.hi - &1.lo), &1.created_at, &1.id}, :desc)
-    |> Enum.reduce([], fn node, acc -> [node | acc] end)
     # Stable passes: widest first, then lowest lo, then newest. `created_at`
     # is an ISO 8601 string, so compare it directly instead of negating it.
     |> Enum.sort_by(& &1.id)
     |> Enum.sort_by(& &1.created_at, :desc)
     |> Enum.sort_by(&{-(&1.hi - &1.lo), &1.lo})
-    |> select_non_overlapping(lo, hi, [])
+    |> select_cover([], [])
     |> Enum.sort_by(& &1.lo)
   end
 
-  defp select_non_overlapping([], _lo, _hi, acc), do: acc
+  defp select_cover([], _covered, acc), do: acc
 
-  defp select_non_overlapping([node | rest], lo, hi, acc) do
-    if node.lo >= lo and node.hi <= hi and Enum.all?(acc, &no_overlap?(&1, node)) do
-      select_non_overlapping(rest, lo, hi, [node | acc])
+  defp select_cover([node | rest], covered, acc) do
+    if covered_contains?(covered, node.lo, node.hi) do
+      select_cover(rest, covered, acc)
     else
-      select_non_overlapping(rest, lo, hi, acc)
+      select_cover(rest, merge_interval(covered, node.lo, node.hi), [node | acc])
     end
   end
 
-  defp no_overlap?(a, b), do: a.hi < b.lo or b.hi < a.lo
+  defp covered_contains?([], _lo, _hi), do: false
+
+  defp covered_contains?([{a, b} | rest], lo, hi) do
+    cond do
+      b < lo -> covered_contains?(rest, lo, hi)
+      a <= lo and hi <= b -> true
+      true -> false
+    end
+  end
+
+  defp merge_interval([], lo, hi), do: [{lo, hi}]
+
+  defp merge_interval([{a, b} | rest] = intervals, lo, hi) do
+    cond do
+      b + 1 < lo -> [{a, b} | merge_interval(rest, lo, hi)]
+      hi + 1 < a -> [{lo, hi} | intervals]
+      true -> merge_interval(rest, min(a, lo), max(b, hi))
+    end
+  end
 
   defp dedupe_ids({:ok, rows}) do
     {:ok, Enum.uniq_by(rows, & &1.id)}
