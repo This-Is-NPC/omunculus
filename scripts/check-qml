@@ -31,8 +31,9 @@ start() {
   local app=$1 dir=$tmp/$1
   mkdir -p "$dir/run"
   chmod 700 "$dir/run"
-  XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config XDG_STATE_HOME=$dir/state XDG_CACHE_HOME=$dir/cache \
-    QT_QPA_PLATFORM=offscreen OMUNCULUS_SOCKET=$dir/none NO_COLOR=1 \
+  MISE_STATE_DIR="${MISE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/mise}" \
+    XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config XDG_STATE_HOME=$dir/state XDG_CACHE_HOME=$dir/cache \
+    QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= OMUNCULUS_SOCKET=$dir/none NO_COLOR=1 \
     quickshell --no-color --path "$root/apps/$app" >"$dir/log" 2>&1 &
   pids+=($!)
 }

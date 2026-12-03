@@ -29,8 +29,9 @@ check() {
 
   CHAT_SNAPSHOT=$root/test/support/fixtures/three_depth_snapshot.json \
     CHAT_EVENTS=$root/test/support/fixtures/three_depth_events.json \
+    MISE_STATE_DIR="${MISE_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/mise}" \
     XDG_RUNTIME_DIR=$dir/run XDG_CONFIG_HOME=$dir/config XDG_STATE_HOME=$dir/state XDG_CACHE_HOME=$dir/cache \
-    QT_QPA_PLATFORM=offscreen OMUNCULUS_SOCKET= NO_COLOR=1 \
+    QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= OMUNCULUS_SOCKET= NO_COLOR=1 \
     timeout 60 quickshell --no-color --path "$dir/app" >"$dir/log" 2>&1 || true
 
   local result rows faults errors
