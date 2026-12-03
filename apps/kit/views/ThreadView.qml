@@ -229,6 +229,7 @@ Item {
       timeline.following = false
     // A row added while the view was hidden has no item until it lays out.
     timeline.forceLayout()
+    timeline.syncHeight()
     const entry = timeline.itemAtIndex(row)
     timeline.positionViewAtIndex(row, top || (entry && entry.height > timeline.height * 0.6) ? ListView.Beginning : ListView.Center)
   }
@@ -290,16 +291,26 @@ Item {
   // Seconds of silence after which a speaker's next line starts a new turn.
   readonly property int pause: 120
 
-  implicitHeight: timeline.contentHeight + timeline.edge
+  implicitHeight: timeline.contentSpan + timeline.edge
 
   ListView {
     id: timeline
 
     property bool following: true
+    // Deferred copy of contentHeight so resizing the ListView (which refills
+    // delegates and updates contentHeight synchronously) never re-enters the
+    // `height` or `scrolls` bindings.
+    property real contentSpan: 0
+    function syncHeight() {
+      const next = Math.max(0, contentHeight)
+      if (contentSpan !== next)
+        contentSpan = next
+    }
 
     // Keeps the newest row in view: its end, or the top of a turn streaming
     // taller than the view.
     function follow() {
+      syncHeight()
       if (!following)
         return
       const last = count - 1
@@ -320,13 +331,13 @@ Item {
     }
 
     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: newerBand }
-    height: Math.min(root.height - earlierBand - newerBand, contentHeight + edge)
+    height: Math.max(0, Math.min(root.height - earlierBand - newerBand, contentSpan + edge))
     clip: true
     // A row's outline never lies on the clip's edge, where a fractional scale
     // would cut it. Once the thread outgrows the view, each end has a band for
     // a pill, so a pill never covers a row; the band does not follow the
     // pill, whose count follows the view.
-    readonly property bool scrolls: contentHeight + edge > Math.min(root.height, Window.height / 2)
+    readonly property bool scrolls: root.height > 0 && contentSpan + edge > Math.min(root.height, Window.height / 2)
     // The two pixels of a row's outline, one at each end.
     readonly property int edge: 2
     // The bands above and below the view hold the pills, so none covers a line.
@@ -341,8 +352,13 @@ Item {
     // Only the person's own scrolling ends it, and the end is within a row:
     // the live row under the rows changes height as work goes on.
     onMovementEnded: following = contentHeight - (contentY + height) < Theme.size.control
-    onContentHeightChanged: if (following) Qt.callLater(follow)
+    onContentHeightChanged: {
+      Qt.callLater(syncHeight)
+      if (following)
+        Qt.callLater(follow)
+    }
     onCountChanged: if (following) Qt.callLater(follow)
+    Component.onCompleted: Qt.callLater(syncHeight)
 
     // No row is current until the keyboard comes, so nothing pulls the view.
     currentIndex: -1
