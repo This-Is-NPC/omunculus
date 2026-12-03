@@ -1432,12 +1432,20 @@ defmodule Omunculus.ServerTest do
     assert Jason.decode!(reply_body) == %{"request_id" => request_id, "body" => "Use blue."}
 
     eventually(fn ->
-      {:ok, runs} = Omunculus.Store.Query.all(reader.conn, "SELECT status FROM runs")
+      {:ok, runs} =
+        Omunculus.Store.Query.all(
+          reader.conn,
+          "SELECT status FROM runs WHERE COALESCE(via, '') != 'nap'"
+        )
+
       if length(runs) == 2 and Enum.all?(runs, &(&1.status == "done")), do: runs, else: []
     end)
 
     assert {:ok, [%{count: runs_before_requests}]} =
-             Omunculus.Store.Query.all(reader.conn, "SELECT COUNT(*) AS count FROM runs")
+             Omunculus.Store.Query.all(
+               reader.conn,
+               "SELECT COUNT(*) AS count FROM runs WHERE COALESCE(via, '') != 'nap'"
+             )
 
     requests_url = "/v1/projects/solo/conversations/#{conversation_id}/requests"
     headers = [{"idempotency-key", "human-question"}]
@@ -1588,7 +1596,10 @@ defmodule Omunculus.ServerTest do
     assert Jason.decode!(top.requester) == local_identity
 
     assert {:ok, [%{count: run_count}]} =
-             Omunculus.Store.Query.all(reader.conn, "SELECT COUNT(*) AS count FROM runs")
+             Omunculus.Store.Query.all(
+               reader.conn,
+               "SELECT COUNT(*) AS count FROM runs WHERE COALESCE(via, '') != 'nap'"
+             )
 
     assert run_count == runs_before_requests
     Project.close(reader)
