@@ -140,10 +140,9 @@ everywhere; each screen's own are in [the screens](docs/screens.md):
 
 ## What is broken
 
-Two defects are known; [what does not work](docs/what-does-not-work.md)
-says what to do meanwhile: the console does not show an agent's reply as it
-arrives, and a cold prompt can miss the earlier part of a conversation when
-committed summary ranges overlap at an endpoint.
+One defect is known; [what does not work](docs/what-does-not-work.md)
+says what to do meanwhile: the console does not show an agent's reply as
+it arrives.
 
 Contributors start at [the design](docs/design.md).
 
