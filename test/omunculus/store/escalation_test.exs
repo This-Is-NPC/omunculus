@@ -838,47 +838,51 @@ defmodule Omunculus.Store.EscalationTest do
     Fixtures.use_model(ctx.config.root, fn assembled, _tools, call ->
       role = Fixtures.role(assembled)
 
-      turn =
-        Agent.get_and_update(turns, fn counts ->
-          n = Map.get(counts, role, 0) + 1
-          {n, Map.put(counts, role, n)}
-        end)
+      if role not in ["lead", "root", "worker"] do
+        "summary"
+      else
+        turn =
+          Agent.get_and_update(turns, fn counts ->
+            n = Map.get(counts, role, 0) + 1
+            {n, Map.put(counts, role, n)}
+          end)
 
-      case {role, turn} do
-        {"lead", 1} ->
-          call.("escalate", %{
-            "reason" => "Choose logo and tone",
-            "origins" => %{"logo" => logo, "tone" => tone}
-          })
+        case {role, turn} do
+          {"lead", 1} ->
+            call.("escalate", %{
+              "reason" => "Choose logo and tone",
+              "origins" => %{"logo" => logo, "tone" => tone}
+            })
 
-        {"root", 1} ->
-          call.("escalate", %{
-            "reason" => "Design question",
-            "origins" => %{"design" => received.("root")}
-          })
+          {"root", 1} ->
+            call.("escalate", %{
+              "reason" => "Design question",
+              "origins" => %{"design" => received.("root")}
+            })
 
-        {"root", 2} ->
-          assert assembled =~ "Use blue and calm."
-          assert assembled =~ "design"
-          call.("reply", %{"request_id" => received.("root"), "body" => "Use blue and calm."})
-          call.("end", %{})
+          {"root", 2} ->
+            assert assembled =~ "Use blue and calm."
+            assert assembled =~ "design"
+            call.("reply", %{"request_id" => received.("root"), "body" => "Use blue and calm."})
+            call.("end", %{})
 
-        {"lead", 2} ->
-          assert assembled =~ "Use blue and calm."
+          {"lead", 2} ->
+            assert assembled =~ "Use blue and calm."
 
-          for {id, text} <- [{logo, "Blue logo."}, {tone, "Calm tone."}],
-              do: call.("reply", %{"request_id" => id, "body" => text})
+            for {id, text} <- [{logo, "Blue logo."}, {tone, "Calm tone."}],
+                do: call.("reply", %{"request_id" => id, "body" => text})
 
-          call.("end", %{})
+            call.("end", %{})
 
-        {role, 3} when role in ["lead", "root"] ->
-          call.("done", %{"report" => %{"done" => "delivered"}})
+          {role, 3} when role in ["lead", "root"] ->
+            call.("done", %{"report" => %{"done" => "delivered"}})
 
-        {"worker", _} ->
-          call.("done", %{"report" => %{"done" => "answered"}})
+          {"worker", _} ->
+            call.("done", %{"report" => %{"done" => "answered"}})
 
-        other ->
-          flunk("unexpected resumed role: #{inspect(other)}")
+          other ->
+            flunk("unexpected resumed role: #{inspect(other)}")
+        end
       end
     end)
 
