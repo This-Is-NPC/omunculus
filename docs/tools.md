@@ -229,7 +229,7 @@ argument of the call.
 | `artifacts` | the artifact versions of the run's conversation, oldest first, each as its event describes it with `event_id`, `at`, `by` and `tool`, the tool that wrote it | `prefix` keeps the names that begin with it; `include = ["data"]` adds `data`, the decoded content of the latest version of each name when it is `application/json` |
 | `memories` | the memory entries the run sees, oldest first: the project's, its agent's and its workspace's ([memory](#memory)) | from `run` |
 | `history` | the run's conversation as entries: each event with its `kind`, `sequence`, `at`, `work_id`, `run_id` and `text`, and each committed summary with `kind = "summary"` and its `source_range` | |
-| `summaries` | the committed summary ranges for the run's conversation, oldest first | |
+| `summaries` | the committed summaries covering the run's conversation, oldest first | |
 | `summary_nodes` | every committed summary node of the run's conversation, oldest first, with its child ids | |
 | `catalog` | the cards of the run's effective `model` tools, each with its `parameters` and marked `pinned` (declared) or not | |
 | `workspaces` | every configured workspace, its `root` and whether it is the call's | |
@@ -290,14 +290,13 @@ puts the newest entries that fit under `## Memory` in the context, after
 the instructions, which stay the same from run to run; without it the
 prompt holds none and an agent calls `recall`.
 
-A conversation keeps summary ranges over its older events. `nap` folds the
+A conversation's summaries cover its older events. `nap` folds the
 events after its cursor in ranges of two, up to four ranges a pass, leaving
 the newest eight for a later pass, and merges adjacent ranges into parent
 summaries; a summary is immutable and a cursor decides the newest committed
-range. The ranges are not guaranteed to meet: two committed ranges that share
-an endpoint leave the earlier part out of the cold prompt
-([what does not work](what-does-not-work.md#2-a-cold-prompt-can-miss-the-earlier-part-of-a-conversation)).
-A model expands one with `zoom` or finds
+range. Overlapping or endpoint-sharing committed ranges both enter the cover
+unless wider committed ranges already cover every event in them. A model
+expands one with `zoom` or finds
 one with `history_search`, whose `query` matches any of its words, ranks by
 how many matched, ties on the newer sequence, and returns JSON rows with
 `kind`, `sequence`, `at`, `conversation_id`, `work_id`, `run_id` and a
