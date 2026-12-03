@@ -9,19 +9,29 @@
 // summary. Every count of conversations comes from `state`, so the pages
 // agree.
 
-// The sequence of a snapshot cursor, 0 when there is none.
+const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+// The sequence of a snapshot cursor, 0 when there is none. Decoded without
+// `atob`, which Qt's QML JavaScript engine does not provide.
 function sequenceOf(cursor) {
   if (!cursor) return 0;
-  const text = String(cursor).replace(/-/g, "+").replace(/_/g, "/");
-  const pad = text + "=".repeat((4 - text.length % 4) % 4);
-  try {
-    const bytes = atob(pad);
-    let value = 0;
-    for (let at = 0; at < bytes.length; at++) value = value * 256 + bytes.charCodeAt(at);
-    return value;
-  } catch (_error) {
-    return 0;
+  const text = String(cursor).replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
+  if (text.length === 0 || text.length % 4 === 1) return 0;
+  let value = 0;
+  let bits = 0;
+  let acc = 0;
+  for (let at = 0; at < text.length; at++) {
+    const code = BASE64.indexOf(text.charAt(at));
+    if (code < 0) return 0;
+    acc = (acc << 6) | code;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      value = value * 256 + ((acc >> bits) & 255);
+      acc &= (1 << bits) - 1;
+    }
   }
+  return value;
 }
 
 // A conversation as its snapshot says it, for its line in the lists:

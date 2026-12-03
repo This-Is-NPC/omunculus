@@ -388,11 +388,11 @@ Singleton {
     if (marking)
       return
     const place = listing.boardProjects.find(each => each.id === id)
-    if (!place)
+    const marks = listing.boardReadMarks[id]
+    if (!place || marks === undefined)
       return
     marking = true
     try {
-      const marks = listing.boardReadMarks[id] || {}
       for (const conversation of listing.boardConversations[id] || []) {
         const summary = listing.summaries[conversation.id]
         const sequence = summary ? (summary.sequence || 0) : 0
@@ -407,7 +407,8 @@ Singleton {
   }
 
   // The project the window was opened on is picked once it is listed; the one
-  // open is not unread while it is open.
+  // open stays marked read as its conversations, summaries and read marks load
+  // or advance, even before it holds any read mark or while it is not quiet.
   function settle() {
     if (!opened && project !== "")
       opened = true
@@ -415,7 +416,7 @@ Singleton {
       opened = true
       pick(connection.project)
     }
-    if (current && current.unread)
+    if (current)
       markProjectRead(project)
   }
 
