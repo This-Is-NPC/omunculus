@@ -239,6 +239,7 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
                scope_type: "conversation",
                scope_id: cid,
                model: model,
+               leaf_events: 2,
                tail_events: 2,
                max_pairs: 2
              })
@@ -260,6 +261,7 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
                scope_type: "conversation",
                scope_id: cid,
                model: model,
+               leaf_events: 2,
                tail_events: 2,
                max_pairs: 2
              })
@@ -750,6 +752,7 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
                scope_type: "conversation",
                scope_id: cid,
                model: model,
+               leaf_events: 2,
                tail_events: 0,
                max_pairs: 16
              })
@@ -757,5 +760,295 @@ defmodule Omunculus.Tools.MemoryToolsStoreTest do
     {:ok, nodes} = Omunculus.Store.conversation_summary_nodes(conn, cid)
     assert length(nodes) > 0
     assert length(nodes) < 32
+  end
+
+  test "nap does not trigger on short conversations with default thresholds", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 30)
+
+    called = :counters.new(1, [])
+
+    model = fn %{range: range} ->
+      :counters.add(called, 1, 1)
+      {:ok, %{summary: "summary #{range.lo}-#{range.hi}", usage: %{}, model_key: "team"}}
+    end
+
+    assert {:ok, :noop, _} =
+             Nap.perform(conn, %{scope_type: "conversation", scope_id: cid, model: model})
+
+    assert :counters.get(called, 1) == 0
+    assert {:ok, nil} = Summaries.cursor(conn, "conversation", cid)
+    assert {:ok, []} = Query.all(conn, "SELECT id FROM runs WHERE via = 'nap'")
+  end
+
+  test "nap defaults fold full leaf chunks and leave a substantial recent tail", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 60)
+
+    ranges = Agent.start_link(fn -> [] end) |> elem(1)
+
+    model = fn %{range: range} ->
+      Agent.update(ranges, &[range | &1])
+      {:ok, %{summary: "summary #{range.lo}-#{range.hi}", usage: %{}, model_key: "team"}}
+    end
+
+    assert {:ok, :committed, _} =
+             Nap.perform(conn, %{scope_type: "conversation", scope_id: cid, model: model})
+
+    seen = Agent.get(ranges, &Enum.reverse/1)
+    assert seen == [%{lo: 1, hi: Nap.leaf_events()}]
+    assert {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
+    assert cursor.committed_hi == Nap.leaf_events()
+  end
+
+  test "nap never recursively summarizes its own memory/nap events and bridges nap gaps", %{
+    conn: conn
+  } do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 8)
+
+    sources = Agent.start_link(fn -> [] end) |> elem(1)
+
+    model = fn %{source: source, range: range} ->
+      Agent.update(sources, &[{range, source} | &1])
+
+      {:ok,
+       %{
+         summary: "digest #{range.lo}-#{range.hi}",
+         usage: %{"input_tokens" => 12, "output_tokens" => 6},
+         model_key: "deepseek"
+       }}
+    end
+
+    opts = %{
+      scope_type: "conversation",
+      scope_id: cid,
+      model: model,
+      leaf_events: 4,
+      tail_events: 0,
+      max_chunks: 4
+    }
+
+    assert {:ok, :committed, _} = Nap.perform(conn, opts)
+    {:ok, nap_runs_after_first} = Query.all(conn, "SELECT id FROM runs WHERE via = 'nap'")
+    # 2 leaves ([1..4], [5..8]) + 1 parent ([1..8]) = 3 nap runs
+    assert length(nap_runs_after_first) == 3
+
+    # Running nap repeatedly must be a strict noop even with tail_events: 0;
+    # the 6 events appended by those 3 nap runs (model + end-run) must never be summarized.
+    for _ <- 1..5 do
+      assert {:ok, :noop, _} = Nap.perform(conn, opts)
+    end
+
+    {:ok, nap_runs_after_repeats} = Query.all(conn, "SELECT id FROM runs WHERE via = 'nap'")
+    assert length(nap_runs_after_repeats) == 3
+
+    # Append 4 new real events AFTER the nap events (leaving a sequence gap where nap events sit).
+    {:ok, %{max_seq: max_seq}} = Query.one(conn, "SELECT MAX(sequence) AS max_seq FROM events")
+
+    Enum.each(1..4, fn offset ->
+      insert_event(conn, cid, max_seq + offset, "prompt", %{"text" => "later #{offset}"})
+    end)
+
+    assert {:ok, :committed, _} = Nap.perform(conn, opts)
+    {:ok, cursor} = Summaries.cursor(conn, "conversation", cid)
+    assert cursor.committed_hi == max_seq + 4
+
+    # No summarizer input ever contained agent:memory or nap end-run events.
+    recorded = Agent.get(sources, &Enum.reverse/1)
+
+    Enum.each(recorded, fn {_range, source} ->
+      refute source =~ "agent:memory"
+      refute source =~ "end-run"
+    end)
+
+    # Conversation history excludes internal nap run raw events while keeping committed summaries.
+    {:ok, history} = Omunculus.Store.conversation_history(conn, cid)
+    refute Enum.any?(history, &(&1["kind"] == "model" and &1["text"] =~ "digest "))
+    assert Enum.any?(history, &(&1["kind"] == "summary"))
+  end
+
+  test "nap resolves configured team model instead of models.fake and invokes it", %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 4)
+
+    script_id = "nap-team-model-#{System.unique_integer([:positive])}"
+    parent = self()
+
+    Omunculus.Test.ScriptedModel.put(script_id, fn prompt, tools, _call, record ->
+      send(parent, {:nap_prompt, prompt, tools})
+
+      reply = %{
+        "content" => "Real model summary for range",
+        "model" => "deepseek-v4.1-flash",
+        "usage" => %{"prompt_tokens" => 40, "completion_tokens" => 15}
+      }
+
+      :ok = record.(reply)
+      {:ok, reply["content"]}
+    end)
+
+    config =
+      struct(Omunculus.Config,
+        default_agent: "concierge",
+        models: %{
+          "fake" => %{api: "module", module: Omunculus.Model.Fake, input: %{}},
+          "deepseek" => %{
+            api: "module",
+            module: Omunculus.Test.ScriptedModel,
+            input: %{"params" => %{"script" => script_id}}
+          }
+        },
+        agents: %{
+          "concierge" => %{depth: 0, model: "deepseek", workflow_only: false},
+          "investigator" => %{depth: 1, model: "deepseek", workflow_only: false}
+        }
+      )
+
+    assert Nap.model_key(config, %{source_agent: "concierge"}) == "deepseek"
+    assert Nap.model_key(config) == "deepseek"
+
+    # Dedicated memory model takes precedence when present.
+    with_memory =
+      put_in(config.models["memory"], %{
+        api: "module",
+        module: Omunculus.Test.ScriptedModel,
+        input: %{"params" => %{"script" => script_id}}
+      })
+
+    assert Nap.model_key(with_memory, %{source_agent: "concierge"}) == "memory"
+
+    assert {:ok, :committed, _} =
+             Nap.perform(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               config: config,
+               source_agent: "concierge",
+               leaf_events: 4,
+               tail_events: 0
+             })
+
+    assert_receive {:nap_prompt, prompt_text, []}
+    assert prompt_text =~ "message 1"
+
+    {:ok, [summary]} = Omunculus.Store.conversation_summaries(conn, cid)
+    assert summary["summary"] == "Real model summary for range"
+
+    {:ok, [event]} =
+      Query.all(conn, "SELECT body FROM events WHERE type = 'model' ORDER BY sequence")
+
+    decoded = Jason.decode!(event.body)
+    assert decoded["model_key"] == "deepseek"
+    assert decoded["model"] == "deepseek-v4.1-flash"
+    assert decoded["usage"] == %{"prompt_tokens" => 40, "completion_tokens" => 15}
+  end
+
+  test "nap skips instead of running on models.fake or stub text when no real model is configured",
+       %{conn: conn} do
+    cid = insert_conversation(conn)
+    seed_events(conn, cid, 4)
+
+    fake_only =
+      struct(Omunculus.Config,
+        default_agent: "concierge",
+        models: %{
+          "fake" => %{api: "module", module: Omunculus.Model.Fake, input: %{}}
+        },
+        agents: %{
+          "concierge" => %{depth: 0, model: "fake", workflow_only: false}
+        }
+      )
+
+    assert Nap.model_key(fake_only, %{source_agent: "concierge"}) == nil
+
+    assert {:ok, :noop, %{reason: :no_model}} =
+             Nap.perform(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               config: fake_only,
+               source_agent: "concierge",
+               leaf_events: 4,
+               tail_events: 0
+             })
+
+    assert {:ok, :noop} =
+             Nap.enqueue(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               config: fake_only,
+               source_agent: "concierge"
+             })
+
+    # Without any model or config, perform also noops instead of writing a stub string.
+    assert {:ok, :noop, %{reason: :no_model}} =
+             Nap.perform(conn, %{
+               scope_type: "conversation",
+               scope_id: cid,
+               leaf_events: 4,
+               tail_events: 0
+             })
+
+    assert {:ok, []} = Query.all(conn, "SELECT id FROM runs WHERE via = 'nap'")
+    assert {:ok, nil} = Summaries.cursor(conn, "conversation", cid)
+  end
+
+  test "standard pack with models = { team = ... } resolves nap to the configured team model" do
+    dir = Omunculus.Fixtures.tmp_dir()
+    pack_dir = Path.expand("../../../priv/packs/standard", __DIR__)
+    tools_dir = Path.expand("../../../priv/tools", __DIR__)
+    sandbox_js = Path.expand("../../../priv/sandbox.js", __DIR__)
+
+    toml = """
+    [execution]
+    backend = "bubblewrap"
+    runtimes = ["/usr"]
+    environment = ["PATH"]
+    timeout_ms = 30000
+    max_output_bytes = 1048576
+    max_concurrent = 4
+    max_queue = 64
+    queue_timeout_ms = 30000
+    resources = ["sandbox.write", "sandbox.network"]
+
+    [execution.sandbox]
+    script = #{inspect(sandbox_js)}
+    command = ["deno", "run"]
+    runner = 'exec "$@"'
+    exec = 'exec "$@"'
+
+    [store]
+    path = ".omunculus/store.sqlite3"
+
+    [tools]
+    paths = [#{inspect(tools_dir)}]
+
+    [models.fake]
+    api = "module"
+    module = "Omunculus.Model.Fake"
+
+    [models.deepseek]
+    api = "openai-completions"
+    url = "http://127.0.0.1:1/v1"
+    model = "deepseek-v4.1-flash"
+    timeout_ms = 5000
+
+    [policy]
+    default_agent = "concierge"
+    assemble = "assemble"
+    max_retries = 3
+    max_reopens = 3
+
+    [[packs]]
+    path = #{inspect(pack_dir)}
+    models = { team = "deepseek" }
+    """
+
+    path = Path.join(dir, "omunculus.toml")
+    File.write!(path, toml)
+
+    assert {:ok, config} = Omunculus.Config.load(path)
+    assert Nap.model_key(config, %{source_agent: "concierge"}) == "deepseek"
+    assert Nap.model_key(config, %{source_agent: "investigator"}) == "deepseek"
+    assert Nap.model_key(config) == "deepseek"
   end
 end

@@ -751,10 +751,19 @@ defmodule Omunculus.Store.Actions do
     scope_type = body["scope_type"] || "conversation"
 
     with {:ok, scope_id} <- nap_scope(conn, body, ctx) do
-      _ = Omunculus.Summaries.Nap.enqueue(conn, %{scope_type: scope_type, scope_id: scope_id})
+      opts =
+        %{scope_type: scope_type, scope_id: scope_id}
+        |> maybe_put_nap(:config, Map.get(ctx, :config))
+        |> maybe_put_nap(:source_agent, Map.get(ctx, :agent))
+        |> maybe_put_nap(:execution, Map.get(ctx, :execution))
+
+      _ = Omunculus.Summaries.Nap.enqueue(conn, opts)
       {:ok, nil}
     end
   end
+
+  defp maybe_put_nap(opts, _key, nil), do: opts
+  defp maybe_put_nap(opts, key, value), do: Map.put(opts, key, value)
 
   defp nap_scope(_conn, %{"scope_id" => scope_id}, _ctx)
        when is_binary(scope_id) and scope_id != "",

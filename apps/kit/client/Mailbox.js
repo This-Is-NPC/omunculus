@@ -157,12 +157,17 @@ function noted(events) {
   return notes;
 }
 
+// Whether a run is internal harness maintenance (memory compaction via `nap`).
+function internalRun(run) {
+  return !!run && (run.via === "nap" || run.agent === "memory");
+}
+
 // The agent a conversation is with: the one its first message names, else the
 // first agent of depth 0 that ran.
 function agentOf(snapshot, events) {
   const prompt = events.find(event => event.type === "prompt" && event.actor && event.actor.kind === "human" && event.body && event.body.agent);
   if (prompt) return prompt.body.agent;
-  const run = snapshot.runs.filter(each => String(each.depth) === "0" && each.agent)
+  const run = snapshot.runs.filter(each => !internalRun(each) && String(each.depth) === "0" && each.agent)
     .sort((a, b) => String(a.started_at || "").localeCompare(String(b.started_at || "")))[0];
   return run ? run.agent : "";
 }
@@ -173,7 +178,8 @@ function agentOf(snapshot, events) {
 // root work is; "stuck" when nothing runs and the last run failed or a work
 // is still open. `waiting` lists the requests the person must answer.
 function label(snapshot, events, waiting) {
-  if (snapshot.runs.some(run => run.status === "open")) return "progress";
+  const runs = snapshot.runs.filter(run => !internalRun(run));
+  if (runs.some(run => run.status === "open")) return "progress";
   if (waiting.length > 0) return "";
   const roots = snapshot.works.filter(work => !work.parent_id);
   if (roots.length > 0 && roots.every(work => work.state === "cancelled")) return "cancelled";
@@ -182,7 +188,7 @@ function label(snapshot, events, waiting) {
   if (roots.some(work => work.state === "waiting" && work.waiting === "message")) return "";
   const ended = {};
   for (const event of events) if (event.type === "end-run" && event.run_id) ended[event.run_id] = event.body || {};
-  const last = snapshot.runs.slice().sort((a, b) => String(a.finished_at || "").localeCompare(String(b.finished_at || ""))).pop();
+  const last = runs.slice().sort((a, b) => String(a.finished_at || "").localeCompare(String(b.finished_at || ""))).pop();
   if (last && ended[last.id] && ended[last.id].error) return "stuck";
   return snapshot.works.some(work => work.state === "open" || work.state === "waiting") ? "stuck" : "";
 }

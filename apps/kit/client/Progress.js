@@ -208,7 +208,7 @@ function intervals(lane, journey, created, end) {
 function build(input) {
   const works = input.works || [];
   const lanes = input.lanes || {};
-  const runs = input.runs || [];
+  const runs = (input.runs || []).filter(run => !(run && (run.via === "nap" || run.agent === "memory")));
   const calling = input.calling || {};
   const callArgs = input.callArgs || {};
   const starts = input.runStarts || {};

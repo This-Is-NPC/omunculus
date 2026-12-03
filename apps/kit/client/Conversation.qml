@@ -203,7 +203,11 @@ QtObject {
   // the views count from it.
   property real tick: Date.now() / 1000
 
-  readonly property var running: runs.filter(run => run.status === "open")
+  // Run id -> true for internal maintenance runs (such as `nap` / `memory`)
+  // whose events stay out of user-facing chat threads.
+  property var internalRuns: ({})
+
+  readonly property var running: runs.filter(run => run.status === "open" && !Events.internalRun(run))
   readonly property var waiting: requests.filter(request => Requests.pending(request) && Requests.forYou(request, me))
   readonly property var unread: inbox.filter(item => !item.read_at && !cardNotes[item.id])
   // What waits on you: requests to decide and notes to read.
@@ -232,6 +236,7 @@ QtObject {
     cursor = ""
     shown = {}
     rows = {}
+    internalRuns = {}
     parentOf = {}
     runThread = {}
     calling = {}
@@ -325,6 +330,16 @@ QtObject {
   function take(data) {
     works = data.works
     runs = data.runs
+    const internal = Object.assign({}, internalRuns)
+    let marked = false
+    for (const run of data.runs || []) {
+      if (Events.internalRun(run) && !internal[run.id]) {
+        internal[run.id] = true
+        marked = true
+      }
+    }
+    if (marked)
+      internalRuns = internal
     requests = data.requests
     inbox = data.inbox
     prompts = data.prompts
@@ -692,6 +707,8 @@ QtObject {
 
   function handle(event) {
     if (event.type === "run.delta") {
+      if (internalRuns[event.run_id])
+        return
       const place = rows[event.run_id]
       if (place !== undefined)
         update(place, "partial", entryAt(place).partial + event.text)
@@ -702,10 +719,17 @@ QtObject {
     if (event.cursor)
       cursor = event.cursor
     recorded(event)
+    const body = event.body || {}
+    if (Events.internalEvent(event, internalRuns)) {
+      if (event.run_id && !internalRuns[event.run_id])
+        keep("internalRuns", event.run_id, true)
+      if (event.type === "model" && body.usage)
+        spendTimer.restart()
+      return
+    }
     const next = Progress.journal(journeys, event)
     if (next !== journeys)
       journeys = next
-    const body = event.body || {}
     const who = Progress.actorOf(event, me)
     const stamp = Time.clock(event.at, Date.now())
     const at = Date.parse(event.at) / 1000

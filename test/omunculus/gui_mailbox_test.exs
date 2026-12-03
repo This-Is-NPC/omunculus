@@ -469,4 +469,14 @@ defmodule Omunculus.GuiMailboxTest do
     if (plain.reviews.length !== 0) throw Error("only a create is a proposal");
     """)
   end
+
+  test "internal nap/memory runs are ignored for mailbox correspondent and progress label" do
+    run!("""
+    const nap = Object.assign(run("r_nap", "memory", "open", 0), {via: "nap"});
+    const concierge = run("r1", "concierge", "done", 0);
+    const s = snap({runs: [nap, concierge]});
+    if (Mailbox.agentOf(s, []) !== "concierge") throw Error("agentOf picked " + Mailbox.agentOf(s, []));
+    if (Mailbox.label(s, [], []) !== "") throw Error("open nap must not label thread as progress");
+    """)
+  end
 end

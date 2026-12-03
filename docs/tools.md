@@ -290,13 +290,14 @@ puts the newest entries that fit under `## Memory` in the context, after
 the instructions, which stay the same from run to run; without it the
 prompt holds none and an agent calls `recall`.
 
-A conversation's summaries cover its older events. `nap` folds the
-events after its cursor in ranges of two, up to four ranges a pass, leaving
-the newest eight for a later pass, and merges adjacent ranges into parent
-summaries; a summary is immutable and a cursor decides the newest committed
-range. Overlapping or endpoint-sharing committed ranges both enter the cover
-unless wider committed ranges already cover every event in them. A model
-expands one with `zoom` or finds
+A conversation's summaries cover its older events. `nap` folds non-nap
+events after its cursor in ranges of 24, up to four ranges a pass, leaving
+the newest 32 for a later pass, and merges disjoint pairs of adjacent ranges
+into parent summaries using the project's configured model (skipping when only
+`Omunculus.Model.Fake` or no model is configured); a summary is immutable and a
+cursor decides the newest committed range. Overlapping or endpoint-sharing
+committed ranges both enter the cover unless wider committed ranges already
+cover every event in them. A model expands one with `zoom` or finds
 one with `history_search`, whose `query` matches any of its words, ranks by
 how many matched, ties on the newer sequence, and returns JSON rows with
 `kind`, `sequence`, `at`, `conversation_id`, `work_id`, `run_id` and a

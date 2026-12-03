@@ -287,6 +287,23 @@ function kind(type, body) {
   }
 }
 
+// Whether a run is internal harness maintenance (such as background memory
+// compaction via `nap`) rather than a user-facing conversation turn.
+function internalRun(run) {
+  return !!run && (run.via === "nap" || run.agent === "memory");
+}
+
+// Whether an event belongs to internal harness maintenance (`agent:memory` or a
+// `via: "nap"` run) and must stay out of user-facing chat threads.
+function internalEvent(event, internalRuns) {
+  if (!event || typeof event !== "object") return false;
+  if (event.run_id && internalRuns && internalRuns[event.run_id]) return true;
+  if (event.actor && event.actor.kind === "agent" && event.actor.id === "memory") return true;
+  const body = event.body && typeof event.body === "object" ? event.body : null;
+  if (event.type === "start-run" && body && (body.agent === "memory" || body.via === "nap")) return true;
+  return false;
+}
+
 // Whether `event` is the first of its cursor in `seen` (cursor -> true), which
 // it then holds: the history read and the stream may both carry an event, and
 // a message must be shown once however many times it arrives.

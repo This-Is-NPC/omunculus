@@ -708,20 +708,17 @@ defmodule Omunculus.Run do
 
   defp maybe_enqueue_nap(project, state) do
     conversation_id = state.run[:conversation_id] || state.run.conversation_id
+    via = Map.get(state.run, :via)
+    agent = Map.get(state.run, :agent)
 
-    if is_binary(conversation_id) and conversation_id != "" do
-      Task.start(fn ->
-        try do
-          Omunculus.Summaries.Nap.enqueue(project.conn, %{
-            scope_type: "conversation",
-            scope_id: conversation_id
-          })
-        rescue
-          _ -> :ok
-        catch
-          _, _ -> :ok
-        end
-      end)
+    if is_binary(conversation_id) and conversation_id != "" and via != "nap" and agent != "memory" do
+      Omunculus.Summaries.Nap.enqueue(project.conn, %{
+        scope_type: "conversation",
+        scope_id: conversation_id,
+        config: state.config,
+        source_agent: agent,
+        execution: state.execution
+      })
     end
   rescue
     _ -> :ok
