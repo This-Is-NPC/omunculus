@@ -2,6 +2,7 @@ defmodule Omunculus.ExecutionPolicyFixtures do
   @moduledoc false
 
   alias Omunculus.Execution.Policy
+  alias Omunculus.Path, as: FilesystemPath
 
   @command ~w(
     deno
@@ -31,6 +32,11 @@ defmodule Omunculus.ExecutionPolicyFixtures do
     }
   end
 
+  def runtimes do
+    ["/usr" | executable_runtime("deno")]
+    |> Enum.uniq()
+  end
+
   def policy(roots, options \\ []) do
     roots = List.wrap(roots)
     writable? = Keyword.get(options, :writable, false)
@@ -44,7 +50,7 @@ defmodule Omunculus.ExecutionPolicyFixtures do
       read_only: read_only,
       read_write: read_write,
       hidden: Keyword.get(options, :hidden, []),
-      runtimes: ["/usr"],
+      runtimes: Keyword.get(options, :runtimes, runtimes()),
       backend: "bubblewrap",
       environment: %{"LANG" => "C"},
       network: Keyword.get(options, :network, "host"),
@@ -62,5 +68,18 @@ defmodule Omunculus.ExecutionPolicyFixtures do
       tools: [],
       sandbox: Keyword.get(options, :sandbox, sandbox())
     }
+  end
+
+  defp executable_runtime(name) do
+    with path when is_binary(path) <- System.find_executable(name),
+         {:ok, canonical} <- FilesystemPath.canonical(path),
+         bin_dir = Path.dirname(canonical),
+         "bin" <- Path.basename(bin_dir),
+         runtime = Path.dirname(bin_dir),
+         false <- FilesystemPath.within?(runtime, System.user_home!()) do
+      [runtime]
+    else
+      _ -> []
+    end
   end
 end

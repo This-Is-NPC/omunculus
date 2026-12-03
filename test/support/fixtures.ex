@@ -13,18 +13,6 @@ defmodule Omunculus.Fixtures do
   alias Omunculus.Tools.Preset
 
   @now "2026-01-01T00:00:00Z"
-  @execution """
-  [execution]
-  backend = "bubblewrap"
-  runtimes = ["/usr"]
-  environment = ["LANG", "LC_ALL", "TERM"]
-  timeout_ms = 30000
-  max_output_bytes = 1048576
-  max_concurrent = 4
-  max_queue = 64
-  queue_timeout_ms = 30000
-  resources = ["sandbox.write", "sandbox.network"]
-  """
 
   @defaults %{
     prompts: %{
@@ -102,10 +90,25 @@ defmodule Omunculus.Fixtures do
 
   @spec write_config(String.t(), String.t(), keyword) :: :ok
   def write_config(dir, toml, opts \\ []) when is_list(opts) do
-    body = toml <> "\n" <> @execution
+    body = toml <> "\n" <> execution_table()
     body = if String.contains?(toml, "[tools]"), do: body, else: body <> "\n" <> tools_table(dir)
     File.write!(config_path(dir), body)
     apply_defaults(dir, opts)
+  end
+
+  defp execution_table do
+    """
+    [execution]
+    backend = "bubblewrap"
+    runtimes = #{Jason.encode!(ExecutionPolicyFixtures.runtimes())}
+    environment = ["LANG", "LC_ALL", "TERM"]
+    timeout_ms = 30000
+    max_output_bytes = 1048576
+    max_concurrent = 4
+    max_queue = 64
+    queue_timeout_ms = 30000
+    resources = ["sandbox.write", "sandbox.network"]
+    """
   end
 
   @doc """
