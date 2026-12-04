@@ -2,12 +2,16 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/ui"
 
-// PanelFrame is the right panel's frame, the shell's: the open tab's name (on a
-// phone, whose sheet hides the header, the toggles of the tabs), a button that
-// closes the panel and, under them, Panel.qml, loaded while the frame is on
-// screen.
+// PanelFrame frames the active project view (TREE, FILES, COST, JOBS):
+// - On desktop: tab heading + close button above Panel.qml.
+// - On a phone: clean sub-header when opened from MORE (COST / JOBS) with a
+//   ← MORE back control, while TREE and FILES stay full-bleed with zero
+//   redundant chrome between Header and PhoneNav.
 Rectangle {
   id: frame
+
+  readonly property bool phoneSubView: Omunculus.phone && (Omunculus.panelTab === "cost" || Omunculus.panelTab === "jobs")
+  readonly property bool showBar: !Omunculus.phone || phoneSubView
 
   color: Theme.background
 
@@ -16,13 +20,23 @@ Rectangle {
     spacing: 0
 
     RowLayout {
+      visible: frame.showBar
       Layout.fillWidth: true
       Layout.leftMargin: Theme.space.inset
       Layout.rightMargin: Theme.space.gap
-      PanelTabs { visible: Omunculus.phone }
-      Item { visible: Omunculus.phone; Layout.fillWidth: true }
+      Layout.topMargin: Theme.space.tight
+      Layout.bottomMargin: Theme.space.tight
+      spacing: Theme.space.tight
+
+      Chip {
+        visible: frame.phoneSubView
+        tonal: true
+        icon: "chevron-left"
+        text: "MORE"
+        tip: "back to more views"
+        onClicked: Omunculus.openPanel("more")
+      }
       Label {
-        visible: !Omunculus.phone
         Layout.fillWidth: true
         text: Omunculus.panelTab.toUpperCase()
         color: Theme.dim
@@ -31,12 +45,14 @@ Rectangle {
         font.bold: true
       }
       IconButton {
+        visible: !Omunculus.phone
         name: "close"
+        quiet: true
         tip: "close the panel"
         onClicked: Omunculus.closePanel()
       }
     }
-    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+    Rectangle { visible: frame.showBar; Layout.fillWidth: true; height: 1; color: Theme.line }
     Loader {
       Layout.fillWidth: true
       Layout.fillHeight: true

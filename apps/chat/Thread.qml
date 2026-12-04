@@ -5,74 +5,14 @@ import "kit/client/ThreadRows.js" as ThreadRows
 import "kit/ui"
 import "kit/views"
 
-// Thread is the main area: the one chat of the project picked. The shell
-// loads it, sized to the area under its header, while a project is picked
-// (`Omunculus.project !== ""`); the header (name, summary, panel toggles) is
-// the shell's. It stays instantiated while the person picks another project:
-// it must reset what it holds when `project` changes. This file is the
-// thread's alone; it may read, from the state singleton Omunculus
-// (Omunculus.qml), and nothing else of it:
-//   project       the project's id, and `place` its {id, socket}
-//   chat          {conversation, create}: the project's chat as Chat.chat picks
-//                 it, the oldest conversation the person may write in unless
-//                 they picked another (`chats`, `chatLabel`); `create` is true
-//                 while it has none; `conversationId` is its id, "" for none.
-//                 What is shown reads `talk.conversationId` and `talk.loaded`,
-//                 not this id, which names the chat before `talk` has read it
-//   chatStartedAt when the chat on screen began, for the thread's start line
-//   canWrite      whether the person may write in the project, and
-//                 `readOnlyReason`, why not ("" when they may): a project is
-//                 readable and read-only until its capabilities are read
-//   chatKnown     whether the project's conversations were read; a first
-//                 message makes the chat only after, and only if `canWrite`
-//   sendWork      the work a message goes to: the one in focus when it is of
-//                 the chat, else "" (the chat): focus on a work of another
-//                 conversation only looks at it, the composer sends to the chat
-//   me            who the person is, {issuer, subject}
-//   client        the project client, and `registry` the kit's Registry
-//   focusId       the work in focus, "" for none; set it with
-//                 Omunculus.focusWork(id), which lets go when it already is
-//   panelTab      the panel's tab, "" while it is closed; set it with
-//                 Omunculus.togglePanel(tab) or Omunculus.closePanel()
-//   phone, size   the breakpoint flags: `phone` under 700 px (the panel is
-//                 then a bottom sheet), `size` "wide", "medium" or "narrow"
-//   talk          the chat's conversation, the kit's Conversation
-//                 (kit/client/Conversation.qml): the one `app` of every kit
-//                 view drawn here (`app: Omunculus.talk`), which also read it
-//                 as they please. The singleton opens it on the project's chat
-//                 and closes it when the project changes or the person
-//                 leaves; this file never opens, closes or clears it.
-// From `talk` the thread reads: conversationId, loaded, replaying; the
-// entries, `thread(key)` ("" the main thread, else a work's) with `appended`
-// and `edited`, which change when a thread does; `works`, `work(id)`,
-// `titleOf(id)`, `threadOf(work)`, `agentOf(work)`, `laneOf(work)`, `progress`
-// (where the works are, null until derived), `runs`, `running`, `busy(work)`,
-// `requests`, `asking`, `asked(work)`, `waiting`, `inbox`, `unread`,
-// `unreadFrom(work)`, `pending`, `replies`, `noted`, `sending`, `callsOf`,
-// `tick`; who it talks to: `agent`, `lastAgent`, `talkable`, `startAgent`,
-// `startHint`; the chat never asks whom to talk to: with no default agent a
-// first message goes to the first talkable agent (`startAgent`); `composerDrafts`, `drafts`,
-// `folded`; `toneOf(name)`. It calls: `send(text, work, files, done, failed)`
-// with `work` set to `Omunculus.sendWork` ("" for the chat), which makes the
-// project's chat with its first message, to `startAgent`; it says why it
-// refused (read-only, still loading, a work of another conversation); `note(text,
-// work)`, `reply(request, option, body, path)`, `escalate(request, reason)`,
-// `fold(request, folded)`, `markRead(inbox)`, `copy(text)`,
-// `openAttachment(file)`, `draftOf(key)`; it follows `acted()`, raised when
-// the person sends or answers, to keep the end in view.
-// It shows the chat as history (the kit's ThreadView, with its live line) and
-// the Composer under it, or, while the project has no chat, one field that
-// starts it. A work in focus narrows the history to it and the Composer names
-// it: there is one focus banner, the composer's, and one way back to the whole
-// chat. The thread shows the requests the agents make to each other only when
-// Omunculus.showExchanges is on, through the kit's request view. It reads,
-// besides the singleton, `tree` (the panel's works by state, for the title of a
-// work of another conversation) and `chat`.
+// Thread is the main area: the chat of the project picked, or — when a work
+// of this chat is in focus — the dedicated Work Item View (WorkItemHeader +
+// scoped execution timeline + in-place iteration composer).
 Item {
   id: root
 
   // The widest the text of the thread runs.
-  readonly property int column: 600
+  readonly property int column: 680
   readonly property var talk: Omunculus.talk
   readonly property real margin: Omunculus.phone ? Theme.space.gap : Theme.space.page
   // The project has no chat yet: one field starts it.
@@ -104,17 +44,31 @@ Item {
     anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
     width: Math.min(root.width - 2 * root.margin, root.column)
 
-    // The project has no chat: what it needs, and the one field that sends it
-    // to its concierge.
+    // The project has no chat: calm prompt and one field that starts it.
     ColumnLayout {
       visible: root.starting
       anchors.centerIn: parent
       width: parent.width
       spacing: Theme.space.gap
 
+      Row {
+        spacing: Theme.space.tight
+        Dot {
+          anchors.verticalCenter: parent.verticalCenter
+          size: Theme.space.tight
+          tone: root.talk.toneOf(root.talk.startAgent || root.talk.agent)
+        }
+        Label {
+          anchors.verticalCenter: parent.verticalCenter
+          text: (root.talk.startAgent || root.talk.agent || "CONCIERGE").toUpperCase() + Theme.type.meta.separator + "L0" + Theme.type.meta.separator + "READY"
+          color: Theme.faint
+          font.bold: true
+          font.pixelSize: Theme.type.header.size
+          font.letterSpacing: Theme.type.section.tracking
+        }
+      }
       Label {
         Layout.fillWidth: true
-        horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: "What does " + Omunculus.project + " need?"
         font.pixelSize: Theme.type.cardBody.size
@@ -123,7 +77,6 @@ Item {
       Label {
         Layout.fillWidth: true
         visible: !Omunculus.canWrite
-        horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: Omunculus.readOnlyReason
         color: Theme.dim
@@ -136,6 +89,14 @@ Item {
         starting: true
         enabled: Omunculus.canWrite
         onJobWanted: message => Omunculus.openJobForm(message)
+      }
+      Label {
+        Layout.fillWidth: true
+        visible: Omunculus.canWrite
+        wrapMode: Text.WordWrap
+        text: "Starts the primary chat" + Theme.type.meta.separator + "type /job to schedule work"
+        color: Theme.faint
+        font.pixelSize: Theme.type.log.size
       }
     }
 
@@ -154,6 +115,17 @@ Item {
       visible: root.open
       anchors.fill: parent
       spacing: Theme.space.gap
+
+      // Dedicated Work Item View header when a work of this chat is in focus
+      WorkItemHeader {
+        Layout.fillWidth: true
+        Layout.topMargin: Theme.space.gap
+        visible: root.inChat
+        talk: root.talk
+        workId: root.inChat ? root.focused : ""
+        onBackToChat: Omunculus.clearFocusWork()
+        onPickWork: id => Omunculus.openWorkView(id)
+      }
 
       // With a work in focus, the thread is that work's lines alone; the
       // composer under it names the work and leads back to the whole chat.

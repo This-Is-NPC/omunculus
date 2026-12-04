@@ -3,9 +3,13 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/ui"
 
-// Main is the chat's window content: the sidebar, the chat of the project
-// picked under its header, and the right panel (beside the chat on a wide
-// window, over its right on a medium one, a bottom sheet on a phone).
+// Main is the chat's window content:
+// - Desktop (wide): sidebar, main chat/Work Item View under its single-row
+//   header, and a spacious docked right panel (TREE, FILES, COST, JOBS).
+// - Desktop (medium): right panel overlays the thread's right edge.
+// - Phone (< 700 px): first screen is projects; picking a project opens a
+//   clean 1-row header + full-screen CHAT / TREE / FILES / MORE view +
+//   thumb-friendly PhoneNav bottom bar (zero cramped bottom sheets).
 Rectangle {
   id: main
   objectName: "chatMain"
@@ -34,7 +38,7 @@ Rectangle {
     }
     Rectangle { visible: !Omunculus.phone; Layout.fillHeight: true; width: 1; color: Theme.line }
 
-    // The chat of the project picked, or what to do first.
+    // The chat/views of the project picked, or the calm launch screen.
     ColumnLayout {
       visible: !Omunculus.phone || Omunculus.project !== ""
       Layout.fillWidth: true
@@ -44,33 +48,88 @@ Rectangle {
       Header {
         visible: Omunculus.project !== ""
         Layout.fillWidth: true
-        Layout.margins: Omunculus.phone ? Theme.space.gap : Theme.space.page
+        Layout.leftMargin: Omunculus.phone ? Theme.space.gap : Theme.space.page
+        Layout.rightMargin: Omunculus.phone ? Theme.space.gap : Theme.space.page
+        Layout.topMargin: Theme.space.gap
+        Layout.bottomMargin: Theme.space.gap
       }
       Rectangle { visible: Omunculus.project !== ""; Layout.fillWidth: true; height: 1; color: Theme.line }
+
       Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
 
+        // Main thread (always active when a project is open; on phone hidden
+        // while a full-screen tab like TREE/FILES/MORE is displayed).
         Loader {
           anchors.fill: parent
           active: Omunculus.project !== ""
+          visible: !Omunculus.phone || Omunculus.panelTab === ""
           source: "Thread.qml"
         }
-        Label {
-          anchors.fill: parent
+
+        // Calm minimal launch state
+        ColumnLayout {
+          anchors.centerIn: parent
           visible: Omunculus.project === ""
-          horizontalAlignment: Text.AlignHCenter
-          verticalAlignment: Text.AlignVCenter
-          text: "Pick a project to talk to its team."
-          color: Theme.dim
+          width: Math.min(parent.width - Theme.space.page * 2, 520)
+          spacing: Theme.space.gap
+
+          Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: "OMUNCULUS" + Theme.type.meta.separator + "CHAT"
+            color: Theme.faint
+            font.bold: true
+            font.pixelSize: Theme.type.header.size
+            font.letterSpacing: Theme.type.section.tracking
+          }
+          Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: "Pick a project to talk to its team."
+            color: Theme.foreground
+            font.pixelSize: Theme.type.cardBody.size
+          }
+          Label {
+            visible: !Omunculus.phone
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: "Ctrl+B fold rail" + Theme.type.meta.separator + "/ search projects"
+            color: Theme.faint
+            font.pixelSize: Theme.type.log.size
+          }
         }
-        // On a medium window the panel lies over the thread's right.
+
+        // On a medium window the panel lays over the thread's right.
         PanelFrame {
           visible: Omunculus.size === "medium" && Omunculus.panelOpen
           anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
           width: Omunculus.panelWidth
           border.color: Theme.line
         }
+
+        // On a phone, TREE / FILES / COST / JOBS fill the main pane cleanly.
+        PanelFrame {
+          visible: Omunculus.phone && Omunculus.panelOpen
+          anchors.fill: parent
+        }
+
+        // On a phone, MORE fills the main pane cleanly.
+        Loader {
+          anchors.fill: parent
+          active: Omunculus.phone && Omunculus.panelTab === "more"
+          visible: active
+          source: "PhoneMore.qml"
+        }
+      }
+
+      // 1st-class Mobile Bottom Navigation Bar (CHAT · TREE · FILES · MORE)
+      PhoneNav {
+        visible: Omunculus.phone && Omunculus.project !== ""
+        Layout.fillWidth: true
       }
     }
 
@@ -79,24 +138,6 @@ Rectangle {
       visible: Omunculus.panelDocked && Omunculus.panelOpen
       Layout.fillHeight: true
       Layout.preferredWidth: Omunculus.panelWidth
-    }
-  }
-
-  // On a phone the panel rises from the bottom, over a veil that closes it.
-  Item {
-    anchors.fill: parent
-    visible: Omunculus.phone && Omunculus.panelOpen
-    Rectangle {
-      anchors.fill: parent
-      color: Qt.alpha(Theme.background, 0.7)
-      MouseArea { anchors.fill: parent; onClicked: Omunculus.closePanel() }
-    }
-    Rectangle {
-      anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-      height: parent.height * 0.7
-      color: Theme.background
-      border.color: Theme.line
-      PanelFrame { anchors { fill: parent; margins: 1 } }
     }
   }
 

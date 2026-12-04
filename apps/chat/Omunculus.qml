@@ -52,9 +52,9 @@ Singleton {
   // and the panel beside the thread. Only a wide window docks the panel next to
   // the thread; a medium one lays it over the thread's right and a phone's
   // rises from the bottom.
-  readonly property int sidebarWidth: size === "wide" ? 300 : 260
-  readonly property int stripWidth: 72
-  readonly property int panelWidth: size === "wide" ? 380 : 300
+  readonly property int sidebarWidth: size === "wide" ? 268 : 244
+  readonly property int stripWidth: 56
+  readonly property int panelWidth: size === "wide" ? 440 : 340
   readonly property bool panelDocked: size === "wide"
 
   // Whether the sidebar is folded to one mark per project.
@@ -90,6 +90,8 @@ Singleton {
     selectedChat = ""
     fresh = false
     doneAll = false
+    treeFilter = "all"
+    treeQuery = ""
     settingsOpen = false
     talk.close()
     talk.lastAgent = ""
@@ -249,11 +251,14 @@ Singleton {
   }
 
   // The work in focus, "" for none, and the tab the right panel shows, "" while
-  // it is closed: "tree", "files", "cost" or "jobs".
+  // it is closed: "tree", "files", "cost", "jobs", or "more" on a phone.
   property string focusId: ""
   property string panelTab: ""
   readonly property var panelTabs: ["tree", "files", "cost", "jobs"]
-  readonly property bool panelOpen: panelTab !== ""
+  readonly property bool panelOpen: panelTab !== "" && panelTab !== "more"
+  // TREE filter ("all", "needs-you", "working", "done") and path search query.
+  property string treeFilter: "all"
+  property string treeQuery: ""
   // A composer asked for a job: the message it starts with, whether the form
   // is still to open, and a tick that reaches a panel already open.
   property string jobFormMessage: ""
@@ -359,12 +364,21 @@ Singleton {
 
   // Puts the work `id` in focus, or lets go when it already is.
   function focusWork(id) { focusId = Tree.select(focusId, id) }
+  // Opens a work explicitly in the main Work Item View (closing the mobile tree screen).
+  function openWorkView(id) {
+    if (!id)
+      return
+    focusId = id
+    if (phone)
+      panelTab = ""
+  }
   // Lets go of the work in focus: the composer's "Show chat" leads back to
   // the whole conversation.
   function clearFocusWork() { focusId = "" }
 
   // Opens the panel on `tab`, or closes it when that tab is the open one.
   function togglePanel(tab) { panelTab = panelTab === tab ? "" : tab }
+  function openPanel(tab) { panelTab = tab || "" }
   function closePanel() { panelTab = "" }
 
   // Whether the thread shows the requests the project's agents make to each

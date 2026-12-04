@@ -38,26 +38,24 @@ Rectangle {
       Layout.fillWidth: true
       Layout.leftMargin: Theme.space.inset
       Layout.rightMargin: Theme.space.gap
+      spacing: Theme.space.line
       Label { Layout.fillWidth: true; text: "omunculus"; font.bold: true; font.pixelSize: Theme.type.cardBody.size }
+      IconButton {
+        name: "plus"
+        quiet: true
+        tip: "new project"
+        enabled: Omunculus.connected
+        onClicked: sidebar.newProject()
+      }
       IconButton {
         visible: !Omunculus.phone
         name: "chevron-left"
+        quiet: true
         tip: "fold the projects  ctrl+b"
         onClicked: Omunculus.sidebarFolded = true
       }
     }
-
-    TraceButton {
-      Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.inset
-      Layout.rightMargin: Theme.space.inset
-      role: "action"
-      icon: "plus"
-      text: "NEW PROJECT"
-      tip: "register a project with the server"
-      enabled: Omunculus.connected
-      onClicked: sidebar.newProject()
-    }
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
 
     FilterBox {
       id: searchBox
@@ -133,6 +131,7 @@ Rectangle {
     }
 
     Chip {
+      tonal: true
       Layout.leftMargin: Theme.space.inset
       Layout.rightMargin: Theme.space.inset
       Layout.alignment: Qt.AlignLeft
@@ -203,9 +202,9 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             width: Theme.size.control
             height: Theme.size.control
-            radius: Theme.space.gap
-            color: selected ? Qt.alpha(Theme.foreground, 0.1) : markPointer.containsMouse ? Qt.alpha(Theme.foreground, 0.04) : "transparent"
-            border.color: selected ? Theme.dim : Theme.line
+            radius: Theme.space.row
+            color: selected ? Theme.highlight : markPointer.containsMouse ? Qt.alpha(Theme.foreground, 0.04) : "transparent"
+            border.color: "transparent"
             activeFocusOnTab: true
             Keys.onReturnPressed: Omunculus.pick(modelData.id)
             Keys.onSpacePressed: Omunculus.pick(modelData.id)
