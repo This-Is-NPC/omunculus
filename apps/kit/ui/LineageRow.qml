@@ -53,6 +53,13 @@ Item {
     text: row.stateText
   }
 
+  Rectangle {
+    anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
+    visible: row.picked || rowMouse.containsMouse
+    radius: Theme.space.row
+    color: row.picked ? Theme.highlight : Qt.alpha(Theme.foreground, 0.03)
+  }
+
   Lifeline {
     depth: row.depth
     rails: row.rails
@@ -67,6 +74,7 @@ Item {
   }
 
   MouseArea {
+    id: rowMouse
     anchors.fill: parent
     anchors.leftMargin: row.textX - row.unit
     hoverEnabled: true
@@ -109,10 +117,17 @@ Item {
       limit: head.width * (row.narrow ? 0.35 : 0.4)
     }
     Label {
+      visible: row.agent !== "" && row.title !== ""
+      text: "/"
+      color: Theme.faint
+      font.pixelSize: Theme.type.body.size
+    }
+    Label {
       Layout.fillWidth: true
       Layout.minimumWidth: 0
       text: row.title + (row.meta !== "" ? Theme.type.meta.separator + row.meta : "")
-      color: Theme.foreground
+      color: row.picked ? Theme.foreground : (row.state === "done" ? Theme.dim : Theme.foreground)
+      font.bold: row.picked
       font.pixelSize: Theme.type.body.size
       elide: Text.ElideRight
     }

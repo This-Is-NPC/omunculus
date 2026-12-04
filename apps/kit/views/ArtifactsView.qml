@@ -35,6 +35,8 @@ FocusScope {
   property bool loading: false
   // "work" or "name".
   property string by: "work"
+  // The currently selected artifact version for quick inspection/open.
+  property var pickedEntry: null
 
   readonly property bool projectWide: scope === "project"
   readonly property var sourceProgress: progress !== null ? progress : app.progress
@@ -57,6 +59,7 @@ FocusScope {
   function open(item) {
     if (item.kind === "work")
       return
+    pickedEntry = item
     if (view.projectWide && view.app.openArtifactIn)
       view.app.openArtifactIn(item.version ? item.version.conversation_id : "", item.name, item.version)
     else
@@ -121,10 +124,20 @@ FocusScope {
     anchors.fill: parent
     spacing: Theme.space.block
 
-    ChipStrip {
+    RowLayout {
       Layout.fillWidth: true
-      Chip { text: "BY WORK"; checked: view.by === "work"; tip: "each work with the files it made"; onClicked: view.by = "work" }
-      Chip { text: "BY NAME"; checked: view.by === "name"; tip: "each file with its versions"; onClicked: view.by = "name" }
+      spacing: Theme.space.tight
+      Chip { tonal: true; text: "BY WORK"; checked: view.by === "work"; tip: "each work with the files it made"; onClicked: view.by = "work" }
+      Chip { tonal: true; text: "BY NAME"; checked: view.by === "name"; tip: "each file with its versions"; onClicked: view.by = "name" }
+      Item { Layout.fillWidth: true }
+      Label {
+        visible: view.items.length > 0
+        text: view.items.length + (view.items.length === 1 ? " artifact" : " artifacts") + Theme.type.meta.separator + view.versions.length + "v"
+        color: Theme.faint
+        font.pixelSize: Theme.type.header.size
+        font.letterSpacing: Theme.type.header.tracking
+        elide: Text.ElideRight
+      }
     }
 
     ListView {
@@ -157,8 +170,9 @@ FocusScope {
         height: work ? lineage.implicitHeight : (list.stacked ? stack.implicitHeight : Theme.size.rule) + Theme.space.row
 
         Rectangle {
-          anchors.fill: parent
-          visible: !item.work && ListView.isCurrentItem && list.activeFocus
+          anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
+          visible: !item.work && ((ListView.isCurrentItem && list.activeFocus) || (view.pickedEntry && view.pickedEntry.key === item.modelData.key))
+          radius: Theme.space.row
           color: Theme.highlight
         }
         LineageRow {
@@ -200,22 +214,22 @@ FocusScope {
           readonly property real start: (item.row ? item.row.depth + 2 : 0) * list.unit
           Label {
             x: parent.start
-            width: item.room * 0.6 - parent.start
+            width: item.room * 0.56 - parent.start
             anchors.verticalCenter: parent.verticalCenter
-            text: item.modelData.name || ""
+            text: (item.modelData.name || "") + (item.modelData.version ? Theme.type.meta.separator + "v" + item.modelData.version.version + " · " + Artifacts.format(item.modelData.version.media_type) : "")
             color: Theme.foreground
             font.pixelSize: Theme.type.body.size
             elide: Text.ElideRight
           }
           Label {
-            x: Theme.space.cell + item.room * 0.6
+            x: Theme.space.cell + item.room * 0.56
             anchors.verticalCenter: parent.verticalCenter
             text: item.modelData.version ? view.size(item.modelData.version.bytes) : ""
             color: Theme.dim
             font.pixelSize: Theme.type.meta.size
           }
           Label {
-            x: Theme.space.cell + item.room * 0.8
+            x: Theme.space.cell + item.room * 0.78
             anchors.verticalCenter: parent.verticalCenter
             text: item.modelData.version ? Time.clock(item.modelData.version.at, Date.now()) : ""
             color: Theme.dim
@@ -239,7 +253,9 @@ FocusScope {
           }
           Label {
             Layout.fillWidth: true
-            text: item.modelData.version ? [view.size(item.modelData.version.bytes), Time.clock(item.modelData.version.at, Date.now())].join(Theme.type.meta.separator) : ""
+            text: item.modelData.version
+              ? ["v" + item.modelData.version.version, Artifacts.format(item.modelData.version.media_type), view.size(item.modelData.version.bytes), Time.clock(item.modelData.version.at, Date.now())].join(Theme.type.meta.separator)
+              : ""
             color: Theme.dim
             font.pixelSize: Theme.type.meta.size
             elide: Text.ElideRight
@@ -273,8 +289,60 @@ FocusScope {
       tip: entry => entry.version.media_type || ""
       stacked: [[0], [1, 2, 3]]
       emptyText: view.projectWide ? "No document was made in this project." : "No document was made in this conversation."
-      onOpened: entry => view.projectWide && view.app.openArtifactIn ? view.app.openArtifactIn(entry.version.conversation_id, entry.name, entry.version) : view.app.openArtifact(entry.name, entry.version)
+      onOpened: entry => {
+        view.pickedEntry = { key: entry.id, name: entry.name, version: entry.version }
+        if (view.projectWide && view.app.openArtifactIn)
+          view.app.openArtifactIn(entry.version.conversation_id, entry.name, entry.version)
+        else
+          view.app.openArtifact(entry.name, entry.version)
+      }
       onBackRequested: view.leave()
+    }
+
+    // Selected artifact quick-action bar (version, media type, author, OPEN ↗)
+    Rectangle {
+      visible: view.pickedEntry !== null && view.pickedEntry.version !== undefined
+      Layout.fillWidth: true
+      implicitHeight: pickedStrip.implicitHeight + Theme.space.gap * 2
+      radius: Theme.space.row
+      color: Theme.highlight
+
+      RowLayout {
+        id: pickedStrip
+        anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
+        spacing: Theme.space.gap
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          spacing: Theme.space.row
+          Label {
+            Layout.fillWidth: true
+            text: view.pickedEntry ? (view.pickedEntry.name + Theme.type.meta.separator + "v" + view.pickedEntry.version.version) : ""
+            color: Theme.foreground
+            font.bold: true
+            font.pixelSize: Theme.type.body.size
+            elide: Text.ElideRight
+          }
+          Label {
+            Layout.fillWidth: true
+            text: view.pickedEntry && view.pickedEntry.version
+              ? [view.pickedEntry.version.media_type || Artifacts.format(view.pickedEntry.version.media_type), view.size(view.pickedEntry.version.bytes), view.pickedEntry.version.by || ""].filter(p => p !== "").join(Theme.type.meta.separator)
+              : ""
+            color: Theme.dim
+            font.pixelSize: Theme.type.header.size
+            elide: Text.ElideRight
+          }
+        }
+
+        TraceButton {
+          dense: true
+          role: "action"
+          text: "OPEN ↗"
+          tip: "open this artifact version"
+          onClicked: if (view.pickedEntry) view.open(view.pickedEntry)
+        }
+      }
     }
   }
 }

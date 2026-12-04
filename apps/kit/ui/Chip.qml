@@ -21,6 +21,7 @@ Rectangle {
   // A chip that leads to another view slides right as the view leaves left.
   property bool departs: false
   property bool checked: false
+  property bool tonal: false
   property bool dim: false
   property bool alert: false
   property color accent: Theme.primary
@@ -41,8 +42,11 @@ Rectangle {
   // chip's implicit width never depends on its own.
   width: Math.min(implicitWidth, maximumWidth)
   activeFocusOnTab: !off
-  color: checked ? Qt.alpha(accent, 0.12) : (hovered ? Qt.alpha(accent, 0.05) : "transparent")
-  border.color: checked ? accent : (hovered ? Theme.dim : Theme.line)
+  radius: tonal ? Theme.space.row : 0
+  color: tonal
+    ? (checked ? Qt.alpha(Theme.foreground, 0.10) : (hovered ? Qt.alpha(Theme.foreground, 0.05) : "transparent"))
+    : (checked ? Qt.alpha(accent, 0.12) : (hovered ? Qt.alpha(accent, 0.05) : "transparent"))
+  border.color: tonal ? "transparent" : (checked ? accent : (hovered ? Theme.dim : Theme.line))
   opacity: off ? 0.35 : (dim && !alert && !hovered ? 0.6 : 1)
   scale: mouse.pressed && !off ? 0.96 : 1
   transform: Translate { id: nudge }
@@ -56,8 +60,10 @@ Rectangle {
   Keys.onSpacePressed: press()
 
   // The ink at rest; a chip on a tinted fill lifts it to stay readable.
-  property color restInk: Theme.dim
-  property color ink: chip.checked || chip.alert ? chip.accent : (chip.hovered ? Theme.foreground : chip.restInk)
+  property color restInk: tonal ? Theme.faint : Theme.dim
+  property color ink: tonal
+    ? (chip.alert ? chip.accent : (chip.checked || chip.hovered ? Theme.foreground : chip.restInk))
+    : (chip.checked || chip.alert ? chip.accent : (chip.hovered ? Theme.foreground : chip.restInk))
   Behavior on ink { ColorAnimation { duration: 140 } }
 
   Row {
@@ -86,12 +92,14 @@ Rectangle {
       elide: Text.ElideRight
       text: chip.text
       color: chip.ink
+      font.bold: chip.tonal && chip.checked
       font.pixelSize: 11
       font.letterSpacing: 1.5
     }
   }
 
   Rectangle {
+    visible: !chip.tonal
     anchors { left: parent.left; bottom: parent.bottom }
     height: 1
     width: chip.hovered || chip.checked ? parent.width : 0
