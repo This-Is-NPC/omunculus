@@ -486,10 +486,11 @@ outside closes it.
 
 ### 27. The phone layout
 
-Under 700 px wide the sidebar is the first screen. Picking a project shows its
-chat with a back control in the header and the setup's info button in its
-place. The panel rises from the bottom over the chat, with the four tabs in
-its own top line; pressing outside it, or its close button, lowers it.
+Under 700 px wide the sidebar is the first screen. Picking a project shows a
+single-row header (back control, project name and state mark, chat dropdown
+when there is more than one chat, and the setup info button) above full-screen
+views navigated from the bottom bar (`CHAT`, `TREE`, `FILES`, `MORE`). `MORE`
+opens `COST`, `JOBS`, the `EXCHANGES` toggle, `PROJECT SETUP`, and `+ NEW CHAT`.
 
 ## The mailbox
 

@@ -20,10 +20,9 @@ only, it opens on that project's chat, as the other apps open on a project.
 
 From the top:
 
-- the app's name and a button that folds the sidebar to one mark per project
-  (`Ctrl+B`);
-- NEW PROJECT, which opens the dialog that registers a project with the
-  running server: its id and the path of its config file;
+- the app's name, `+` (new project, opening the dialog that registers a
+  project with the running server: its id and config path), and `<` (fold the
+  sidebar to a compact strip, `Ctrl+B`);
 - the search, which filters the projects by name as you type (`/` focuses it);
 - the projects in groups, each with its count;
 - PROJECT SETUP, which opens the project's setup read-only; the
@@ -80,11 +79,11 @@ seconds.
 ## The header and the chats
 
 Picking a project opens its primary chat in the main area: the oldest of its
-conversations. The header has the project's name, the line its row says, the
-chats and the ways to move between them, the EXCHANGES toggle, and the
-toggles TREE, FILES, COST and JOBS, which open the right panel on that tab and
-close it when pressed again. The open tab is a plain checked chip, as the
-accent is only for what waits for you.
+conversations. On desktop, the single-row header holds the project's name, the
+chat switcher and `+` to start another chat, the current status summary, the
+tonal view tabs (`CHAT`, `TREE`, `FILES`, `COST`, `JOBS`), and the `EXCHANGES`
+toggle. Active tabs use a plain tonal fill with no selection bars, keeping the
+accent reserved for what waits for you.
 
 A project may have several chats. Opening the project always lands on the
 primary one; the others are opt-in:
@@ -139,15 +138,16 @@ words stay readable.
 
 ## Working on one work
 
-Picking a work in the panel's tree puts it in focus, open or done. The thread
-then shows that work's branch alone: the work and everything it handed down,
-with the tool calls and notes of its agents. The composer carries the one
-focus banner, "Iterating on: <work>", with a control that shows the whole chat
-again; the thread does not repeat the line. A message written there goes to
-that work, not to the project's front agent, so a message to a done work
-iterates it: a done root reopens at its first stage, and a done child reopens
-and parks its parent on it ([the cycle](cycle.md#work)). Picking the same work
-again lets go.
+Picking a work in the panel's tree or clicking a work's open control opens it
+in the main Work Item View: a scope breadcrumb (`WHOLE CHAT` / project path /
+`PARENT ↑`), the work's title and live state, its workflow `StagePath`, an
+inline telemetry strip (`AGENT`, `WORKSPACE`, `RUNS`, `SUB-WORKS`), its goal
+and clickable sub-works above the work's own scoped timeline and tool calls.
+The composer carries the focus banner `"Iterating on: <work>"` with a control
+that returns to the whole chat. A message written there goes to that work, so
+a message to a done work iterates it: a done root reopens at its first stage,
+and a done child reopens and parks its parent on it ([the cycle](cycle.md#work)).
+Picking the same work again lets go.
 
 A work of another conversation of the project is only looked at: the thread
 says its lines are in the panel, and the composer sends to the chat on screen.
@@ -170,15 +170,17 @@ keyboard navigation never lands on one.
 The panel shows the tab the header toggles opened, with the tab's name and a
 close control above it (on a phone, the four tabs take the name's place).
 
-- **TREE** lists the project's works as NEEDS YOU, WORKING and DONE, each
-  group with its count and each entry with the agents it handed work down to.
-  DONE shows the latest three, with SHOW ALL for the rest. Picking a work puts
-  it in focus, which narrows the thread, and fills its row; picking it again
-  lets go. The fold of DONE is kept by the app: closing the panel and opening
-  it again leaves DONE as you left it.
-- **FILES** lists the documents the project's agents made, by work or by
-  name, across every conversation you may read, and opens a file or version
-  with its preview in the conversation it is of.
+- **TREE** is a file-path work explorer: tonal filter pills (`ALL`, `NEEDS YOU`,
+  `WORKING`, `DONE`) and an inline `/ filter paths` search sit over the
+  project's works in `agent / title` hierarchy rows. DONE shows the latest
+  three, with SHOW ALL for the rest. Picking a work focuses it and shows a
+  selected-work bar (`OPEN ↵` on phone, `CLEAR`); picking it again lets go. The
+  fold of DONE and active filters stay in the state singleton while the project
+  is open.
+- **FILES** lists the versioned artifacts the project's agents made, `BY WORK`
+  (showing version and format: `document`, `data`, `image`, `PDF`) or `BY NAME`
+  (every immutable version in a table), across every conversation you may read,
+  with a selected-artifact action strip (`OPEN ↗`).
 - **COST** adds up what the project used, by work and then by agent, naming
   the model of each row. It covers every conversation you may read and reads
   the project's usage again while the tab stays open.
@@ -249,10 +251,13 @@ the [studio](studio.md) owns changing the project.
 
 ## On a phone
 
-Under 700 px wide the sidebar is the first screen. Picking a project shows its
-chat with a back control in the header and the setup's info button in its
-place. The panel rises from the bottom over the chat, with the four tabs in
-its own top line; pressing outside it, or its close button, lowers it.
+Under 700 px wide the sidebar is the first screen. Picking a project opens a
+single-row header (back control, project name with live state mark, chat
+switcher when there are several chats, and the read-only project setup info
+button) above full-screen views switched from a bottom navigation bar (`CHAT`,
+`TREE`, `FILES`, `MORE`). `MORE` opens `COST`, `JOBS`, the `EXCHANGES` toggle,
+`PROJECT SETUP`, and `+ NEW CHAT`. Opening a work from `TREE` switches straight
+to its full-screen Work Item View.
 
 ## Keys
 

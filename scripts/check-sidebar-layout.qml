@@ -822,6 +822,54 @@ ShellRoot {
           win.faults++
           console.log("FAULT newly created conversation in empty project was not marked read:", JSON.stringify(Omunculus.registry.boardReadMarks[win.noChatId]))
         }
+        // Verify Work Item View, file-path TREE filter/search, Artifacts BY NAME,
+        // and 1st-class phone MORE + bottom navigation.
+        Omunculus.pick(win.depthId)
+        feed()
+        Omunculus.openPanel("more")
+      } else if (at === 37) {
+        const more = win.findNamed(screenWin.contentItem, "phoneMore")
+        if (!more || !more.visible || Omunculus.panelTab !== "more") {
+          win.faults++
+          console.log("FAULT phone MORE view did not open:", Omunculus.panelTab, !!more)
+        }
+        Omunculus.openPanel("tree")
+        Omunculus.treeFilter = "done"
+        Omunculus.treeQuery = "build"
+      } else if (at === 38) {
+        const panel = win.findNamed(screenWin.contentItem, "panelTree")
+        if (!panel || Omunculus.treeFilter !== "done" || Omunculus.treeQuery !== "build") {
+          win.faults++
+          console.log("FAULT TREE filter/search state did not apply:", Omunculus.treeFilter, Omunculus.treeQuery)
+        }
+        Omunculus.treeFilter = "all"
+        Omunculus.treeQuery = ""
+        Omunculus.openWorkView("54d8ffc366906c5bac88b87213c009d8")
+      } else if (at === 39) {
+        const workHeader = win.findNamed(screenWin.contentItem, "workItemHeader")
+        if (Omunculus.panelTab !== "" || Omunculus.focusId !== "54d8ffc366906c5bac88b87213c009d8" || !workHeader || !workHeader.visible) {
+          win.faults++
+          console.log("FAULT Work Item View did not open on phone:", Omunculus.panelTab, Omunculus.focusId, !!workHeader)
+        }
+        Omunculus.clearFocusWork()
+        Omunculus.openPanel("files")
+        artifactsFeed.tries = 0
+        artifactsFeed.start()
+      } else if (at === 40) {
+        const art = findArtifacts(screenWin.contentItem)
+        if (!art) {
+          win.faults++
+          console.log("FAULT phone FILES / Artifacts view did not load")
+        } else {
+          art.by = "name"
+        }
+      } else if (at === 41) {
+        const art = findArtifacts(screenWin.contentItem)
+        if (!art || art.by !== "name") {
+          win.faults++
+          console.log("FAULT Artifacts BY NAME mode did not activate:", art ? art.by : "no art")
+        }
+        Omunculus.closePanel()
       }
     }
 
