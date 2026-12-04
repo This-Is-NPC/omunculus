@@ -4,9 +4,9 @@ import "kit/ui"
 
 // ProjectRow is one project of the sidebar: its name, in bold while it needs
 // you, works or has news; under it what is happening, in one line; and its
-// mark at the right. The mark takes the accent only while the project waits
-// for the person. The project open is a filled row.
-Rectangle {
+// mark at the right. Active selection uses a clean inset tonal surface fill
+// with zero vertical selection bars.
+Item {
   id: row
 
   // A row of Sidebar.entries.
@@ -17,11 +17,16 @@ Rectangle {
   signal chosen()
 
   implicitHeight: Theme.size.row
-  color: selected ? Qt.alpha(Theme.foreground, 0.1) : pointer.containsMouse ? Qt.alpha(Theme.foreground, 0.04) : "transparent"
   activeFocusOnTab: true
-  Behavior on color { ColorAnimation { duration: 120 } }
   Keys.onReturnPressed: row.chosen()
   Keys.onSpacePressed: row.chosen()
+
+  Rectangle {
+    anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight; topMargin: 1; bottomMargin: 1 }
+    radius: Theme.space.row
+    color: row.selected ? Theme.highlight : pointer.containsMouse ? Qt.alpha(Theme.foreground, 0.04) : "transparent"
+    Behavior on color { ColorAnimation { duration: 120 } }
+  }
 
   RowLayout {
     anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset }
@@ -36,13 +41,13 @@ Rectangle {
         text: row.entry.id
         color: row.off ? Theme.dim : Theme.foreground
         font.pixelSize: Theme.type.body.size
-        font.bold: row.entry.group !== "quiet" || row.entry.unread
+        font.bold: row.selected || row.entry.group !== "quiet" || row.entry.unread
         elide: Text.ElideRight
       }
       Label {
         Layout.fillWidth: true
         text: row.entry.line
-        color: row.off ? Theme.faint : Theme.dim
+        color: row.off ? Theme.faint : (row.entry.group === "needs-you" ? Theme.primary : Theme.dim)
         font.pixelSize: Theme.type.log.size
         elide: Text.ElideRight
       }

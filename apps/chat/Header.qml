@@ -2,52 +2,53 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/ui"
 
-// Header is the main area's top, the shell's: the project's name, one line of
-// what is happening in it (in the accent while it needs you), the chat on
-// screen and the ways to switch or start another (a dropdown once the project
-// has more than one writable chat, a plus for a new one), a way back to the
-// projects on a phone, the read-only project setup (on a phone, whose sidebar
-// is the first screen) and the toggles that open the right panel on its tabs,
-// each closing it again when its tab is the one open. EXCHANGES turns the
-// thread's internal agent requests on and off.
-GridLayout {
+// Header is the main area's single-row top bar.
+// On desktop: project name, optional chat switcher, new-chat plus, compact
+// status text, tonal view tabs (CHAT · TREE · FILES · COST · JOBS) and the
+// EXCHANGES toggle.
+// On a phone: clean single-row header with back chevron, project name + live
+// mark, chat dropdown (when >1 chat) and read-only project setup info button;
+// view navigation lives in the thumb-friendly PhoneNav bottom bar.
+RowLayout {
   id: head
 
-  columns: Omunculus.phone ? 1 : 2
-  columnSpacing: Theme.space.gap
-  rowSpacing: Theme.space.tight
+  spacing: Theme.space.gap
+
+  IconButton {
+    visible: Omunculus.phone
+    name: "chevron-left"
+    quiet: true
+    tip: "back to the projects"
+    onClicked: Omunculus.leave()
+  }
 
   RowLayout {
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     spacing: Theme.space.tight
 
-    IconButton {
-      visible: Omunculus.phone
-      name: "chevron-left"
-      tip: "back to the projects"
-      onClicked: Omunculus.leave()
+    Label {
+      text: Omunculus.project
+      font.bold: true
+      font.pixelSize: Theme.type.cardBody.size
+      elide: Text.ElideRight
+      Layout.maximumWidth: Omunculus.phone ? head.width * 0.48 : head.width * 0.28
     }
-    ColumnLayout {
-      Layout.fillWidth: true
-      Layout.minimumWidth: 0
-      spacing: Theme.space.row
-      Label {
-        Layout.fillWidth: true
-        text: Omunculus.project
-        font.bold: true
-        font.pixelSize: Theme.type.body.size
-        elide: Text.ElideRight
-      }
-      Label {
-        Layout.fillWidth: true
-        text: Omunculus.current ? Omunculus.current.line : ""
-        color: Omunculus.current && Omunculus.current.group === "needs-you" ? Theme.primary : Theme.dim
-        font.pixelSize: Theme.type.log.size
-        elide: Text.ElideRight
-      }
+
+    ProjectMark {
+      visible: Omunculus.phone && Omunculus.current !== null && Omunculus.current.mark !== ""
+      Layout.preferredWidth: Theme.size.mark
+      Layout.preferredHeight: Theme.size.mark
+      kind: Omunculus.current ? Omunculus.current.mark : ""
     }
-    // The chats of the project, once it has more than one: the primary shows
-    // when the project opens, the others only when picked.
+
+    Label {
+      visible: !Omunculus.phone && Omunculus.chats.length > 1
+      text: "/"
+      color: Theme.faint
+      font.pixelSize: Theme.type.body.size
+    }
+
     Dropdown {
       visible: Omunculus.chats.length > 1
       options: Omunculus.chats.map(each => each.id)
@@ -56,30 +57,61 @@ GridLayout {
       describe: id => Omunculus.chatName(id)
       onPicked: id => Omunculus.switchChat(id)
     }
+
     IconButton {
+      visible: !Omunculus.phone
       name: "plus"
+      quiet: true
       tip: "start another chat in this project"
       reason: !Omunculus.chatKnown ? "reading the project's chats"
         : !Omunculus.canWrite ? Omunculus.readOnlyReason : ""
       onClicked: Omunculus.startChat()
     }
+
+    Label {
+      visible: !Omunculus.phone && Omunculus.current !== null && Omunculus.current.line !== ""
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      text: Theme.type.meta.separator + (Omunculus.current ? Omunculus.current.line : "")
+      color: Omunculus.current && Omunculus.current.group === "needs-you" ? Theme.primary : Theme.dim
+      font.pixelSize: Theme.type.log.size
+      elide: Text.ElideRight
+    }
+
+    Item {
+      visible: Omunculus.phone || Omunculus.current === null || Omunculus.current.line === ""
+      Layout.fillWidth: true
+    }
+
     IconButton {
       visible: Omunculus.phone
       name: "info"
+      quiet: true
       tip: "project setup, read-only"
       onClicked: Omunculus.openSettings()
     }
   }
 
   RowLayout {
-    spacing: Theme.space.tight
+    visible: !Omunculus.phone
+    spacing: Theme.space.gap
+
+    PanelTabs {}
+
+    Rectangle {
+      Layout.preferredWidth: 1
+      Layout.preferredHeight: Theme.size.mark
+      color: Theme.line
+    }
+
     Chip {
+      tonal: true
       text: "EXCHANGES"
+      swatch: Omunculus.showExchanges ? Theme.primary : Theme.faint
       checked: Omunculus.showExchanges
-      accent: Theme.foreground
+      alert: Omunculus.showExchanges
       tip: "show the requests the project's agents make to each other"
       onClicked: Omunculus.showExchanges = !Omunculus.showExchanges
     }
-    PanelTabs {}
   }
 }
