@@ -138,7 +138,7 @@ Item {
       Layout.bottomMargin: Theme.space.gap
       spacing: Theme.space.tight
 
-      RowLayout {
+      Flow {
         Layout.fillWidth: true
         spacing: Theme.space.line
 
@@ -158,7 +158,6 @@ Item {
           tip: "group works by assigned agent"
           onClicked: page.viewMode = "agent"
         }
-        Item { Layout.fillWidth: true }
         Chip {
           visible: Omunculus.canWrite
           icon: "git-branch"
@@ -372,6 +371,7 @@ Item {
       visible: Omunculus.focusId !== ""
       Layout.fillWidth: true
       implicitHeight: pickedCol.implicitHeight + Theme.space.gap * 2
+      clip: true
       color: Theme.surface
 
       ColumnLayout {
@@ -389,31 +389,33 @@ Item {
           badgeTone: page.pickedWork && page.pickedWork.state === "done" ? Theme.success : Theme.primary
         }
 
-        RowLayout {
+        ColumnLayout {
           Layout.fillWidth: true
-          spacing: Theme.space.tight
-
-          ColumnLayout {
+          Layout.minimumWidth: 0
+          spacing: Theme.space.row
+          Label {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: Theme.space.row
-            Label {
-              Layout.fillWidth: true
-              text: page.pickedTitle || "Selected work"
-              color: Theme.foreground
-              font.bold: true
-              font.pixelSize: Theme.type.body.size
-              elide: Text.ElideRight
-            }
-            Label {
-              Layout.fillWidth: true
-              text: page.pickedWork ? String(page.pickedWork.state || "").toUpperCase() : "another conversation"
-              color: Theme.dim
-              font.pixelSize: Theme.type.header.size
-              font.letterSpacing: Theme.type.header.tracking
-              elide: Text.ElideRight
-            }
+            text: page.pickedTitle || "Selected work"
+            color: Theme.foreground
+            font.bold: true
+            font.pixelSize: Theme.type.body.size
+            elide: Text.ElideRight
           }
+          Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: page.pickedWork ? String(page.pickedWork.state || "").toUpperCase() : "another conversation"
+            color: Theme.dim
+            font.pixelSize: Theme.type.header.size
+            font.letterSpacing: Theme.type.header.tracking
+            elide: Text.ElideRight
+          }
+        }
+
+        Flow {
+          Layout.fillWidth: true
+          spacing: Theme.space.tight
 
           Chip {
             icon: "conflict"

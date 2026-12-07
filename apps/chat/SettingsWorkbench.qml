@@ -17,7 +17,7 @@ Rectangle {
   property string selectedKey: ""
   property string listQuery: ""
   property string toolCategory: "all"
-  property bool inspectorOpen: true
+  property bool inspectorOpen: false
   property bool mobileDetail: false
 
   // Live config document & auxiliary catalogs loaded from the active project.
@@ -54,8 +54,8 @@ Rectangle {
   property var worktreeDraft: ({})
   property var storeDraft: ({})
 
-  readonly property bool narrow: phone || width < 760
-  readonly property bool showInspector: !narrow && (width >= 1180 || inspectorOpen)
+  readonly property bool narrow: phone || width < 860
+  readonly property bool showInspector: !narrow && inspectorOpen && width >= 1180
   readonly property var doc: fullSetup && fullSetup.document ? fullSetup.document : ({})
   readonly property string revision: fullSetup && fullSetup.revision ? String(fullSetup.revision) : ""
   readonly property var literalKeys: fullSetup && Array.isArray(fullSetup.literal_keys) ? fullSetup.literal_keys : []
@@ -783,13 +783,13 @@ Rectangle {
       font.pixelSize: Theme.type.header.size
       font.letterSpacing: Theme.type.header.tracking
     }
-    Item { Layout.fillWidth: true }
     Label {
-      Layout.maximumWidth: root.narrow ? root.width * 0.55 : Theme.size.cardTall
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
       text: fact.val !== "" ? fact.val : "—"
       color: fact.val !== "" ? fact.tone : Theme.faint
       font.pixelSize: Theme.type.log.size
-      elide: Text.ElideMiddle
+      elide: Text.ElideRight
       horizontalAlignment: Text.AlignRight
     }
   }
@@ -838,7 +838,7 @@ Rectangle {
           onClicked: root.reloadAll()
         }
         Chip {
-          visible: !root.narrow && root.width < 1180
+          visible: !root.narrow && root.width >= 1180
           tonal: true
           text: "INSPECTOR"
           checked: root.inspectorOpen
@@ -993,6 +993,7 @@ Rectangle {
 
       // COLUMN 2: Master List of Items in Active Section
       Rectangle {
+        id: masterColumn
         visible: !root.narrow || !root.mobileDetail
         Layout.fillHeight: true
         Layout.fillWidth: root.narrow
@@ -1013,6 +1014,7 @@ Rectangle {
               spacing: Theme.space.tight
               Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: (root.sections.find(s => s.key === root.section) || { label: "" }).label.toUpperCase()
                 color: Theme.foreground
                 font.bold: true
@@ -1023,7 +1025,7 @@ Rectangle {
               Chip {
                 visible: root.sectionSupportsAdd
                 tonal: true
-                text: root.addButtonLabel
+                text: masterColumn.width < 260 ? "+ ADD" : root.addButtonLabel
                 accent: Theme.primary
                 onClicked: root.startNewItem()
               }
@@ -1066,6 +1068,7 @@ Rectangle {
             id: masterList
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             clip: true
             spacing: Theme.space.row
             topMargin: Theme.space.tight
@@ -1211,15 +1214,23 @@ Rectangle {
           Rectangle {
             visible: root.statusError !== "" || root.statusNotice !== ""
             Layout.fillWidth: true
-            implicitHeight: statusLbl.implicitHeight + Theme.space.gap * 2
+            implicitHeight: Math.max(Theme.size.controlDense, statusRow.implicitHeight) + Theme.space.gap * 2
             color: root.statusError !== "" ? Qt.alpha(Theme.error, 0.12) : Qt.alpha(Theme.success, 0.12)
 
             RowLayout {
-              anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset }
+              id: statusRow
+              anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: Theme.space.inset
+                rightMargin: Theme.space.inset
+              }
               spacing: Theme.space.gap
               Label {
                 id: statusLbl
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: root.statusError !== "" ? root.statusError : root.statusNotice
                 color: root.statusError !== "" ? Theme.error : Theme.success
                 font.pixelSize: Theme.type.log.size
@@ -1237,6 +1248,7 @@ Rectangle {
             id: editorScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             contentWidth: width
             contentHeight: editorCol.implicitHeight + Theme.space.page * 2
             flickableDirection: Flickable.VerticalFlick
@@ -1280,6 +1292,7 @@ Rectangle {
                     color: Theme.surface
                     border.color: Theme.rim
                     border.width: 1
+                    clip: true
 
                     ColumnLayout {
                       id: stageCol
@@ -1292,20 +1305,11 @@ Rectangle {
                         BadgePill { text: String(stageCard.index + 1).padStart(2, "0"); tone: Theme.primary }
                         Field {
                           Layout.fillWidth: true
+                          Layout.minimumWidth: 0
                           label: "stage"
                           value: stageCard.stepData.name || ""
                           placeholder: "implement"
                           onEdited: text => root.updateWorkflowStep(stageCard.index, "name", text)
-                        }
-                        ColumnLayout {
-                          spacing: Theme.space.tight
-                          Caption { text: "AGENT" }
-                          Dropdown {
-                            options: root.allAgentNames
-                            current: stageCard.stepData.agent || ""
-                            label: stageCard.stepData.agent || "PICK AGENT"
-                            onPicked: agent => root.updateWorkflowStep(stageCard.index, "agent", agent)
-                          }
                         }
                         IconButton {
                           name: "chevron-up"
@@ -1327,12 +1331,31 @@ Rectangle {
                         }
                       }
 
-                      Field {
+                      GridLayout {
                         Layout.fillWidth: true
-                        label: "deny in stage (comma-separated)"
-                        value: Array.isArray(stageCard.stepData.deny) ? stageCard.stepData.deny.join(", ") : ""
-                        placeholder: "shell, network"
-                        onEdited: text => root.updateWorkflowStep(stageCard.index, "deny", root.parseCsv(text))
+                        columns: editorCol.width < 460 ? 1 : 2
+                        columnSpacing: Theme.space.gap
+                        rowSpacing: Theme.space.gap
+
+                        ColumnLayout {
+                          Layout.alignment: Qt.AlignBottom
+                          spacing: Theme.space.tight
+                          Caption { text: "AGENT" }
+                          Dropdown {
+                            options: root.allAgentNames
+                            current: stageCard.stepData.agent || ""
+                            label: stageCard.stepData.agent || "PICK AGENT"
+                            onPicked: agent => root.updateWorkflowStep(stageCard.index, "agent", agent)
+                          }
+                        }
+
+                        Field {
+                          Layout.fillWidth: true
+                          label: "deny in stage (comma-separated)"
+                          value: Array.isArray(stageCard.stepData.deny) ? stageCard.stepData.deny.join(", ") : ""
+                          placeholder: "shell, network"
+                          onEdited: text => root.updateWorkflowStep(stageCard.index, "deny", root.parseCsv(text))
+                        }
                       }
                     }
                   }
@@ -1736,11 +1759,13 @@ Rectangle {
                           spacing: Theme.space.gap
                           Label {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: root.deviceAuthSession && root.deviceAuthSession.user_code ? String(root.deviceAuthSession.user_code) : "—"
                             color: Theme.primary
                             font.bold: true
                             font.pixelSize: Theme.type.input.size
                             font.letterSpacing: Theme.type.section.tracking
+                            elide: Text.ElideRight
                           }
                           Chip {
                             visible: !!(root.deviceAuthSession && root.deviceAuthSession.user_code)
@@ -1757,6 +1782,7 @@ Rectangle {
                           spacing: Theme.space.gap
                           Label {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: root.deviceAuthSession ? String(root.deviceAuthSession.verification_uri_complete || root.deviceAuthSession.verification_uri || "—") : "—"
                             color: Theme.secondary
                             font.pixelSize: Theme.type.log.size
@@ -1869,7 +1895,7 @@ Rectangle {
                         : ""
                     }
 
-                    RowLayout {
+                    Flow {
                       Layout.fillWidth: true
                       spacing: Theme.space.gap
                       TraceButton {
@@ -2052,9 +2078,11 @@ Rectangle {
                     }
                   }
 
-                  RowLayout {
+                  GridLayout {
                     Layout.fillWidth: true
-                    spacing: Theme.space.gap
+                    columns: editorCol.width < 420 ? 1 : 2
+                    columnSpacing: Theme.space.gap
+                    rowSpacing: Theme.space.gap
                     Field {
                       Layout.fillWidth: true
                       label: "budget cap (US$)"
@@ -2120,9 +2148,11 @@ Rectangle {
                   }
                 }
 
-                RowLayout {
+                GridLayout {
                   Layout.fillWidth: true
-                  spacing: Theme.space.gap
+                  columns: editorCol.width < 420 ? 1 : 2
+                  columnSpacing: Theme.space.gap
+                  rowSpacing: Theme.space.gap
                   ColumnLayout {
                     spacing: Theme.space.tight
                     Caption { text: "PROVIDER" }
@@ -2188,7 +2218,7 @@ Rectangle {
                 Kicker { Layout.fillWidth: true; text: "PRICING (US$ / 1M TOKENS)"; tone: Theme.secondary }
                 GridLayout {
                   Layout.fillWidth: true
-                  columns: root.narrow ? 2 : 4
+                  columns: editorCol.width < 520 ? 2 : 4
                   columnSpacing: Theme.space.gap
                   rowSpacing: Theme.space.gap
                   Field {
@@ -2387,7 +2417,7 @@ Rectangle {
                 Kicker { Layout.fillWidth: true; text: "[POLICY] EXECUTION & RETRIES"; tone: Theme.primary }
                 GridLayout {
                   Layout.fillWidth: true
-                  columns: root.narrow ? 1 : 2
+                  columns: editorCol.width < 420 ? 1 : 2
                   columnSpacing: Theme.space.gap
                   rowSpacing: Theme.space.gap
 
@@ -2425,7 +2455,7 @@ Rectangle {
                 Kicker { Layout.fillWidth: true; text: "[POLICY.BUDGET] SPEND GUARDRAILS"; tone: Theme.secondary }
                 GridLayout {
                   Layout.fillWidth: true
-                  columns: root.narrow ? 1 : 2
+                  columns: editorCol.width < 420 ? 1 : 2
                   columnSpacing: Theme.space.gap
                   rowSpacing: Theme.space.gap
 
@@ -2445,7 +2475,7 @@ Rectangle {
                   }
                 }
 
-                RowLayout {
+                Flow {
                   Layout.fillWidth: true
                   spacing: Theme.space.gap
                   ColumnLayout {
@@ -2476,7 +2506,6 @@ Rectangle {
                       onPicked: m => root.setBudgetField("fallback_model", m)
                     }
                   }
-                  Item { Layout.fillWidth: true }
                 }
 
                 TraceButton {
@@ -2494,7 +2523,7 @@ Rectangle {
                 Kicker { Layout.fillWidth: true; text: "[WORKTREE] ISOLATION"; tone: Theme.secondary }
                 GridLayout {
                   Layout.fillWidth: true
-                  columns: root.narrow ? 1 : 2
+                  columns: editorCol.width < 420 ? 1 : 2
                   columnSpacing: Theme.space.gap
                   rowSpacing: Theme.space.gap
 

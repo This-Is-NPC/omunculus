@@ -18,6 +18,7 @@ Item {
 
   readonly property int columnWidth: 760
   readonly property real sideMargin: phone ? Theme.space.gap : Theme.space.page
+  readonly property real outerInset: root.width > root.sideMargin * 2 ? Math.max(root.sideMargin, (root.width - root.columnWidth) / 2) : 0
   readonly property var setup: Omunculus.setup
   readonly property var workspaces: setup && Array.isArray(setup.workspaces) ? setup.workspaces : []
   readonly property var agents: setup && Array.isArray(setup.agents) ? setup.agents : []
@@ -100,25 +101,31 @@ Item {
   }
 
   anchors.fill: parent
+  clip: true
 
   ColumnLayout {
     anchors {
-      top: parent.top
-      bottom: parent.bottom
-      horizontalCenter: parent.horizontalCenter
+      fill: parent
+      leftMargin: root.outerInset
+      rightMargin: root.outerInset
     }
-    width: Math.min(root.width - 2 * root.sideMargin, root.columnWidth)
     spacing: Theme.space.gap
 
     ScrollPage {
       id: scroll
+      clip: true
       Layout.fillWidth: true
       Layout.fillHeight: true
+      Layout.minimumHeight: 0
+      Layout.preferredHeight: 0
       contentWidth: width
-      contentHeight: contentColumn.implicitHeight + Theme.space.page
+      flickableDirection: Flickable.VerticalFlick
+      contentHeight: contentColumn.implicitHeight
 
       ColumnLayout {
         id: contentColumn
+        x: 0
+        y: 0
         width: scroll.width
         spacing: Theme.space.section
 
@@ -130,17 +137,20 @@ Item {
 
           ColumnLayout {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             spacing: Theme.space.line
 
-            Row {
+            RowLayout {
+              Layout.fillWidth: true
               spacing: Theme.space.tight
               Dot {
-                anchors.verticalCenter: parent.verticalCenter
                 size: Theme.size.dot
                 tone: Omunculus.talk.toneOf(root.defaultAgent)
               }
               Label {
-                anchors.verticalCenter: parent.verticalCenter
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight
                 text: (root.defaultAgent || "CONCIERGE").toUpperCase() + Theme.type.meta.separator + "READY"
                 color: Theme.faint
                 font.bold: true
@@ -151,6 +161,7 @@ Item {
 
             Label {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               text: "Welcome to " + Omunculus.project
               color: Theme.foreground
               font.bold: true
@@ -160,6 +171,7 @@ Item {
 
             Label {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               wrapMode: Text.WordWrap
               text: "Check environment readiness below, launch a starter workflow, or type directly into the composer."
               color: Theme.dim
@@ -168,6 +180,7 @@ Item {
           }
 
           Chip {
+            Layout.alignment: Qt.AlignTop
             tonal: true
             text: "PLAIN CHAT"
             tip: "hide onboarding cards for this project"
@@ -194,6 +207,8 @@ Item {
             // 1. Workspace detected
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, wsCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -218,6 +233,8 @@ Item {
                   }
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "WORKSPACE"
                     color: Theme.faint
                     font.bold: true
@@ -228,6 +245,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: root.workspaceReady ? "Workspace detected" : "Workspace pending"
                   color: Theme.foreground
                   font.bold: true
@@ -237,6 +255,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: root.workspaceLabel
                   color: Theme.dim
                   font.pixelSize: Theme.type.log.size
@@ -248,6 +267,8 @@ Item {
             // 2. Server & Nodes status
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, srvCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -272,6 +293,8 @@ Item {
                   }
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "SERVER & NODES"
                     color: Theme.faint
                     font.bold: true
@@ -282,6 +305,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: Omunculus.connected ? "Connected" : "Offline"
                   color: Theme.foreground
                   font.bold: true
@@ -291,6 +315,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: root.serverDetail
                   color: Theme.dim
                   font.pixelSize: Theme.type.log.size
@@ -302,6 +327,8 @@ Item {
             // 3. Configured agents & models
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, agCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -326,6 +353,8 @@ Item {
                   }
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "AGENTS & MODELS"
                     color: Theme.faint
                     font.bold: true
@@ -336,6 +365,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: root.defaultAgent !== "" ? "Default: " + root.defaultAgent : "Team setup"
                   color: Theme.foreground
                   font.bold: true
@@ -345,6 +375,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: root.agentsDetail
                   color: Theme.dim
                   font.pixelSize: Theme.type.log.size
@@ -358,6 +389,7 @@ Item {
         // 4 Starter workflow cards
         ColumnLayout {
           Layout.fillWidth: true
+          Layout.bottomMargin: Theme.space.page
           spacing: Theme.space.tight
 
           Kicker {
@@ -379,6 +411,8 @@ Item {
                 readonly property bool hovered: cardArea.containsMouse
 
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                clip: true
                 implicitHeight: Math.max(Theme.size.cardMin, cardBody.implicitHeight + Theme.space.inset * 2)
                 radius: Theme.radius.card
                 color: hovered ? Theme.elevated : Theme.surface
@@ -411,6 +445,7 @@ Item {
 
                     Label {
                       Layout.fillWidth: true
+                      Layout.minimumWidth: 0
                       text: card.modelData.title
                       color: Theme.foreground
                       font.bold: true
@@ -439,6 +474,7 @@ Item {
 
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     wrapMode: Text.WordWrap
                     text: card.modelData.description
                     color: Theme.dim
@@ -465,17 +501,23 @@ Item {
     // Pinned bottom Composer so the user can always start chatting immediately.
     Rectangle {
       Layout.fillWidth: true
+      Layout.preferredHeight: 1
+      Layout.minimumHeight: 1
       height: 1
       color: Theme.rim
     }
 
     ColumnLayout {
+      id: composerBox
       Layout.fillWidth: true
-      Layout.bottomMargin: Theme.space.gap
+      Layout.preferredHeight: implicitHeight
+      Layout.minimumHeight: implicitHeight
+      Layout.bottomMargin: Theme.space.inset
       spacing: Theme.space.line
 
       Label {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         visible: !Omunculus.canWrite
         wrapMode: Text.WordWrap
         text: Omunculus.readOnlyReason
@@ -487,6 +529,8 @@ Item {
         id: onboardingComposer
         objectName: "onboardingComposer"
         Layout.fillWidth: true
+        Layout.preferredHeight: implicitHeight
+        Layout.minimumHeight: implicitHeight
         app: Omunculus.talk
         starting: true
         enabled: Omunculus.canWrite
@@ -495,6 +539,7 @@ Item {
 
       Label {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         visible: Omunculus.canWrite
         wrapMode: Text.WordWrap
         text: "Starts the primary chat" + Theme.type.meta.separator + "type /job to schedule work"

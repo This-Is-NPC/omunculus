@@ -610,7 +610,7 @@ Rectangle {
         }
 
         // Retention chips: All / Saved / Temp
-        RowLayout {
+        Flow {
           Layout.fillWidth: true
           spacing: Theme.space.tight
 
@@ -668,6 +668,7 @@ Rectangle {
           id: masterList
           Layout.fillWidth: true
           Layout.fillHeight: true
+          Layout.minimumHeight: 0
           clip: true
           spacing: Theme.space.tight
           model: workbench.filteredArtifacts
@@ -849,90 +850,97 @@ Rectangle {
         Rectangle {
           id: headerCard
           Layout.fillWidth: true
-          implicitHeight: Math.max(Theme.size.headerCard, detailHeaderRow.implicitHeight + Theme.space.insetTop * 2)
+          implicitHeight: Math.max(Theme.size.headerCard, detailHeaderCol.implicitHeight + Theme.space.insetTop * 2)
           radius: Theme.radius.card
           color: Theme.surface
           border.color: Theme.rim
+          clip: true
 
-          RowLayout {
-            id: detailHeaderRow
+          ColumnLayout {
+            id: detailHeaderCol
             anchors {
-              fill: parent
+              left: parent.left
+              right: parent.right
+              verticalCenter: parent.verticalCenter
               leftMargin: Theme.space.inset
               rightMargin: Theme.space.inset
-              topMargin: Theme.space.insetTop
-              bottomMargin: Theme.space.insetTop
             }
             spacing: Theme.space.gap
 
-            IconButton {
-              visible: workbench.compactLayout
-              name: "chevron-left"
-              quiet: true
-              tip: "back to artifacts list"
-              onClicked: workbench.detailOpen = false
-            }
-
-            ColumnLayout {
+            RowLayout {
               Layout.fillWidth: true
-              Layout.minimumWidth: 0
-              spacing: Theme.space.line
+              spacing: Theme.space.gap
 
-              RowLayout {
+              IconButton {
+                visible: workbench.compactLayout
+                name: "chevron-left"
+                quiet: true
+                tip: "back to artifacts list"
+                onClicked: workbench.detailOpen = false
+              }
+
+              ColumnLayout {
                 Layout.fillWidth: true
-                spacing: Theme.space.tight
+                Layout.minimumWidth: 0
+                spacing: Theme.space.line
+
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: Theme.space.tight
+
+                  Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: workbench.selected ? workbench.selected.name : ""
+                    color: Theme.foreground
+                    font.bold: true
+                    font.pixelSize: Theme.type.cardBody.size
+                    elide: Text.ElideRight
+                  }
+
+                  Rectangle {
+                    readonly property string policy: workbench.activeVersion ? workbench.activeVersion.retention : "saved"
+                    readonly property color badgeTone: workbench.retentionTone(policy)
+                    implicitWidth: detailBadgeLbl.implicitWidth + Theme.space.gap
+                    implicitHeight: detailBadgeLbl.implicitHeight + Theme.space.line
+                    radius: Theme.radius.tag
+                    color: Qt.alpha(badgeTone, 0.14)
+                    border.color: Qt.alpha(badgeTone, 0.45)
+
+                    Label {
+                      id: detailBadgeLbl
+                      anchors.centerIn: parent
+                      text: parent.policy.toUpperCase()
+                      color: parent.badgeTone
+                      font.bold: true
+                      font.pixelSize: Theme.type.header.size
+                      font.letterSpacing: Theme.type.header.tracking
+                    }
+                  }
+                }
 
                 Label {
                   Layout.fillWidth: true
                   Layout.minimumWidth: 0
-                  text: workbench.selected ? workbench.selected.name : ""
-                  color: Theme.foreground
-                  font.bold: true
-                  font.pixelSize: Theme.type.cardBody.size
+                  text: workbench.selected && workbench.activeVersion
+                    ? [
+                        workbench.selected.projectId,
+                        "v" + workbench.activeVersion.version + (workbench.selected.versionCount > 1 ? (" of " + workbench.selected.versionCount) : ""),
+                        Artifacts.format(workbench.activeVersion.media_type),
+                        workbench.formatSize(workbench.activeVersion.bytes),
+                        Time.clock(workbench.activeVersion.at, Date.now())
+                      ].join(Theme.type.meta.separator)
+                    : ""
+                  color: Theme.dim
+                  font.pixelSize: Theme.type.meta.size
                   elide: Text.ElideRight
                 }
-
-                Rectangle {
-                  readonly property string policy: workbench.activeVersion ? workbench.activeVersion.retention : "saved"
-                  readonly property color badgeTone: workbench.retentionTone(policy)
-                  implicitWidth: detailBadgeLbl.implicitWidth + Theme.space.gap
-                  implicitHeight: detailBadgeLbl.implicitHeight + Theme.space.line
-                  radius: Theme.radius.tag
-                  color: Qt.alpha(badgeTone, 0.14)
-                  border.color: Qt.alpha(badgeTone, 0.45)
-
-                  Label {
-                    id: detailBadgeLbl
-                    anchors.centerIn: parent
-                    text: parent.policy.toUpperCase()
-                    color: parent.badgeTone
-                    font.bold: true
-                    font.pixelSize: Theme.type.header.size
-                    font.letterSpacing: Theme.type.header.tracking
-                  }
-                }
-              }
-
-              Label {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: workbench.selected && workbench.activeVersion
-                  ? [
-                      workbench.selected.projectId,
-                      "v" + workbench.activeVersion.version + (workbench.selected.versionCount > 1 ? (" of " + workbench.selected.versionCount) : ""),
-                      Artifacts.format(workbench.activeVersion.media_type),
-                      workbench.formatSize(workbench.activeVersion.bytes),
-                      Time.clock(workbench.activeVersion.at, Date.now())
-                    ].join(Theme.type.meta.separator)
-                  : ""
-                color: Theme.dim
-                font.pixelSize: Theme.type.meta.size
-                elide: Text.ElideRight
               }
             }
 
-            // Top-right primary actions: Open, Compare v1 <-> v2 toggle, Overflow menu
-            RowLayout {
+            // Primary actions: Open, Compare v1 <-> v2 toggle, Overflow menu
+            Flow {
+              Layout.fillWidth: true
               spacing: Theme.space.tight
 
               TraceButton {
@@ -993,6 +1001,7 @@ Rectangle {
                 font.letterSpacing: Theme.type.header.tracking
               }
               Dropdown {
+                anchors.verticalCenter: parent.verticalCenter
                 options: workbench.selected ? workbench.selected.versions.map(v => String(v.version)) : []
                 current: workbench.leftVersion ? String(workbench.leftVersion.version) : ""
                 describe: v => "v" + v
@@ -1002,6 +1011,7 @@ Rectangle {
                 }
               }
               IconButton {
+                anchors.verticalCenter: parent.verticalCenter
                 name: "compare"
                 quiet: true
                 tip: "swap left and right versions"
@@ -1015,6 +1025,7 @@ Rectangle {
                 font.letterSpacing: Theme.type.header.tracking
               }
               Dropdown {
+                anchors.verticalCenter: parent.verticalCenter
                 options: workbench.selected ? workbench.selected.versions.map(v => String(v.version)) : []
                 current: workbench.rightVersion ? String(workbench.rightVersion.version) : ""
                 describe: v => "v" + v
@@ -1083,6 +1094,7 @@ Rectangle {
           visible: workbench.compareMode && workbench.canCompare
           Layout.fillWidth: true
           Layout.fillHeight: true
+          Layout.minimumHeight: 0
           radius: Theme.radius.card
           color: Theme.surface
           border.color: Theme.rim
@@ -1105,6 +1117,8 @@ Rectangle {
 
               Rectangle {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
                 implicitHeight: Theme.size.rule + Theme.space.gap
                 color: Theme.elevated
                 RowLayout {
@@ -1137,6 +1151,8 @@ Rectangle {
 
               Rectangle {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
                 implicitHeight: Theme.size.rule + Theme.space.gap
                 color: Theme.elevated
                 RowLayout {
@@ -1174,6 +1190,7 @@ Rectangle {
               visible: compareCard.diffReady
               Layout.fillWidth: true
               Layout.fillHeight: true
+              Layout.minimumHeight: 0
               clip: true
               model: workbench.diffResult.rows
 
@@ -1187,6 +1204,7 @@ Rectangle {
                 Rectangle {
                   Layout.fillWidth: true
                   Layout.preferredWidth: diffList.width * 0.5
+                  Layout.minimumWidth: 0
                   implicitHeight: Math.max(leftTextLbl.implicitHeight, rightTextLbl.implicitHeight) + Theme.space.line
                   color: drow.modelData.leftKind === "remove"
                     ? Qt.alpha(Theme.error, 0.14)
@@ -1227,6 +1245,7 @@ Rectangle {
                 Rectangle {
                   Layout.fillWidth: true
                   Layout.preferredWidth: diffList.width * 0.5
+                  Layout.minimumWidth: 0
                   implicitHeight: Math.max(leftTextLbl.implicitHeight, rightTextLbl.implicitHeight) + Theme.space.line
                   color: drow.modelData.rightKind === "add"
                     ? Qt.alpha(Theme.success, 0.14)
@@ -1284,9 +1303,11 @@ Rectangle {
                 wrapMode: Text.Wrap
               }
 
-              RowLayout {
+              GridLayout {
                 Layout.fillWidth: true
-                spacing: Theme.space.gap
+                columns: workbench.compactLayout ? 1 : 2
+                columnSpacing: Theme.space.gap
+                rowSpacing: Theme.space.gap
 
                 Repeater {
                   model: workbench.leftVersion && workbench.rightVersion ? [workbench.leftVersion, workbench.rightVersion] : []
@@ -1294,6 +1315,7 @@ Rectangle {
                     id: metaDiffCard
                     required property var modelData
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     implicitHeight: metaDiffCol.implicitHeight + Theme.space.inset * 2
                     radius: Theme.radius.card
                     color: Theme.elevated
@@ -1323,12 +1345,15 @@ Rectangle {
                       }
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: "Size: " + workbench.formatSize(metaDiffCard.modelData.bytes)
                         color: Theme.dim
                         font.pixelSize: Theme.type.log.size
+                        elide: Text.ElideRight
                       }
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: "Media: " + (metaDiffCard.modelData.media_type || "-")
                         color: Theme.dim
                         font.pixelSize: Theme.type.log.size
@@ -1336,12 +1361,15 @@ Rectangle {
                       }
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: "Author: " + (metaDiffCard.modelData.by || "unknown")
                         color: Theme.dim
                         font.pixelSize: Theme.type.log.size
+                        elide: Text.ElideRight
                       }
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: "SHA-256: " + String(metaDiffCard.modelData.sha256 || "-").slice(0, 24)
                         color: Theme.faint
                         font.pixelSize: Theme.type.header.size
@@ -1409,6 +1437,7 @@ Rectangle {
             id: previewCard
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
             radius: Theme.radius.card
             color: Theme.surface
             border.color: Theme.rim
@@ -1495,6 +1524,7 @@ Rectangle {
           radius: Theme.radius.card
           color: Theme.surface
           border.color: Theme.rim
+          clip: true
 
           ColumnLayout {
             id: provCol
@@ -1510,6 +1540,7 @@ Rectangle {
             }
 
             Flow {
+              id: provFlow
               Layout.fillWidth: true
               spacing: Theme.space.section
 
@@ -1517,16 +1548,20 @@ Rectangle {
               Column {
                 spacing: Theme.space.row
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: "SHA-256"
                   color: Theme.faint
                   font.pixelSize: Theme.type.header.size
                   font.letterSpacing: Theme.type.header.tracking
+                  elide: Text.ElideRight
                 }
                 Label {
                   readonly property string sha: workbench.activeVersion ? String(workbench.activeVersion.sha256 || "") : ""
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: sha !== "" ? sha.slice(0, 16) + "…" : "—"
                   color: Theme.foreground
                   font.pixelSize: Theme.type.log.size
+                  elide: Text.ElideRight
                   MouseArea {
                     anchors.fill: parent
                     cursorShape: parent.sha !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -1539,17 +1574,21 @@ Rectangle {
               Column {
                 spacing: Theme.space.row
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: "AUTHOR AGENT"
                   color: Theme.faint
                   font.pixelSize: Theme.type.header.size
                   font.letterSpacing: Theme.type.header.tracking
+                  elide: Text.ElideRight
                 }
                 Label {
                   readonly property string author: workbench.activeVersion ? String(workbench.activeVersion.by || "") : ""
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: author !== "" ? author : "unknown"
                   color: author !== "" && workbench.selected ? Omunculus.talk.toneOf(author, workbench.selected.projectId) : Theme.dim
                   font.bold: true
                   font.pixelSize: Theme.type.log.size
+                  elide: Text.ElideRight
                 }
               }
 
@@ -1557,17 +1596,21 @@ Rectangle {
               Column {
                 spacing: Theme.space.row
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: "WORK"
                   color: Theme.faint
                   font.pixelSize: Theme.type.header.size
                   font.letterSpacing: Theme.type.header.tracking
+                  elide: Text.ElideRight
                 }
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: workbench.selected && workbench.activeVersion
                     ? workbench.workTitleFor(workbench.selected.projectId, workbench.activeVersion.work_id)
                     : "—"
                   color: Theme.foreground
                   font.pixelSize: Theme.type.log.size
+                  elide: Text.ElideRight
                 }
               }
 
@@ -1575,17 +1618,21 @@ Rectangle {
               Column {
                 spacing: Theme.space.row
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: "RETENTION POLICY"
                   color: Theme.faint
                   font.pixelSize: Theme.type.header.size
                   font.letterSpacing: Theme.type.header.tracking
+                  elide: Text.ElideRight
                 }
                 Label {
                   readonly property string policy: workbench.activeVersion ? workbench.activeVersion.retention : "saved"
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: policy === "temp" ? "TEMP · eligible for GC cleanup" : "SAVED · kept permanently"
                   color: workbench.retentionTone(policy)
                   font.bold: true
                   font.pixelSize: Theme.type.log.size
+                  elide: Text.ElideRight
                 }
               }
 
@@ -1593,15 +1640,19 @@ Rectangle {
               Column {
                 spacing: Theme.space.row
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: "MEDIA TYPE"
                   color: Theme.faint
                   font.pixelSize: Theme.type.header.size
                   font.letterSpacing: Theme.type.header.tracking
+                  elide: Text.ElideRight
                 }
                 Label {
+                  width: Math.min(implicitWidth, provFlow.width)
                   text: workbench.activeVersion && workbench.activeVersion.media_type ? workbench.activeVersion.media_type : "—"
                   color: Theme.dim
                   font.pixelSize: Theme.type.log.size
+                  elide: Text.ElideRight
                 }
               }
             }

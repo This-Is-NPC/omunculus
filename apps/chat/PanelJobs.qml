@@ -122,6 +122,7 @@ Item {
         Icon { name: "jobs"; size: Theme.type.body.size; color: Theme.primary }
         Label {
           Layout.fillWidth: true
+          Layout.minimumWidth: 0
           text: !jobs.loaded ? "JOBS" : jobs.items.length === 1 ? "1 SCHEDULED JOB" : jobs.items.length + " SCHEDULED JOBS"
           color: Theme.foreground
           font.bold: true
@@ -172,6 +173,7 @@ Item {
           spacing: Theme.space.gap
           Label {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             text: panel.managed ? panel.managed.name : ""
             color: Theme.foreground
             font.pixelSize: Theme.type.body.size
@@ -254,6 +256,7 @@ Item {
   // The job form: name, what it runs and sends, when, and where the replies go.
   ModalDialog {
     id: form
+    height: parent && parent.height > Theme.size.control ? Math.min(implicitHeight, parent.height - Theme.size.control) : implicitHeight
 
     contentItem: DialogPanel {
       dialogOpen: form.visible
@@ -267,120 +270,137 @@ Item {
         anchors.fill: parent
         spacing: Theme.space.block
 
-        Field {
+        ScrollPage {
+          id: formScroll
           Layout.fillWidth: true
-          label: "name"
-          value: panel.draft.name
-          placeholder: "morning-news"
-          enabled: !panel.editing
-          opacity: enabled ? 1 : 0.6
-          onEdited: text => panel.set("name", text)
-        }
+          Layout.fillHeight: true
+          Layout.minimumHeight: 0
+          Layout.preferredHeight: formFields.implicitHeight
+          contentWidth: width
+          contentHeight: formFields.implicitHeight
+          flickableDirection: Flickable.VerticalFlick
 
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Theme.space.tight
-          Caption { text: "RUNS" }
-          Flow {
-            Layout.fillWidth: true
-            spacing: Theme.space.tight
-            Chip {
-              text: "AN AGENT"
-              checked: panel.draft.kind === "agent"
-              onClicked: {
-                panel.set("kind", "agent")
-                panel.set("target", "")
+          ColumnLayout {
+            id: formFields
+            width: formScroll.width
+            spacing: Theme.space.block
+
+            Field {
+              Layout.fillWidth: true
+              label: "name"
+              value: panel.draft.name
+              placeholder: "morning-news"
+              enabled: !panel.editing
+              opacity: enabled ? 1 : 0.6
+              onEdited: text => panel.set("name", text)
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Theme.space.tight
+              Caption { text: "RUNS" }
+              Flow {
+                Layout.fillWidth: true
+                spacing: Theme.space.tight
+                Chip {
+                  text: "AN AGENT"
+                  checked: panel.draft.kind === "agent"
+                  onClicked: {
+                    panel.set("kind", "agent")
+                    panel.set("target", "")
+                  }
+                }
+                Chip {
+                  text: "A WORKFLOW"
+                  checked: panel.draft.kind === "workflow"
+                  onClicked: {
+                    panel.set("kind", "workflow")
+                    panel.set("target", "")
+                  }
+                }
+                Dropdown {
+                  options: panel.targets
+                  current: panel.draft.target
+                  label: panel.draft.target === "" ? "CHOOSE…" : panel.draft.target.toUpperCase()
+                  onPicked: option => panel.set("target", option)
+                }
               }
             }
-            Chip {
-              text: "A WORKFLOW"
-              checked: panel.draft.kind === "workflow"
-              onClicked: {
-                panel.set("kind", "workflow")
-                panel.set("target", "")
+
+            TextArea {
+              id: messageArea
+              Layout.fillWidth: true
+              label: "message"
+              placeholderText: "what it sends each time"
+              maxLines: 4
+              onTextChanged: panel.set("message", text)
+            }
+
+            GridLayout {
+              Layout.fillWidth: true
+              columns: 1
+              rowSpacing: Theme.space.block
+
+              Field {
+                Layout.fillWidth: true
+                label: "schedule"
+                value: panel.draft.schedule
+                placeholder: "daily at 07:00, every 2h or 0 9 * * 1"
+                onEdited: text => panel.set("schedule", text)
+              }
+              Field {
+                Layout.fillWidth: true
+                label: "time zone"
+                value: panel.draft.timezone
+                placeholder: "Europe/Paris"
+                onEdited: text => panel.set("timezone", text)
               }
             }
-            Dropdown {
-              options: panel.targets
-              current: panel.draft.target
-              label: panel.draft.target === "" ? "CHOOSE…" : panel.draft.target.toUpperCase()
-              onPicked: option => panel.set("target", option)
+
+            Field {
+              Layout.fillWidth: true
+              label: "condition tool (optional)"
+              value: panel.draft.condition
+              placeholder: "a tool that must pass before each fire"
+              onEdited: text => panel.set("condition", text)
+            }
+
+            Field {
+              Layout.fillWidth: true
+              label: "ends (optional)"
+              value: panel.draft.end
+              placeholder: "2026-12-31 or 2026-12-31 18:00, your time"
+              onEdited: text => panel.set("end", text)
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: Theme.space.tight
+              Caption { text: "DELIVERY" }
+              Flow {
+                Layout.fillWidth: true
+                spacing: Theme.space.tight
+                Chip {
+                  text: "NONE"
+                  checked: panel.draft.delivery === ""
+                  onClicked: panel.set("delivery", "")
+                }
+                Chip {
+                  text: "OWNER'S INBOX"
+                  icon: "send"
+                  tip: "each reply arrives in the owner's mailbox as a message from the job"
+                  checked: panel.draft.delivery === "owner_inbox"
+                  onClicked: panel.set("delivery", "owner_inbox")
+                }
+              }
+            }
+
+            JobPreview {
+              Layout.fillWidth: true
+              app: Omunculus.talk
+              fields: Jobs.formFields(panel.draft)
             }
           }
-        }
-
-        TextArea {
-          id: messageArea
-          Layout.fillWidth: true
-          label: "message"
-          placeholderText: "what it sends each time"
-          maxLines: 4
-          onTextChanged: panel.set("message", text)
-        }
-
-        GridLayout {
-          Layout.fillWidth: true
-          columns: 1
-          rowSpacing: Theme.space.block
-
-          Field {
-            Layout.fillWidth: true
-            label: "schedule"
-            value: panel.draft.schedule
-            placeholder: "daily at 07:00, every 2h or 0 9 * * 1"
-            onEdited: text => panel.set("schedule", text)
-          }
-          Field {
-            Layout.fillWidth: true
-            label: "time zone"
-            value: panel.draft.timezone
-            placeholder: "Europe/Paris"
-            onEdited: text => panel.set("timezone", text)
-          }
-        }
-
-        Field {
-          Layout.fillWidth: true
-          label: "condition tool (optional)"
-          value: panel.draft.condition
-          placeholder: "a tool that must pass before each fire"
-          onEdited: text => panel.set("condition", text)
-        }
-
-        Field {
-          Layout.fillWidth: true
-          label: "ends (optional)"
-          value: panel.draft.end
-          placeholder: "2026-12-31 or 2026-12-31 18:00, your time"
-          onEdited: text => panel.set("end", text)
-        }
-
-        ColumnLayout {
-          Layout.fillWidth: true
-          spacing: Theme.space.tight
-          Caption { text: "DELIVERY" }
-          Flow {
-            Layout.fillWidth: true
-            spacing: Theme.space.tight
-            Chip {
-              text: "NONE"
-              checked: panel.draft.delivery === ""
-              onClicked: panel.set("delivery", "")
-            }
-            Chip {
-              text: "OWNER'S INBOX"
-              icon: "send"
-              tip: "each reply arrives in the owner's mailbox as a message from the job"
-              checked: panel.draft.delivery === "owner_inbox"
-              onClicked: panel.set("delivery", "owner_inbox")
-            }
-          }
-        }
-
-        JobPreview {
-          Layout.fillWidth: true
-          app: Omunculus.talk
-          fields: Jobs.formFields(panel.draft)
         }
 
         FieldError { Layout.fillWidth: true; text: panel.failure }

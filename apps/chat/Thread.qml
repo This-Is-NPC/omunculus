@@ -43,60 +43,77 @@ Item {
     id: body
     anchors { top: parent.top; bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
     width: Math.min(root.width - 2 * root.margin, root.column)
+    clip: true
 
     // The project has no chat: calm prompt and one field that starts it.
-    ColumnLayout {
+    ScrollPage {
+      id: startScroll
       visible: root.starting
-      anchors.centerIn: parent
-      width: parent.width
-      spacing: Theme.space.gap
+      anchors.fill: parent
+      clip: true
+      contentWidth: width
+      flickableDirection: Flickable.VerticalFlick
+      contentHeight: Math.max(height, startCol.implicitHeight + Theme.space.page * 2)
 
-      Row {
-        spacing: Theme.space.tight
-        Dot {
-          anchors.verticalCenter: parent.verticalCenter
-          size: Theme.space.tight
-          tone: root.talk.toneOf(root.talk.startAgent || root.talk.agent)
+      ColumnLayout {
+        id: startCol
+        x: 0
+        y: Math.max(Theme.space.page, (startScroll.height - startCol.implicitHeight) / 2)
+        width: startScroll.width
+        spacing: Theme.space.gap
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Theme.space.tight
+          Dot {
+            size: Theme.space.tight
+            tone: root.talk.toneOf(root.talk.startAgent || root.talk.agent)
+          }
+          Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
+            text: (root.talk.startAgent || root.talk.agent || "CONCIERGE").toUpperCase() + Theme.type.meta.separator + "L0" + Theme.type.meta.separator + "READY"
+            color: Theme.faint
+            font.bold: true
+            font.pixelSize: Theme.type.header.size
+            font.letterSpacing: Theme.type.section.tracking
+          }
         }
         Label {
-          anchors.verticalCenter: parent.verticalCenter
-          text: (root.talk.startAgent || root.talk.agent || "CONCIERGE").toUpperCase() + Theme.type.meta.separator + "L0" + Theme.type.meta.separator + "READY"
-          color: Theme.faint
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          wrapMode: Text.WordWrap
+          text: "What does " + Omunculus.project + " need?"
+          font.pixelSize: Theme.type.cardBody.size
           font.bold: true
-          font.pixelSize: Theme.type.header.size
-          font.letterSpacing: Theme.type.section.tracking
         }
-      }
-      Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        text: "What does " + Omunculus.project + " need?"
-        font.pixelSize: Theme.type.cardBody.size
-        font.bold: true
-      }
-      Label {
-        Layout.fillWidth: true
-        visible: !Omunculus.canWrite
-        wrapMode: Text.WordWrap
-        text: Omunculus.readOnlyReason
-        color: Theme.dim
-        font.pixelSize: Theme.type.log.size
-      }
-      Composer {
-        objectName: "startComposer"
-        Layout.fillWidth: true
-        app: root.talk
-        starting: true
-        enabled: Omunculus.canWrite
-        onJobWanted: message => Omunculus.openJobForm(message)
-      }
-      Label {
-        Layout.fillWidth: true
-        visible: Omunculus.canWrite
-        wrapMode: Text.WordWrap
-        text: "Starts the primary chat" + Theme.type.meta.separator + "type /job to schedule work"
-        color: Theme.faint
-        font.pixelSize: Theme.type.log.size
+        Label {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          visible: !Omunculus.canWrite
+          wrapMode: Text.WordWrap
+          text: Omunculus.readOnlyReason
+          color: Theme.dim
+          font.pixelSize: Theme.type.log.size
+        }
+        Composer {
+          objectName: "startComposer"
+          Layout.fillWidth: true
+          app: root.talk
+          starting: true
+          enabled: Omunculus.canWrite
+          onJobWanted: message => Omunculus.openJobForm(message)
+        }
+        Label {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          visible: Omunculus.canWrite
+          wrapMode: Text.WordWrap
+          text: "Starts the primary chat" + Theme.type.meta.separator + "type /job to schedule work"
+          color: Theme.faint
+          font.pixelSize: Theme.type.log.size
+        }
       }
     }
 
@@ -133,6 +150,8 @@ Item {
         id: list
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: 0
         // A work of another conversation is only looked at: the chat holds none of its lines.
         visible: root.focused === "" || root.inChat
         app: root.talk
@@ -170,6 +189,8 @@ Item {
       Composer {
         objectName: "chatComposer"
         Layout.fillWidth: true
+        Layout.preferredHeight: implicitHeight
+        Layout.minimumHeight: implicitHeight
         Layout.bottomMargin: Theme.space.gap
         app: root.talk
         work: Omunculus.sendWork

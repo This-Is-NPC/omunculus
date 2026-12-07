@@ -147,8 +147,11 @@ Rectangle {
       Rectangle { visible: main.showHeader; Layout.fillWidth: true; height: 1; color: Theme.rim }
 
       Item {
+        clip: true
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: 0
 
         // Main thread (always active when a project is open in chat; hidden
         // while OnboardingView is shown or on phone while a panel tab is shown).
@@ -199,8 +202,9 @@ Rectangle {
             color: Theme.foreground
             font.pixelSize: Theme.type.cardBody.size
           }
-          Row {
+          Flow {
             Layout.alignment: Qt.AlignHCenter
+            Layout.maximumWidth: parent.width
             Layout.topMargin: Theme.space.tight
             spacing: Theme.space.gap
 
