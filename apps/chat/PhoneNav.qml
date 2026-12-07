@@ -82,6 +82,7 @@ Rectangle {
   }
 
   implicitHeight: Theme.size.dock
+  clip: true
   color: Theme.rail
 
   Rectangle {
@@ -111,6 +112,7 @@ Rectangle {
 
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumWidth: 0
 
         Rectangle {
           anchors {
@@ -128,7 +130,13 @@ Rectangle {
         }
 
         ColumnLayout {
-          anchors.centerIn: parent
+          anchors {
+            left: parent.left
+            right: parent.right
+            verticalCenter: parent.verticalCenter
+            leftMargin: Theme.space.line
+            rightMargin: Theme.space.line
+          }
           spacing: Theme.space.line
 
           Item {
@@ -172,12 +180,14 @@ Rectangle {
           }
 
           Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            horizontalAlignment: Text.AlignHCenter
             text: tab.modelData.label
             color: tab.active ? Theme.foreground : Theme.dim
             font.bold: tab.active
             font.pixelSize: Theme.type.header.size
-            font.letterSpacing: Theme.type.header.tracking
+            font.letterSpacing: nav.width < 420 ? 0.5 : Theme.type.header.tracking
             elide: Text.ElideRight
           }
         }

@@ -14,6 +14,7 @@ Item {
   id: root
 
   property bool phone: Omunculus.phone
+  readonly property bool compactLayout: phone || width < 760
   property string activeFilter: "pending"
   property string selectedId: ""
   property bool submitting: false
@@ -78,7 +79,7 @@ Item {
       if (anyFound && activeFilter === "all")
         return anyFound
     }
-    if (!phone && filteredItems.length > 0)
+    if (!compactLayout && filteredItems.length > 0)
       return filteredItems[0]
     return null
   }
@@ -200,12 +201,12 @@ Item {
     anchors.fill: parent
     spacing: 0
 
-    // Master list pane (left on desktop; full screen on phone when nothing selected)
+    // Master list pane (left on desktop; full screen in compact layout when nothing selected)
     Rectangle {
       id: masterPane
-      visible: !root.phone || root.selectedId === ""
+      visible: !root.compactLayout || root.selectedId === ""
       Layout.fillHeight: true
-      Layout.fillWidth: root.phone
+      Layout.fillWidth: root.compactLayout
       Layout.preferredWidth: 356
       color: Theme.rail
 
@@ -281,6 +282,7 @@ Item {
             color: selected ? Theme.active : hovered ? Theme.elevated : Theme.surface
             border.color: selected ? Theme.rimStrong : Theme.rim
             border.width: 1
+            clip: true
             activeFocusOnTab: true
             Keys.onReturnPressed: root.selectedId = card.modelData.id
             Keys.onSpacePressed: root.selectedId = card.modelData.id
@@ -313,6 +315,7 @@ Item {
                   spacing: Theme.space.tight
 
                   Label {
+                    Layout.maximumWidth: Math.max(80, card.width * 0.42)
                     text: card.modelData.projectId
                     color: Theme.foreground
                     font.bold: true
@@ -385,16 +388,16 @@ Item {
     }
 
     Rectangle {
-      visible: !root.phone
+      visible: !root.compactLayout
       Layout.fillHeight: true
       width: 1
       color: Theme.rim
     }
 
-    // Detail pane (right on desktop; full screen on phone when an item is selected)
+    // Detail pane (right on desktop; full screen in compact layout when an item is selected)
     Item {
       id: detailPane
-      visible: !root.phone || root.selectedId !== ""
+      visible: !root.compactLayout || root.selectedId !== ""
       Layout.fillWidth: true
       Layout.fillHeight: true
 
@@ -406,19 +409,23 @@ Item {
         // Action-first top bar
         Rectangle {
           Layout.fillWidth: true
-          implicitHeight: Theme.size.topbar
+          implicitHeight: Math.max(Theme.size.topbar, actionFlow.implicitHeight + Theme.space.gap * 2)
           color: Theme.surface
+          clip: true
 
-          RowLayout {
+          Flow {
+            id: actionFlow
             anchors {
-              fill: parent
+              left: parent.left
+              right: parent.right
+              verticalCenter: parent.verticalCenter
               leftMargin: Theme.space.inset
               rightMargin: Theme.space.inset
             }
             spacing: Theme.space.gap
 
             Chip {
-              visible: root.phone
+              visible: root.compactLayout
               tonal: true
               icon: "chevron-left"
               text: "QUEUE"
@@ -466,8 +473,6 @@ Item {
               }
             }
 
-            Item { Layout.fillWidth: true }
-
             Chip {
               visible: root.selectedItem !== null && root.selectedItem.request && !!root.selectedItem.request.work_id
               tonal: true
@@ -504,6 +509,7 @@ Item {
           id: detailScroll
           Layout.fillWidth: true
           Layout.fillHeight: true
+          Layout.minimumHeight: 0
           contentWidth: width
           contentHeight: detailContent.implicitHeight + Theme.space.page * 2
 
@@ -591,6 +597,7 @@ Item {
 
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: root.selectedItem
                       ? root.selectedItem.shapeText + Theme.type.meta.separator + root.selectedItem.projectId + Theme.type.meta.separator + "from " + root.selectedItem.requester
                       : ""
@@ -705,11 +712,13 @@ Item {
 
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: "WORK CHANGES & DIFF PREVIEW"
                     color: Theme.faint
                     font.bold: true
                     font.pixelSize: Theme.type.header.size
                     font.letterSpacing: Theme.type.header.tracking
+                    elide: Text.ElideRight
                   }
 
                   Chip {
@@ -738,6 +747,7 @@ Item {
                 Label {
                   visible: root.activePreview && root.activePreview.loading
                   Layout.fillWidth: true
+                  wrapMode: Text.WordWrap
                   text: "Inspecting worktree branch changes..."
                   color: Theme.dim
                   font.pixelSize: Theme.type.log.size
@@ -746,6 +756,7 @@ Item {
                 Label {
                   visible: root.activePreview && !root.activePreview.loading && root.activePreview.data && !root.activePreview.data.conflicted
                   Layout.fillWidth: true
+                  wrapMode: Text.WordWrap
                   text: "Branch merges cleanly with zero conflicts."
                   color: Theme.success
                   font.pixelSize: Theme.type.log.size
@@ -791,6 +802,7 @@ Item {
 
                         Label {
                           Layout.fillWidth: true
+                          Layout.minimumWidth: 0
                           text: filePreview.modelData.path || ""
                           color: Theme.foreground
                           font.bold: true
@@ -847,6 +859,7 @@ Item {
         Label {
           Layout.fillWidth: true
           horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.WordWrap
           text: root.counts.pending === 0 ? "No pending approvals" : "Select a request from the queue"
           color: Theme.foreground
           font.bold: true

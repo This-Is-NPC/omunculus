@@ -278,18 +278,28 @@ Rectangle {
     // TOP CONTROL BAR
     Rectangle {
       Layout.fillWidth: true
+      clip: true
       implicitHeight: Math.max(Theme.size.topbar, topBarFlow.implicitHeight + Theme.space.gap * 2)
       color: Theme.surface
 
-      RowLayout {
+      Flow {
         id: topBarFlow
-        anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
+        readonly property real itemHeight: Math.max(Theme.size.controlDense, refreshBtn.implicitHeight, projectDrop.implicitHeight)
+        anchors {
+          left: parent.left
+          right: parent.right
+          verticalCenter: parent.verticalCenter
+          leftMargin: Theme.space.inset
+          rightMargin: Theme.space.inset
+        }
         spacing: Theme.space.gap
 
-        RowLayout {
+        Row {
+          height: topBarFlow.itemHeight
           spacing: Theme.space.tight
-          Icon { name: "analytics"; size: Theme.type.input.size; color: Theme.primary }
+          Icon { anchors.verticalCenter: parent.verticalCenter; name: "analytics"; size: Theme.type.input.size; color: Theme.primary }
           Label {
+            anchors.verticalCenter: parent.verticalCenter
             text: "ANALYTICS"
             color: Theme.foreground
             font.bold: true
@@ -300,11 +310,13 @@ Rectangle {
 
         // Range chips: 7d, 30d, 90d
         Row {
+          height: topBarFlow.itemHeight
           spacing: Theme.space.line
           Repeater {
             model: [7, 30, 90]
             delegate: Chip {
               required property int modelData
+              anchors.verticalCenter: parent.verticalCenter
               tonal: true
               text: modelData + "d"
               checked: dashboard.selectedDays === modelData
@@ -315,20 +327,26 @@ Rectangle {
         }
 
         // Project selector
-        Dropdown {
-          options: dashboard.projectOptions
-          current: dashboard.selectedProject
-          describe: id => id === "" ? "All projects" : id
-          onPicked: id => dashboard.setProject(id)
+        Item {
+          width: projectDrop.implicitWidth
+          height: topBarFlow.itemHeight
+          Dropdown {
+            id: projectDrop
+            anchors.verticalCenter: parent.verticalCenter
+            options: dashboard.projectOptions
+            current: dashboard.selectedProject
+            describe: id => id === "" ? "All projects" : id
+            onPicked: id => dashboard.setProject(id)
+          }
         }
 
-        Item { Layout.fillWidth: true }
-
         // Refresh + Configure Layout toggle
-        RowLayout {
-          spacing: Theme.space.tight
-
+        Item {
+          width: refreshBtn.implicitWidth
+          height: topBarFlow.itemHeight
           TraceButton {
+            id: refreshBtn
+            anchors.verticalCenter: parent.verticalCenter
             dense: true
             role: "action"
             icon: "spinner"
@@ -338,8 +356,14 @@ Rectangle {
             tip: "reload cross-project analytics"
             onClicked: dashboard.refreshData()
           }
+        }
 
+        Item {
+          width: configureBtn.implicitWidth
+          height: topBarFlow.itemHeight
           TraceButton {
+            id: configureBtn
+            anchors.verticalCenter: parent.verticalCenter
             dense: true
             role: dashboard.editMode ? "primary" : "action"
             icon: "settings"
@@ -358,15 +382,23 @@ Rectangle {
     Rectangle {
       visible: dashboard.editMode
       Layout.fillWidth: true
+      clip: true
       implicitHeight: editBarRow.implicitHeight + Theme.space.gap * 2
       color: Qt.alpha(Theme.primary, 0.08)
 
       Flow {
         id: editBarRow
-        anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
+        anchors {
+          left: parent.left
+          right: parent.right
+          verticalCenter: parent.verticalCenter
+          leftMargin: Theme.space.inset
+          rightMargin: Theme.space.inset
+        }
         spacing: Theme.space.gap
 
         Row {
+          height: Theme.size.chip
           spacing: Theme.space.tight
           Icon { anchors.verticalCenter: parent.verticalCenter; name: "settings"; size: Theme.type.body.size; color: Theme.primary }
           Label {
@@ -379,36 +411,35 @@ Rectangle {
           }
         }
 
-        Row {
-          spacing: Theme.space.tight
-          Label {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "PRESETS"
-            color: Theme.faint
-            font.pixelSize: Theme.type.header.size
-            font.letterSpacing: Theme.type.header.tracking
-          }
-          Chip {
-            tonal: true
-            text: "Overview"
-            checked: dashboard.activePreset === "overview"
-            tip: "balanced view across spend, models, velocity and resources"
-            onClicked: dashboard.applyPreset("overview")
-          }
-          Chip {
-            tonal: true
-            text: "FinOps & Models"
-            checked: dashboard.activePreset === "finops"
-            tip: "focus on model costs, cache efficiency and daily spend"
-            onClicked: dashboard.applyPreset("finops")
-          }
-          Chip {
-            tonal: true
-            text: "Engineering & Resources"
-            checked: dashboard.activePreset === "engineering"
-            tip: "focus on process CPU/RAM, git velocity and deliverables"
-            onClicked: dashboard.applyPreset("engineering")
-          }
+        Label {
+          height: Theme.size.chip
+          verticalAlignment: Text.AlignVCenter
+          text: "PRESETS"
+          color: Theme.faint
+          font.pixelSize: Theme.type.header.size
+          font.letterSpacing: Theme.type.header.tracking
+        }
+
+        Chip {
+          tonal: true
+          text: "Overview"
+          checked: dashboard.activePreset === "overview"
+          tip: "balanced view across spend, models, velocity and resources"
+          onClicked: dashboard.applyPreset("overview")
+        }
+        Chip {
+          tonal: true
+          text: "FinOps & Models"
+          checked: dashboard.activePreset === "finops"
+          tip: "focus on model costs, cache efficiency and daily spend"
+          onClicked: dashboard.applyPreset("finops")
+        }
+        Chip {
+          tonal: true
+          text: "Engineering & Resources"
+          checked: dashboard.activePreset === "engineering"
+          tip: "focus on process CPU/RAM, git velocity and deliverables"
+          onClicked: dashboard.applyPreset("engineering")
         }
       }
     }
@@ -425,6 +456,10 @@ Rectangle {
         id: mainScroll
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 0
+        Layout.preferredHeight: 0
+        contentWidth: width
+        flickableDirection: Flickable.VerticalFlick
         contentHeight: mainColumn.implicitHeight + Theme.space.page * 2
 
         ColumnLayout {
@@ -473,6 +508,8 @@ Rectangle {
             // KPI 1: Total Spend USD
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiSpendCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -486,16 +523,19 @@ Rectangle {
                 RowLayout {
                   Layout.fillWidth: true
                   Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "TOTAL SPEND"
                     color: Theme.faint
                     font.pixelSize: Theme.type.header.size
                     font.letterSpacing: Theme.type.header.tracking
                   }
-                  Item { Layout.fillWidth: true }
                   Icon { name: "cost"; size: Theme.type.body.size; color: Theme.primary }
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: Usage.money(Number(dashboard.totals.spend_usd) || 0)
                   color: Theme.primary
                   font.bold: true
@@ -504,6 +544,7 @@ Rectangle {
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: Usage.tokens(dashboard.totalTokens) + " tokens · " + dashboard.totalCachePct + "% cache"
                   color: Theme.dim
                   font.pixelSize: Theme.type.header.size
@@ -515,6 +556,8 @@ Rectangle {
             // KPI 2: Total Runs / Works
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiRunsCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -528,16 +571,19 @@ Rectangle {
                 RowLayout {
                   Layout.fillWidth: true
                   Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "RUNS & WORKS"
                     color: Theme.faint
                     font.pixelSize: Theme.type.header.size
                     font.letterSpacing: Theme.type.header.tracking
                   }
-                  Item { Layout.fillWidth: true }
                   Icon { name: "play"; size: Theme.type.body.size; color: Theme.secondary }
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: String(dashboard.totals.runs || 0) + " runs · " + String(dashboard.totals.works || 0) + " works"
                   color: Theme.foreground
                   font.bold: true
@@ -546,6 +592,7 @@ Rectangle {
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: String(dashboard.totals.done_works || 0) + " done (" + dashboard.workDonePct + "%)"
                   color: Theme.dim
                   font.pixelSize: Theme.type.header.size
@@ -557,6 +604,8 @@ Rectangle {
             // KPI 3: Commits & LOC
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiGitCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -570,16 +619,19 @@ Rectangle {
                 RowLayout {
                   Layout.fillWidth: true
                   Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "COMMITS & LOC"
                     color: Theme.faint
                     font.pixelSize: Theme.type.header.size
                     font.letterSpacing: Theme.type.header.tracking
                   }
-                  Item { Layout.fillWidth: true }
                   Icon { name: "git-branch"; size: Theme.type.body.size; color: Theme.success }
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: String(dashboard.totals.commits || 0) + (dashboard.totals.commits === 1 ? " commit" : " commits")
                   color: Theme.foreground
                   font.bold: true
@@ -590,12 +642,16 @@ Rectangle {
                   Layout.fillWidth: true
                   spacing: Theme.space.tight
                   Label {
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "+" + String(dashboard.totals.lines_added || 0)
                     color: Theme.success
                     font.bold: true
                     font.pixelSize: Theme.type.header.size
                   }
                   Label {
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "-" + String(dashboard.totals.lines_removed || 0)
                     color: Theme.error
                     font.bold: true
@@ -609,6 +665,8 @@ Rectangle {
             // KPI 4: Artifacts Saved / Temp
             Rectangle {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiArtCol.implicitHeight + Theme.space.inset * 2)
               radius: Theme.radius.card
               color: Theme.surface
@@ -622,16 +680,19 @@ Rectangle {
                 RowLayout {
                   Layout.fillWidth: true
                   Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: "ARTIFACTS"
                     color: Theme.faint
                     font.pixelSize: Theme.type.header.size
                     font.letterSpacing: Theme.type.header.tracking
                   }
-                  Item { Layout.fillWidth: true }
                   Icon { name: "artifacts"; size: Theme.type.body.size; color: Theme.warning }
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: String(dashboard.totals.artifacts || 0) + " deliverables"
                   color: Theme.foreground
                   font.bold: true
@@ -642,6 +703,8 @@ Rectangle {
                   Layout.fillWidth: true
                   spacing: Theme.space.tight
                   Label {
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: String(dashboard.totals.saved_artifacts || 0) + " SAVED"
                     color: Theme.success
                     font.bold: true
@@ -653,6 +716,8 @@ Rectangle {
                     font.pixelSize: Theme.type.header.size
                   }
                   Label {
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: String(dashboard.totals.temp_artifacts || 0) + " TEMP"
                     color: Theme.warning
                     font.bold: true
@@ -681,8 +746,10 @@ Rectangle {
                 readonly property var meta: dashboard.widgetMeta(modelData.id)
 
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 Layout.columnSpan: dashboard.singleColumn ? 1 : modelData.span
                 Layout.alignment: Qt.AlignTop
+                clip: true
                 implicitHeight: Math.max(Theme.size.cardTall, cardColumn.implicitHeight + Theme.space.inset * 2)
                 radius: Theme.radius.card
                 color: Theme.surface
@@ -792,6 +859,9 @@ Rectangle {
                           Layout.fillWidth: true
                           spacing: Theme.space.tight
                           Label {
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: widgetCard.width * 0.45
+                            elide: Text.ElideRight
                             text: agentRow.modelData.agent || "agent"
                             color: agentRow.agentTone
                             font.bold: true
@@ -818,6 +888,7 @@ Rectangle {
                           spacing: Theme.space.gap
                           Rectangle {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: Theme.size.mark
                             height: Theme.size.progress
                             radius: Theme.radius.tag
                             color: Theme.elevated
@@ -829,6 +900,9 @@ Rectangle {
                             }
                           }
                           Label {
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: widgetCard.width * 0.65
+                            elide: Text.ElideRight
                             text: (agentRow.modelData.runs || 0) + "r · " + (agentRow.modelData.works || 0) + "w · " + Usage.tokens(agentRow.modelData.tokens || 0)
                             color: Theme.dim
                             font.pixelSize: Theme.type.header.size
@@ -886,6 +960,7 @@ Rectangle {
                           spacing: Theme.space.gap
                           Rectangle {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: Theme.size.mark
                             height: Theme.size.progress
                             radius: Theme.radius.tag
                             color: Theme.elevated
@@ -897,6 +972,9 @@ Rectangle {
                             }
                           }
                           Label {
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: widgetCard.width * 0.7
+                            elide: Text.ElideRight
                             text: (projRow.modelData.runs || 0) + " runs · " + (projRow.modelData.artifacts || 0) + " art · " + dashboard.formatBytes(projRow.modelData.peak_rss_bytes || 0)
                             color: Theme.dim
                             font.pixelSize: Theme.type.header.size
@@ -970,6 +1048,7 @@ Rectangle {
                           spacing: Theme.space.gap
                           Rectangle {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: Theme.size.mark
                             height: Theme.size.progress
                             radius: Theme.radius.tag
                             color: Theme.elevated
@@ -981,6 +1060,9 @@ Rectangle {
                             }
                           }
                           Label {
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: widgetCard.width * 0.65
+                            elide: Text.ElideRight
                             text: (modelRow.modelData.calls || 0) + " calls · " + Usage.tokens(modelRow.modelData.tokens || 0) + " tok"
                             color: Theme.dim
                             font.pixelSize: Theme.type.header.size
@@ -1000,14 +1082,21 @@ Rectangle {
                     Rectangle {
                       visible: dashboard.inspectedDailyPoint !== null
                       Layout.fillWidth: true
+                      clip: true
                       implicitHeight: dailyReadout.implicitHeight + Theme.space.tight * 2
                       radius: Theme.radius.ctrl
                       color: Theme.elevated
                       border.color: Theme.rim
 
-                      RowLayout {
+                      Flow {
                         id: dailyReadout
-                        anchors { fill: parent; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap; topMargin: Theme.space.tight; bottomMargin: Theme.space.tight }
+                        anchors {
+                          left: parent.left
+                          right: parent.right
+                          verticalCenter: parent.verticalCenter
+                          leftMargin: Theme.space.gap
+                          rightMargin: Theme.space.gap
+                        }
                         spacing: Theme.space.gap
 
                         Label {
@@ -1026,7 +1115,6 @@ Rectangle {
                           color: Theme.dim
                           font.pixelSize: Theme.type.meta.size
                         }
-                        Item { Layout.fillWidth: true }
                         Label {
                           text: dashboard.inspectedDailyPoint ? Usage.money(Number(dashboard.inspectedDailyPoint.spend_usd) || 0) : ""
                           color: Theme.primary
@@ -1067,6 +1155,8 @@ Rectangle {
 
                           Layout.fillWidth: true
                           Layout.fillHeight: true
+                          Layout.minimumWidth: 0
+                          clip: true
 
                           ColumnLayout {
                             anchors.fill: parent
@@ -1090,6 +1180,7 @@ Rectangle {
 
                             Label {
                               Layout.fillWidth: true
+                              Layout.minimumWidth: 0
                               horizontalAlignment: Text.AlignHCenter
                               text: String(barSlot.modelData.date || "").slice(5)
                               color: barSlot.hovered ? Theme.foreground : Theme.faint
@@ -1122,21 +1213,24 @@ Rectangle {
 
                       ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: Theme.space.row
-                        Label { text: "COMMITS"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-                        Label { text: String(dashboard.totals.commits || 0); color: Theme.foreground; font.bold: true; font.pixelSize: Theme.type.input.size }
+                        Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; text: "COMMITS"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+                        Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; text: String(dashboard.totals.commits || 0); color: Theme.foreground; font.bold: true; font.pixelSize: Theme.type.input.size }
                       }
                       ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: Theme.space.row
-                        Label { text: "LINES ADDED"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-                        Label { text: "+" + String(dashboard.totals.lines_added || 0); color: Theme.success; font.bold: true; font.pixelSize: Theme.type.input.size }
+                        Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; text: "LINES ADDED"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+                        Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; text: "+" + String(dashboard.totals.lines_added || 0); color: Theme.success; font.bold: true; font.pixelSize: Theme.type.input.size }
                       }
                       ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         spacing: Theme.space.row
-                        Label { text: "LINES REMOVED"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-                        Label { text: "-" + String(dashboard.totals.lines_removed || 0); color: Theme.error; font.bold: true; font.pixelSize: Theme.type.input.size }
+                        Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; text: "LINES REMOVED"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+                        Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; text: "-" + String(dashboard.totals.lines_removed || 0); color: Theme.error; font.bold: true; font.pixelSize: Theme.type.input.size }
                       }
                     }
 
@@ -1176,14 +1270,19 @@ Rectangle {
 
                       RowLayout {
                         Layout.fillWidth: true
+                        spacing: Theme.space.tight
                         Label {
+                          Layout.fillWidth: true
+                          Layout.minimumWidth: 0
+                          elide: Text.ElideRight
                           text: "DELIVERABLES RETENTION"
                           color: Theme.faint
                           font.pixelSize: Theme.type.header.size
                           font.letterSpacing: Theme.type.header.tracking
                         }
-                        Item { Layout.fillWidth: true }
                         Label {
+                          Layout.minimumWidth: 0
+                          elide: Text.ElideRight
                           text: String(dashboard.totals.saved_artifacts || 0) + " SAVED"
                           color: Theme.success
                           font.bold: true
@@ -1195,6 +1294,8 @@ Rectangle {
                           font.pixelSize: Theme.type.header.size
                         }
                         Label {
+                          Layout.minimumWidth: 0
+                          elide: Text.ElideRight
                           text: String(dashboard.totals.temp_artifacts || 0) + " TEMP"
                           color: Theme.warning
                           font.bold: true
@@ -1242,6 +1343,7 @@ Rectangle {
                         readonly property real liveRatio: Math.min(1, (Number(modelData.rss_bytes) || 0) / dashboard.maxResourceRss)
 
                         Layout.fillWidth: true
+                        clip: true
                         implicitHeight: resCol.implicitHeight + Theme.space.gap * 2
                         radius: Theme.radius.ctrl
                         color: highMem ? Qt.alpha(tone, 0.10) : Theme.elevated
@@ -1291,6 +1393,9 @@ Rectangle {
                             }
 
                             Label {
+                              Layout.minimumWidth: 0
+                              Layout.maximumWidth: resCard.width * 0.45
+                              elide: Text.ElideRight
                               text: (resCard.modelData.active_processes || 0) + " proc · CPU " + dashboard.formatCpu(resCard.modelData.cpu_ms || 0)
                               color: Theme.dim
                               font.pixelSize: Theme.type.header.size
@@ -1303,6 +1408,7 @@ Rectangle {
 
                             Rectangle {
                               Layout.fillWidth: true
+                              Layout.minimumWidth: Theme.size.mark
                               height: Theme.size.progress
                               radius: Theme.radius.tag
                               color: Theme.surface
@@ -1323,6 +1429,9 @@ Rectangle {
                             }
 
                             Label {
+                              Layout.minimumWidth: 0
+                              Layout.maximumWidth: resCard.width * 0.7
+                              elide: Text.ElideRight
                               text: "Live " + dashboard.formatBytes(resCard.modelData.rss_bytes || 0) + " / Peak " + dashboard.formatBytes(resCard.modelData.peak_rss_bytes || 0)
                               color: resCard.highMem ? resCard.tone : Theme.dim
                               font.bold: resCard.highMem
@@ -1423,6 +1532,10 @@ Rectangle {
             id: drawerScroll
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: 0
+            contentWidth: width
+            flickableDirection: Flickable.VerticalFlick
             contentHeight: drawerCol.implicitHeight
 
             ColumnLayout {
@@ -1478,7 +1591,7 @@ Rectangle {
                       wrapMode: Text.Wrap
                     }
 
-                    RowLayout {
+                    Flow {
                       Layout.fillWidth: true
                       spacing: Theme.space.tight
                       Chip {

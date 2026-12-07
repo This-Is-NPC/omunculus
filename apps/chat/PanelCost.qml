@@ -29,43 +29,61 @@ Item {
 
     // Compact action strip: toggle CostView's Model Ledger + jump to Analytics
     Rectangle {
+      id: headerCard
       Layout.fillWidth: true
-      implicitHeight: headerRow.implicitHeight + Theme.space.gap * 2
+      implicitHeight: headerGrid.implicitHeight + Theme.space.gap * 2
+      clip: true
       radius: Theme.radius.panel
       color: Theme.surface
       border.color: Theme.rim
       border.width: 1
 
-      RowLayout {
-        id: headerRow
+      GridLayout {
+        id: headerGrid
         anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
-        spacing: Theme.space.tight
+        columns: headerCard.width < 380 ? 1 : 2
+        columnSpacing: Theme.space.tight
+        rowSpacing: Theme.space.tight
 
-        Icon { name: "cost"; size: Theme.type.body.size; color: Theme.primary }
-        Label {
+        RowLayout {
           Layout.fillWidth: true
-          text: costView.modelLedger && costView.modelLedger.length > 0
-            ? (costView.modelLedger.length + (costView.modelLedger.length === 1 ? " MODEL" : " MODELS"))
-            : "PROJECT SPEND"
-          color: Theme.foreground
-          font.bold: true
-          font.pixelSize: Theme.type.meta.size
-          font.letterSpacing: Theme.type.meta.tracking
-          elide: Text.ElideRight
+          Layout.minimumWidth: 0
+          spacing: Theme.space.tight
+
+          Icon { name: "cost"; size: Theme.type.body.size; color: Theme.primary }
+          Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: costView.modelLedger && costView.modelLedger.length > 0
+              ? (costView.modelLedger.length + (costView.modelLedger.length === 1 ? " MODEL" : " MODELS"))
+              : "PROJECT SPEND"
+            color: Theme.foreground
+            font.bold: true
+            font.pixelSize: Theme.type.meta.size
+            font.letterSpacing: Theme.type.meta.tracking
+            elide: Text.ElideRight
+          }
         }
-        Chip {
-          visible: costView.modelLedger && costView.modelLedger.length > 0
-          tonal: true
-          text: costView.ledgerExpanded ? "HIDE LEDGER" : "MODEL LEDGER"
-          checked: costView.ledgerExpanded
-          onClicked: costView.ledgerExpanded = !costView.ledgerExpanded
-        }
-        Chip {
-          tonal: true
-          icon: "analytics"
-          text: "ANALYTICS"
-          tip: "open full analytics workbench"
-          onClicked: page.openAnalytics()
+
+        Flow {
+          Layout.fillWidth: headerCard.width < 380
+          Layout.alignment: headerCard.width < 380 ? Qt.AlignLeft : Qt.AlignVCenter
+          spacing: Theme.space.tight
+
+          Chip {
+            visible: costView.modelLedger && costView.modelLedger.length > 0
+            tonal: true
+            text: costView.ledgerExpanded ? "HIDE LEDGER" : "MODEL LEDGER"
+            checked: costView.ledgerExpanded
+            onClicked: costView.ledgerExpanded = !costView.ledgerExpanded
+          }
+          Chip {
+            tonal: true
+            icon: "analytics"
+            text: "ANALYTICS"
+            tip: "open full analytics workbench"
+            onClicked: page.openAnalytics()
+          }
         }
       }
     }

@@ -20,17 +20,21 @@ Rectangle {
     conflicts: { title: "Conflict Resolver", icon: "conflict" }
   })
   readonly property var activeMeta: sectionMeta[Omunculus.activeSection] || sectionMeta.chat
+  readonly property bool compactBar: head.width < 720
+  readonly property bool compactPalette: head.width < 760
+  readonly property bool compactExchanges: head.width < 680
 
   implicitHeight: Theme.size.topbar
+  clip: true
   color: Theme.canvas
 
   RowLayout {
     anchors {
       fill: parent
-      leftMargin: Omunculus.phone ? Theme.space.gap : Theme.space.page
-      rightMargin: Omunculus.phone ? Theme.space.gap : Theme.space.page
+      leftMargin: Omunculus.phone ? Theme.space.gap : (head.compactBar ? Theme.space.inset : Theme.space.page)
+      rightMargin: Omunculus.phone ? Theme.space.gap : (head.compactBar ? Theme.space.inset : Theme.space.page)
     }
-    spacing: Theme.space.gap
+    spacing: head.compactBar ? Theme.space.tight : Theme.space.gap
 
     IconButton {
       visible: Omunculus.phone
@@ -57,7 +61,9 @@ Rectangle {
         font.bold: true
         font.pixelSize: Theme.type.cardBody.size
         elide: Text.ElideRight
-        Layout.maximumWidth: Omunculus.phone ? head.width * 0.48 : head.width * 0.28
+        Layout.fillWidth: Omunculus.phone
+        Layout.minimumWidth: 0
+        Layout.maximumWidth: Omunculus.phone ? head.width : head.width * 0.28
       }
 
       ProjectMark {
@@ -98,6 +104,8 @@ Rectangle {
         tonal: true
         icon: "folder"
         text: Omunculus.project
+        maximumWidth: Math.min(180, head.width * 0.25)
+        Layout.maximumWidth: Math.min(180, head.width * 0.25)
         tip: "return to " + Omunculus.project + " chat"
         onClicked: Omunculus.navigate("chat")
       }
@@ -113,7 +121,7 @@ Rectangle {
       }
 
       Item {
-        visible: !head.inChat || Omunculus.phone || Omunculus.current === null || Omunculus.current.line === ""
+        visible: !Omunculus.phone && (!head.inChat || Omunculus.current === null || Omunculus.current.line === "")
         Layout.fillWidth: true
       }
 
@@ -128,7 +136,7 @@ Rectangle {
 
     RowLayout {
       visible: !Omunculus.phone
-      spacing: Theme.space.gap
+      spacing: head.compactBar ? Theme.space.tight : Theme.space.gap
 
       PanelTabs {
         visible: head.inChat && Omunculus.project !== ""
@@ -142,7 +150,7 @@ Rectangle {
       }
 
       Chip {
-        visible: head.inChat && Omunculus.project !== ""
+        visible: head.inChat && Omunculus.project !== "" && !head.compactExchanges
         tonal: true
         text: "EXCHANGES"
         swatch: Omunculus.showExchanges ? Theme.primary : Theme.faint
@@ -173,6 +181,7 @@ Rectangle {
           spacing: Theme.space.tight
 
           Label {
+            visible: !head.compactPalette
             anchors.verticalCenter: parent.verticalCenter
             text: "JUMP"
             color: paletteArea.containsMouse ? Theme.foreground : Theme.dim

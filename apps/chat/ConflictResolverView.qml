@@ -12,6 +12,7 @@ Item {
   id: root
 
   property bool phone: Omunculus.phone
+  readonly property bool compactLayout: phone || width < 760
   property int selectedFileIndex: 0
   // path -> "current" | "incoming" | "both"
   property var fileResolutions: ({})
@@ -153,8 +154,9 @@ Item {
       font.pixelSize: Theme.type.log.size
     }
 
-    Row {
+    Flow {
       Layout.alignment: Qt.AlignHCenter
+      Layout.maximumWidth: parent.width
       Layout.topMargin: Theme.space.tight
       spacing: Theme.space.gap
 
@@ -183,7 +185,7 @@ Item {
     // Left changed files list with `! CONFLICT` badges
     Rectangle {
       id: filesPane
-      visible: !root.phone
+      visible: !root.compactLayout
       Layout.fillHeight: true
       Layout.preferredWidth: 280
       color: Theme.rail
@@ -206,11 +208,13 @@ Item {
 
             Label {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               text: "CHANGED FILES"
               color: Theme.faint
               font.bold: true
               font.pixelSize: Theme.type.section.size
               font.letterSpacing: Theme.type.section.tracking
+              elide: Text.ElideRight
             }
 
             Label {
@@ -253,6 +257,7 @@ Item {
             color: selected ? Theme.active : hovered ? Theme.elevated : Theme.surface
             border.color: selected ? Theme.rimStrong : Theme.rim
             border.width: 1
+            clip: true
             activeFocusOnTab: true
             Keys.onReturnPressed: root.selectedFileIndex = fileRow.index
             Keys.onSpacePressed: root.selectedFileIndex = fileRow.index
@@ -279,6 +284,7 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: fileRow.pathText
                   color: Theme.foreground
                   font.bold: fileRow.selected
@@ -293,11 +299,13 @@ Item {
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: fileRow.hunkCount > 0
                     ? fileRow.hunkCount + (fileRow.hunkCount === 1 ? " hunk" : " hunks")
                     : "whole-file conflict"
                   color: Theme.dim
                   font.pixelSize: Theme.type.stamp.size
+                  elide: Text.ElideRight
                 }
 
                 Rectangle {
@@ -336,7 +344,7 @@ Item {
     }
 
     Rectangle {
-      visible: !root.phone
+      visible: !root.compactLayout
       Layout.fillHeight: true
       width: 1
       color: Theme.rim
@@ -365,9 +373,9 @@ Item {
           rightText: Omunculus.project
         }
 
-        // Compact file switcher on phone
+        // Compact file switcher in compact layout
         Flickable {
-          visible: root.phone && root.files.length > 0
+          visible: root.compactLayout && root.files.length > 0
           Layout.fillWidth: true
           implicitHeight: Theme.size.strip
           clip: true
@@ -476,6 +484,7 @@ Item {
         id: hunkScroll
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 0
         contentWidth: width
         contentHeight: hunkColumn.implicitHeight + Theme.space.page * 2
 
@@ -492,6 +501,7 @@ Item {
 
             Label {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               text: root.activePath
               color: Theme.foreground
               font.bold: true
