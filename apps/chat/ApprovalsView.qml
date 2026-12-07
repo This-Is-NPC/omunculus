@@ -19,6 +19,7 @@ Item {
   property string selectedId: ""
   property bool submitting: false
   property string submitError: ""
+  property bool showSecretValue: false
   // Request id -> { status: "approved"|"denied", rationale, at } for immediate optimistic feedback.
   property var localDecisions: ({})
   // "projectId:workId" -> { loading, error, data } for work diff/conflict previews.
@@ -83,6 +84,11 @@ Item {
       return filteredItems[0]
     return null
   }
+
+  readonly property var selectedSecret: selectedItem && selectedItem.request
+    ? Requests.secretInput(selectedItem.request)
+    : null
+  readonly property bool isSecretSelected: selectedSecret !== null
 
   readonly property string previewKey: selectedItem && selectedItem.request && selectedItem.request.work_id
     ? selectedItem.projectId + ":" + selectedItem.request.work_id
@@ -154,6 +160,34 @@ Item {
     })
   }
 
+  function submitSecret(entry) {
+    if (!entry || submitting || !secretValueInput || secretValueInput.text.length === 0)
+      return
+    const endpoint = entry.socket || Omunculus.socket || Omunculus.client.socket
+    if (!endpoint || endpoint === "") {
+      submitError = "Cannot deliver secret without server endpoint"
+      return
+    }
+    const secret = secretValueInput.text
+    secretValueInput.text = ""
+    showSecretValue = false
+    submitting = true
+    submitError = ""
+    Omunculus.client.http.provideSecret(endpoint, entry.projectId, entry.id, { value: secret }, () => {
+      submitting = false
+      localDecisions = Object.assign({}, localDecisions, {
+        [entry.id]: { status: "approved", rationale: "", at: new Date().toISOString() }
+      })
+      Omunculus.registry.loadProjectRequests({ id: entry.projectId, socket: endpoint })
+      if (entry.projectId === Omunculus.project && Omunculus.talk.loaded)
+        Omunculus.talk.refresh()
+      Omunculus.client.tell("Provided ephemeral secret in " + entry.projectId, false)
+    }, reason => {
+      submitting = false
+      submitError = String(reason || "Failed to deliver secret")
+    })
+  }
+
   function fetchWorkPreview(entry) {
     if (!entry || !entry.request || !entry.request.work_id || entry.socket === "")
       return
@@ -186,6 +220,9 @@ Item {
 
   onSelectedItemChanged: {
     submitError = ""
+    showSecretValue = false
+    if (secretValueInput)
+      secretValueInput.text = ""
     if (selectedItem)
       fetchWorkPreview(selectedItem)
   }
@@ -432,9 +469,9 @@ Item {
               onClicked: root.selectedId = ""
             }
 
-            // Primary Approve / Deny actions for pending requests
+            // Primary Approve / Deny actions for pending requests (hide Approve for secret requests)
             Chip {
-              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending"
+              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending" && !root.isSecretSelected
               icon: "check"
               text: root.submitting ? "SENDING..." : "APPROVE"
               accent: Theme.success
@@ -540,9 +577,183 @@ Item {
                 : (root.selectedItem ? root.selectedItem.projectId : "")
             }
 
-            // Optional rationale input for Approve / Deny
+            // Ephemeral secret input card (replaces plain-text composer so secrets never enter chat history)
+            Rectangle {
+              visible: root.selectedItem !== null && root.isSecretSelected
+              Layout.fillWidth: true
+              implicitHeight: secretCardCol.implicitHeight + Theme.space.inset * 2
+              radius: Theme.radius.card
+              color: Theme.surface
+              border.color: Qt.alpha(Theme.primary, 0.45)
+              border.width: 1
+
+              ColumnLayout {
+                id: secretCardCol
+                anchors {
+                  fill: parent
+                  margins: Theme.space.inset
+                }
+                spacing: Theme.space.gap
+
+                Flow {
+                  Layout.fillWidth: true
+                  spacing: Theme.space.tight
+
+                  Rectangle {
+                    implicitWidth: ephemBadgeLbl.implicitWidth + Theme.space.inset
+                    implicitHeight: Theme.size.mark + Theme.space.line
+                    radius: Theme.radius.tag
+                    color: Qt.alpha(Theme.primary, 0.14)
+                    border.color: Qt.alpha(Theme.primary, 0.45)
+                    border.width: 1
+
+                    Row {
+                      id: ephemBadgeLbl
+                      anchors.centerIn: parent
+                      spacing: Theme.space.line
+
+                      Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "key"
+                        size: Theme.type.log.size
+                        color: Theme.primary
+                      }
+
+                      Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "EPHEMERAL SECRET"
+                        color: Theme.primary
+                        font.bold: true
+                        font.pixelSize: Theme.type.header.size
+                        font.letterSpacing: Theme.type.header.tracking
+                      }
+                    }
+                  }
+
+                  Rectangle {
+                    visible: root.selectedSecret !== null && String(root.selectedSecret.name || "") !== ""
+                    implicitWidth: envPillLbl.implicitWidth + Theme.space.inset
+                    implicitHeight: Theme.size.mark + Theme.space.line
+                    radius: Theme.radius.tag
+                    color: Theme.canvas
+                    border.color: Theme.rimStrong
+                    border.width: 1
+
+                    Label {
+                      id: envPillLbl
+                      anchors.centerIn: parent
+                      text: root.selectedSecret ? ("$" + String(root.selectedSecret.name || "")) : ""
+                      color: Theme.foreground
+                      font.bold: true
+                      font.pixelSize: Theme.type.header.size
+                      font.letterSpacing: Theme.type.header.tracking
+                    }
+                  }
+                }
+
+                Label {
+                  Layout.fillWidth: true
+                  wrapMode: Text.WordWrap
+                  text: "In-memory only · never persisted or shown to the model."
+                  color: Theme.dim
+                  font.pixelSize: Theme.type.log.size
+                }
+
+                ColumnLayout {
+                  visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending"
+                  Layout.fillWidth: true
+                  spacing: Theme.space.tight
+
+                  InputFrame {
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.size.control
+                    focused: secretValueInput.activeFocus
+                    invalid: root.submitError !== ""
+
+                    RowLayout {
+                      anchors {
+                        fill: parent
+                        leftMargin: Theme.space.inset
+                        rightMargin: Theme.space.tight
+                      }
+                      spacing: Theme.space.tight
+
+                      TextInput {
+                        id: secretValueInput
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        clip: true
+                        enabled: !root.submitting
+                        echoMode: root.showSecretValue ? TextInput.Normal : TextInput.Password
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.type.input.size
+                        color: Theme.foreground
+                        selectionColor: Theme.primary
+                        selectedTextColor: Theme.badgeForeground
+                        selectByMouse: true
+                        Keys.onPressed: Typing.mark()
+                        onAccepted: root.submitSecret(root.selectedItem)
+
+                        Label {
+                          anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                          visible: secretValueInput.text.length === 0
+                          text: "Enter ephemeral secret value..."
+                          color: Theme.placeholder
+                          font.pixelSize: Theme.type.body.size
+                        }
+                      }
+
+                      IconButton {
+                        Layout.alignment: Qt.AlignVCenter
+                        quiet: true
+                        name: root.showSecretValue ? "close" : "spark"
+                        highlighted: root.showSecretValue
+                        tip: root.showSecretValue ? "Hide secret value" : "Show secret value"
+                        enabled: !root.submitting
+                        onClicked: root.showSecretValue = !root.showSecretValue
+                      }
+                    }
+                  }
+
+                  Label {
+                    visible: root.submitError !== ""
+                    Layout.fillWidth: true
+                    text: root.submitError
+                    color: Theme.error
+                    font.pixelSize: Theme.type.log.size
+                    wrapMode: Text.WordWrap
+                  }
+
+                  Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.gap
+
+                    TraceButton {
+                      role: "primary"
+                      dense: true
+                      icon: "key"
+                      text: "PROVIDE SECRET"
+                      sending: root.submitting
+                      enabled: secretValueInput.text.length > 0 && !root.submitting
+                      onClicked: root.submitSecret(root.selectedItem)
+                    }
+
+                    TraceButton {
+                      role: "guarded"
+                      dense: true
+                      icon: "close"
+                      text: "DENY"
+                      enabled: !root.submitting
+                      onClicked: root.submitDecision(root.selectedItem, true)
+                    }
+                  }
+                }
+              }
+            }
+
+            // Optional rationale input for Approve / Deny (hidden for secret_input requests)
             ColumnLayout {
-              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending"
+              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending" && !root.isSecretSelected
               Layout.fillWidth: true
               spacing: Theme.space.tight
 
@@ -657,7 +868,7 @@ Item {
 
                 // Additional explicit options when a decision offers multiple choices
                 Flow {
-                  readonly property var extraChoices: root.selectedItem && root.selectedItem.resolvedStatus === "pending"
+                  readonly property var extraChoices: root.selectedItem && root.selectedItem.resolvedStatus === "pending" && !root.isSecretSelected
                     ? Requests.choices(root.selectedItem.request || {})
                     : []
                   visible: extraChoices.length > 0 && extraChoices[0].options.length > 2

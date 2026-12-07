@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "kit/client/Requests.js" as Requests
 import "kit/ui"
 
 // Main is the unified Obsidian workspace content:
@@ -22,6 +23,12 @@ Rectangle {
   readonly property alias settingsWidth: settings.width
   readonly property alias settingsHeight: settings.height
 
+  // Ephemeral secret prompt state (dismissed IDs do not re-pop automatically).
+  property var dismissedSecretIds: ({})
+  property var activeSecretEntry: null
+  property var cachedOmapassAccounts: []
+  property bool omapassLoaded: false
+
   readonly property bool inChat: Omunculus.activeSection === "chat"
   readonly property bool showMainPane: !Omunculus.phone || Omunculus.project !== "" || !inChat
   readonly property bool showHeader: Omunculus.project !== "" || !inChat
@@ -39,6 +46,100 @@ Rectangle {
     commandPalette.items = Omunculus.paletteItems()
     commandPalette.open()
   }
+
+  function loadOmapassAccounts(targetSocket) {
+    if (omapassLoaded)
+      return
+    const endpoint = targetSocket || Omunculus.socket || Omunculus.client.socket
+    if (!endpoint || endpoint === "")
+      return
+    omapassLoaded = true
+    Omunculus.client.http.command(endpoint, "omapass", {}, output => {
+      try {
+        const parsed = JSON.parse(output)
+        if (parsed && parsed.installed && Array.isArray(parsed.accounts))
+          cachedOmapassAccounts = parsed.accounts
+      } catch (e) {}
+    }, () => {
+      omapassLoaded = false
+    })
+  }
+
+  function findPendingSecret() {
+    const activeReqs = Omunculus.projectRequests || []
+    for (let i = 0; i < activeReqs.length; i++) {
+      const req = activeReqs[i]
+      if (!req || !req.id || dismissedSecretIds[req.id])
+        continue
+      if (Requests.pending(req) && Requests.forYou(req, Omunculus.me)) {
+        const spec = Requests.secretInput(req)
+        if (spec)
+          return { projectId: Omunculus.project, socket: Omunculus.socket, request: req, spec: spec }
+      }
+    }
+    const approvals = Omunculus.approvalRequests || []
+    for (let i = 0; i < approvals.length; i++) {
+      const entry = approvals[i]
+      const req = entry && entry.request ? entry.request : null
+      if (!req || !req.id || dismissedSecretIds[req.id])
+        continue
+      if (Requests.pending(req) && Requests.forYou(req, Omunculus.me)) {
+        const spec = Requests.secretInput(req)
+        if (spec)
+          return { projectId: entry.projectId, socket: entry.socket, request: req, spec: spec }
+      }
+    }
+    return null
+  }
+
+  function isSecretStillPending(requestId) {
+    if (!requestId)
+      return false
+    const activeReqs = Omunculus.projectRequests || []
+    for (let i = 0; i < activeReqs.length; i++) {
+      const req = activeReqs[i]
+      if (req && req.id === requestId)
+        return Requests.pending(req)
+    }
+    const approvals = Omunculus.approvalRequests || []
+    for (let i = 0; i < approvals.length; i++) {
+      const entry = approvals[i]
+      if (entry && entry.id === requestId)
+        return !!entry.pending
+    }
+    return false
+  }
+
+  function syncSecretPrompt() {
+    if (secretPromptDialog.open && activeSecretEntry && activeSecretEntry.request) {
+      if (!isSecretStillPending(activeSecretEntry.request.id)) {
+        secretPromptDialog.open = false
+        secretPromptDialog.sending = false
+        secretPromptDialog.errorText = ""
+        activeSecretEntry = null
+      } else {
+        return
+      }
+    }
+    const next = findPendingSecret()
+    if (!next)
+      return
+    activeSecretEntry = next
+    loadOmapassAccounts(next.socket)
+    const spec = next.spec || {}
+    secretPromptDialog.projectId = next.projectId || ""
+    secretPromptDialog.requestId = next.request.id || ""
+    secretPromptDialog.secretName = String(spec.name || "")
+    secretPromptDialog.secretLabel = String(spec.label || spec.name || "")
+    secretPromptDialog.reason = Requests.question(next.request, false) || String(spec.reason || "")
+    secretPromptDialog.oneShot = spec.one_shot !== undefined ? !!spec.one_shot : true
+    secretPromptDialog.ttlSeconds = spec.ttl_seconds !== undefined ? Number(spec.ttl_seconds) : 300
+    secretPromptDialog.sending = false
+    secretPromptDialog.errorText = ""
+    secretPromptDialog.open = true
+  }
+
+  Component.onCompleted: syncSecretPrompt()
 
   function findChildNamed(item, name) {
     if (!item)
@@ -388,6 +489,79 @@ Rectangle {
   SettingsDialog {
     id: settings
   }
+
+  SecretPromptDialog {
+    id: secretPromptDialog
+    omapassAccounts: main.cachedOmapassAccounts
+    onSubmitted: (value, omapassAccount) => {
+      const entry = main.activeSecretEntry
+      if (!entry || !entry.request)
+        return
+      const endpoint = entry.socket || Omunculus.socket || Omunculus.client.socket
+      const payload = omapassAccount !== "" ? { omapass_account: omapassAccount } : { value: value }
+      secretPromptDialog.sending = true
+      secretPromptDialog.errorText = ""
+      Omunculus.client.http.provideSecret(endpoint, entry.projectId, entry.request.id, payload, () => {
+        secretPromptDialog.sending = false
+        secretPromptDialog.open = false
+        main.activeSecretEntry = null
+        Omunculus.registry.loadProjectRequests({ id: entry.projectId, socket: endpoint })
+        if (entry.projectId === Omunculus.project && Omunculus.talk.loaded)
+          Omunculus.talk.refresh()
+        Omunculus.client.tell("Provided ephemeral secret for " + (entry.spec && entry.spec.name ? entry.spec.name : "request"), false)
+        Qt.callLater(main.syncSecretPrompt)
+      }, reason => {
+        secretPromptDialog.sending = false
+        secretPromptDialog.errorText = String(reason || "Failed to provide secret")
+      })
+    }
+    onDenied: {
+      const entry = main.activeSecretEntry
+      if (!entry || !entry.request) {
+        secretPromptDialog.open = false
+        main.activeSecretEntry = null
+        return
+      }
+      const req = entry.request
+      const convId = req.conversation_id || ""
+      const endpoint = entry.socket || Omunculus.socket || Omunculus.client.socket
+      if (convId === "" || endpoint === "") {
+        main.dismissedSecretIds = Object.assign({}, main.dismissedSecretIds, { [req.id]: true })
+        secretPromptDialog.open = false
+        main.activeSecretEntry = null
+        return
+      }
+      const opts = req.options || {}
+      const denyOption = Object.prototype.hasOwnProperty.call(opts, "deny") ? "deny" : ""
+      const payload = Requests.answer(denyOption, "deny", [])
+      const path = "/v1/projects/" + encodeURIComponent(entry.projectId)
+        + "/conversations/" + encodeURIComponent(convId)
+        + "/requests/" + encodeURIComponent(req.id) + "/reply"
+      secretPromptDialog.sending = true
+      secretPromptDialog.errorText = ""
+      Omunculus.client.http.call(endpoint, "POST", path, payload, true, () => {
+        secretPromptDialog.sending = false
+        secretPromptDialog.open = false
+        main.activeSecretEntry = null
+        Omunculus.registry.loadProjectRequests({ id: entry.projectId, socket: endpoint })
+        if (entry.projectId === Omunculus.project && Omunculus.talk.loaded)
+          Omunculus.talk.refresh()
+        Omunculus.client.tell("Denied secret request in " + entry.projectId, false)
+        Qt.callLater(main.syncSecretPrompt)
+      }, reason => {
+        secretPromptDialog.sending = false
+        secretPromptDialog.errorText = String(reason || "Failed to deny secret request")
+      })
+    }
+    onDismissed: {
+      if (main.activeSecretEntry && main.activeSecretEntry.request && main.activeSecretEntry.request.id) {
+        main.dismissedSecretIds = Object.assign({}, main.dismissedSecretIds, { [main.activeSecretEntry.request.id]: true })
+      }
+      main.activeSecretEntry = null
+      Qt.callLater(main.syncSecretPrompt)
+    }
+  }
+
   Connections {
     target: Omunculus
     function onSettingsOpenChanged() {
@@ -398,6 +572,18 @@ Rectangle {
     }
     function onPaletteRequested() {
       main.openCommandPalette()
+    }
+    function onProjectRequestsChanged() {
+      main.syncSecretPrompt()
+    }
+    function onApprovalRequestsChanged() {
+      main.syncSecretPrompt()
+    }
+  }
+  Connections {
+    target: Omunculus.talk
+    function onRequestsChanged() {
+      main.syncSecretPrompt()
     }
   }
   // The dialog's own closed signal, listened to beside the kit's handler

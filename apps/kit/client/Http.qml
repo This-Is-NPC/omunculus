@@ -86,6 +86,14 @@ QtObject {
     call(on, "GET", "/v1/projects/" + encodeURIComponent(project) + "/config?whole=true", null, false, done, failed, token)
   }
 
+  // Delivers an ephemeral secret value or omapass account reference for a
+  // pending `secret_input` request. Never logs `payload`.
+  function provideSecret(socket, projectId, requestId, payload, onOk, onErr, token) {
+    const path = "/v1/projects/" + encodeURIComponent(projectId)
+      + "/requests/" + encodeURIComponent(requestId) + "/secret"
+    call(socket, "POST", path, payload || {}, true, onOk, onErr, token)
+  }
+
   // Runs `command`, which prints an answer and its status as curl -w does
   // above, and reads it as `call` does.
   function run(command, on, done, failed) {

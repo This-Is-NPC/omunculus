@@ -110,7 +110,7 @@ Rectangle {
       const val = secMap[key]
       const ref = typeof val === "string" ? val : (val && (val.uri || val.key || val.value) ? String(val.uri || val.key || val.value) : "")
       if (ref !== "")
-        pushEntry(ref, "secret: " + key, ref.startsWith("$") ? "ENV" : "OMAPASS", true)
+        pushEntry(ref, "secret: " + key, ref.startsWith("$") ? "ENV" : (ref.startsWith("omapass://") ? "OMAPASS" : "REF"), true)
     }
     for (const common of ["$OPENAI_API_KEY", "$ANTHROPIC_API_KEY", "$GEMINI_API_KEY", "$OPENROUTER_API_KEY"])
       pushEntry(common, "environment variable", "ENV", undefined)
@@ -1434,8 +1434,16 @@ Rectangle {
                     Layout.fillWidth: true
                     label: "or type reference directly"
                     value: root.draft.uri || ""
-                    placeholder: "$GITHUB_TOKEN or omapass://github"
+                    placeholder: "omapass://github or $GITHUB_TOKEN"
                     onEdited: text => root.setDraftField("uri", text.trim())
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "omapass://<account> resolves natively outside the sandbox via omapass — secret values are never stored in config."
+                    color: String(root.draft.uri || "").startsWith("omapass://") ? Theme.success : Theme.dim
+                    font.pixelSize: Theme.type.log.size
                   }
 
                   Flow {
@@ -1448,7 +1456,7 @@ Rectangle {
                       text: "SAVE SECRET"
                       sending: root.saving
                       enabled: root.draftName !== "" && !root.saving
-                      onClicked: root.saveConfig("secrets", root.draftName, { key: root.draft.uri || "" }, root.creatingNew ? null : root.originalName)
+                      onClicked: root.saveConfig("secrets", root.draftName, { key: String(root.draft.uri || "").trim() }, root.creatingNew ? null : root.originalName)
                     }
                     TraceButton {
                       visible: !root.creatingNew && root.originalName !== ""
@@ -1570,7 +1578,7 @@ Rectangle {
                       onSelected: chosen => {
                         const target = root.draft.name || root.selectedKey.replace(/^(tool|skill|mcp):/, "")
                         if (target !== "")
-                          root.saveConfig("secrets", target, { key: chosen }, null)
+                          root.saveConfig("secrets", target, { key: String(chosen || "").trim() }, null)
                       }
                     }
                   }
@@ -1630,10 +1638,18 @@ Rectangle {
 
                   Field {
                     Layout.fillWidth: true
-                    label: "key expression ($ENV, !command, or empty for stored login)"
+                    label: "key expression (omapass://<account>, $ENV, !command, or empty for stored login)"
                     value: typeof root.draft.key === "string" ? root.draft.key : ""
-                    placeholder: "$OPENAI_API_KEY"
-                    onEdited: text => root.setDraftField("key", text)
+                    placeholder: "omapass://openai or $OPENAI_API_KEY"
+                    onEdited: text => root.setDraftField("key", text.trim())
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "omapass://<account> resolves natively outside the sandbox via omapass — secret values are never written to config."
+                    color: typeof root.draft.key === "string" && root.draft.key.startsWith("omapass://") ? Theme.success : Theme.dim
+                    font.pixelSize: Theme.type.log.size
                   }
                 }
 
@@ -1821,7 +1837,12 @@ Rectangle {
                     text: "SAVE PROVIDER"
                     sending: root.saving
                     enabled: root.draftName !== "" && !root.saving
-                    onClicked: root.saveConfig("auth", root.draftName, root.draft, root.creatingNew ? null : root.originalName)
+                    onClicked: {
+                      const payload = root.clone(root.draft)
+                      if (typeof payload.key === "string")
+                        payload.key = payload.key.trim()
+                      root.saveConfig("auth", root.draftName, payload, root.creatingNew ? null : root.originalName)
+                    }
                   }
                   TraceButton {
                     visible: !root.creatingNew && root.originalName !== ""
