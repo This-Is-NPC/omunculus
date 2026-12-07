@@ -291,6 +291,51 @@ defmodule Omunculus.Server.OpenAPI do
       summary: "Remove a conversation member",
       status: 200,
       response: "Removed"
+    },
+    stop_run: %{
+      summary: "Stop an active run",
+      status: 200,
+      response: "StoppedRun"
+    },
+    project_resources: %{
+      summary: "Read active and recent sandbox process resource usage for a project",
+      status: 200,
+      response: "ProjectResources"
+    },
+    inspect_work_conflicts: %{
+      summary:
+        "Inspect potential merge conflicts for a work branch without modifying the working tree",
+      status: 200,
+      response: "ConflictReport"
+    },
+    resolve_work_conflicts: %{
+      summary: "Resolve merge conflicts for a work branch or abort",
+      status: 200,
+      response: "ConflictResolution",
+      request: "ResolveConflictsRequest"
+    },
+    merge_works_batch: %{
+      summary: "Sequentially merge multiple work branches into the workspace",
+      status: 200,
+      response: "MergeBatchResult",
+      request: "MergeBatchRequest"
+    },
+    start_device_auth: %{
+      summary: "Start an OAuth 2.0 Device Authorization flow for a configured provider",
+      status: 200,
+      response: "DeviceAuth"
+    },
+    list_nodes: %{
+      summary: "List configured peer nodes with credentials redacted",
+      status: 200,
+      response: "Nodes"
+    },
+    get_analytics: %{
+      summary: "Aggregate cross-project usage, activity, and resource analytics",
+      status: 200,
+      response: "Analytics",
+      days: true,
+      project_filter: true
     }
   }
 
@@ -420,6 +465,24 @@ defmodule Omunculus.Server.OpenAPI do
         }
     )
     |> maybe_append(
+      spec[:days] &&
+        %{
+          name: "days",
+          in: "query",
+          schema: %{type: "integer", minimum: 1},
+          description: "Limit analytics window to the last N days (e.g. 7, 30, 90)"
+        }
+    )
+    |> maybe_append(
+      spec[:project_filter] &&
+        %{
+          name: "project_id",
+          in: "query",
+          schema: %{type: "string"},
+          description: "Restrict analytics to a single readable project"
+        }
+    )
+    |> maybe_append(
       spec[:idempotent] &&
         %{
           name: "Idempotency-Key",
@@ -471,6 +534,7 @@ defmodule Omunculus.Server.OpenAPI do
     for {status, description} <- [
           {400, "Invalid request"},
           {401, "Missing or invalid bearer token"},
+          {403, "Forbidden"},
           {404, "Resource unavailable"},
           {409, "Command conflict"},
           {422, "Tool refused the command"},
@@ -949,10 +1013,11 @@ defmodule Omunculus.Server.OpenAPI do
           %{
             name: string(),
             kind: string(),
+            retention: %{type: "string", enum: Omunculus.Artifacts.retentions()},
             conversation_id: string(),
             versions: array(ref("ArtifactVersion"))
           },
-          ~w(name kind versions)
+          ~w(name kind retention versions)
         ),
       "ArtifactVersion" =>
         object(
@@ -963,11 +1028,260 @@ defmodule Omunculus.Server.OpenAPI do
             bytes: %{type: "integer"},
             sha256: string(),
             note: string(),
+            retention: %{type: "string", enum: Omunculus.Artifacts.retentions()},
             at: string(),
             by: string(),
             work_id: nullable_string()
           },
-          ~w(version media_type bytes sha256 at by work_id)
+          ~w(version media_type bytes sha256 retention at by work_id)
+        ),
+      "StoppedRun" =>
+        object(
+          %{stopped: %{type: "boolean", const: true}, run_id: string()},
+          ~w(stopped run_id)
+        ),
+      "ResourceRun" =>
+        object(
+          %{
+            run_id: nullable_string(),
+            work_id: nullable_string(),
+            os_pid: %{type: "integer"},
+            status: %{type: "string", enum: ~w(active completed)},
+            rss_bytes: %{type: "integer"},
+            peak_rss_bytes: %{type: "integer"},
+            cpu_ms: %{type: "integer"},
+            pids: array(%{type: "integer"}),
+            started_at: %{type: "integer"},
+            finished_at: %{type: ["integer", "null"]}
+          },
+          ~w(os_pid status rss_bytes peak_rss_bytes cpu_ms pids started_at)
+        ),
+      "ProjectResources" =>
+        object(
+          %{
+            active_processes: %{type: "integer"},
+            rss_bytes: %{type: "integer"},
+            peak_rss_bytes: %{type: "integer"},
+            cpu_ms: %{type: "integer"},
+            runs: array(ref("ResourceRun"))
+          },
+          ~w(active_processes rss_bytes peak_rss_bytes cpu_ms runs)
+        ),
+      "ConflictHunk" =>
+        object(
+          %{
+            index: %{type: "integer"},
+            current: string(),
+            incoming: string(),
+            raw: string()
+          },
+          ~w(index current incoming raw)
+        ),
+      "ConflictFile" =>
+        object(
+          %{
+            path: string(),
+            hunks: array(ref("ConflictHunk"))
+          },
+          ~w(path hunks)
+        ),
+      "ConflictReport" =>
+        object(
+          %{
+            work_id: string(),
+            branch: string(),
+            base: string(),
+            conflicted: %{type: "boolean"},
+            files: array(ref("ConflictFile"))
+          },
+          ~w(work_id branch base conflicted files)
+        ),
+      "ResolveConflictsRequest" => %{
+        oneOf: [
+          object(
+            %{
+              resolutions: %{
+                oneOf: [
+                  %{type: "string", const: "abort"},
+                  %{
+                    type: "object",
+                    additionalProperties: %{
+                      oneOf: [
+                        %{type: "string", enum: ~w(current incoming both abort)},
+                        object(
+                          %{
+                            strategy: %{
+                              type: "string",
+                              enum: ~w(current incoming both custom abort)
+                            },
+                            content: string()
+                          },
+                          ["strategy"]
+                        )
+                      ]
+                    }
+                  }
+                ]
+              },
+              message: string()
+            },
+            ["resolutions"]
+          ),
+          object(%{abort: %{type: "boolean", const: true}}, ["abort"])
+        ]
+      },
+      "ConflictResolution" =>
+        object(
+          %{
+            work_id: string(),
+            commit: nullable_string(),
+            resolved_files: array(string()),
+            aborted: %{type: "boolean"}
+          },
+          ~w(work_id commit resolved_files aborted)
+        ),
+      "MergeBatchRequest" =>
+        object(
+          %{
+            work_ids: array(string()),
+            stop_on_conflict: %{type: "boolean"},
+            atomic: %{type: "boolean"}
+          },
+          ["work_ids"]
+        ),
+      "MergeBatchConflict" =>
+        object(
+          %{work_id: string(), paths: array(string())},
+          ~w(work_id paths)
+        ),
+      "MergeBatchError" =>
+        object(
+          %{work_id: string(), reason: string()},
+          ~w(work_id reason)
+        ),
+      "MergeBatchResult" =>
+        object(
+          %{
+            merged: array(string()),
+            conflicts: array(ref("MergeBatchConflict")),
+            errors: array(ref("MergeBatchError"))
+          },
+          ~w(merged conflicts errors)
+        ),
+      "DeviceAuth" =>
+        object(
+          %{
+            provider: string(),
+            user_code: string(),
+            verification_uri: string(),
+            verification_uri_complete: nullable_string(),
+            interval: %{type: "integer"},
+            expires_in: %{type: "integer"}
+          },
+          ~w(provider user_code verification_uri verification_uri_complete interval expires_in)
+        ),
+      "Node" =>
+        object(
+          %{
+            id: string(),
+            kind: %{type: "string", enum: ~w(http socket)},
+            url: nullable_string(),
+            socket: nullable_string(),
+            auth_configured: %{type: "boolean"}
+          },
+          ~w(id kind url socket auth_configured)
+        ),
+      "Nodes" => object(%{items: array(ref("Node"))}, ["items"]),
+      "AnalyticsTotals" =>
+        object(
+          %{
+            spend_usd: %{type: "number"},
+            input_tokens: %{type: "integer"},
+            output_tokens: %{type: "integer"},
+            cache_read_tokens: %{type: "integer"},
+            runs: %{type: "integer"},
+            works: %{type: "integer"},
+            done_works: %{type: "integer"},
+            artifacts: %{type: "integer"},
+            saved_artifacts: %{type: "integer"},
+            temp_artifacts: %{type: "integer"},
+            commits: %{type: "integer"},
+            lines_added: %{type: "integer"},
+            lines_removed: %{type: "integer"}
+          },
+          ~w(spend_usd input_tokens output_tokens cache_read_tokens runs works done_works artifacts saved_artifacts temp_artifacts commits lines_added lines_removed)
+        ),
+      "AnalyticsAgent" =>
+        object(
+          %{
+            agent: string(),
+            project_id: string(),
+            model: nullable_string(),
+            runs: %{type: "integer"},
+            works: %{type: "integer"},
+            spend_usd: %{type: "number"},
+            tokens: %{type: "integer"}
+          },
+          ~w(agent project_id model runs works spend_usd tokens)
+        ),
+      "AnalyticsProject" =>
+        object(
+          %{
+            project_id: string(),
+            runs: %{type: "integer"},
+            works: %{type: "integer"},
+            spend_usd: %{type: "number"},
+            artifacts: %{type: "integer"},
+            rss_bytes: %{type: "integer"},
+            peak_rss_bytes: %{type: "integer"},
+            cpu_ms: %{type: "integer"}
+          },
+          ~w(project_id runs works spend_usd artifacts rss_bytes peak_rss_bytes cpu_ms)
+        ),
+      "AnalyticsModel" =>
+        object(
+          %{
+            model: string(),
+            provider: nullable_string(),
+            calls: %{type: "integer"},
+            tokens: %{type: "integer"},
+            cache_hit_pct: %{type: "number"},
+            spend_usd: %{type: "number"}
+          },
+          ~w(model provider calls tokens cache_hit_pct spend_usd)
+        ),
+      "AnalyticsDaily" =>
+        object(
+          %{
+            date: string(),
+            runs: %{type: "integer"},
+            works: %{type: "integer"},
+            spend_usd: %{type: "number"}
+          },
+          ~w(date runs works spend_usd)
+        ),
+      "AnalyticsResource" =>
+        object(
+          %{
+            project_id: string(),
+            active_processes: %{type: "integer"},
+            rss_bytes: %{type: "integer"},
+            peak_rss_bytes: %{type: "integer"},
+            cpu_ms: %{type: "integer"}
+          },
+          ~w(project_id active_processes rss_bytes peak_rss_bytes cpu_ms)
+        ),
+      "Analytics" =>
+        object(
+          %{
+            totals: ref("AnalyticsTotals"),
+            top_agents: array(ref("AnalyticsAgent")),
+            top_projects: array(ref("AnalyticsProject")),
+            top_models: array(ref("AnalyticsModel")),
+            daily: array(ref("AnalyticsDaily")),
+            resources: array(ref("AnalyticsResource"))
+          },
+          ~w(totals top_agents top_projects top_models daily resources)
         )
     }
   end

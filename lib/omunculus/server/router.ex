@@ -7,7 +7,7 @@ defmodule Omunculus.Server.Router do
 
   alias Omunculus.{Errors, Operations}
   alias Omunculus.Server
-  alias Omunculus.Server.{Auth, Contract, EventStream, OpenAPI, Project}
+  alias Omunculus.Server.{Analytics, Auth, Contract, EventStream, OpenAPI, Project}
   require OpenAPI
 
   @job_actions ~w(edit duplicate pause resume run archive read)
@@ -47,6 +47,48 @@ defmodule Omunculus.Server.Router do
     else
       {:error, :unauthorized} -> reply(conn, 401, %{error: "unauthorized"})
       error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get, "/v1/nodes", :list_nodes do
+    opts = Keyword.merge(opts, conn.assigns.server_opts)
+
+    with {:ok, _principal} <- authenticate(conn, opts) do
+      nodes = Keyword.get_lazy(opts, :nodes, fn -> Server.nodes(opts[:stream_key]) end)
+      reply(conn, 200, %{items: Contract.nodes(nodes)})
+    else
+      {:error, :unauthorized} -> reply(conn, 401, %{error: "unauthorized"})
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get, "/v1/analytics", :get_analytics do
+    opts = Keyword.merge(opts, conn.assigns.server_opts)
+
+    with {:ok, principal} <- authenticate(conn, opts),
+         {:ok, days} <- analytics_days(conn.params["days"]),
+         {:ok, filter_project_id} <- analytics_project_id(conn.params["project_id"]),
+         {:ok, items} <- projects(opts, principal) do
+      selected =
+        if filter_project_id,
+          do: Enum.filter(items, &(&1.id == filter_project_id)),
+          else: items
+
+      handles =
+        Enum.flat_map(selected, fn %{id: id} ->
+          try do
+            [{id, Project.project(id), principal}]
+          rescue
+            _ -> []
+          catch
+            :exit, _ -> []
+          end
+        end)
+
+      report = Analytics.aggregate(handles, days: days)
+      reply(conn, 200, Contract.analytics(report))
+    else
+      error -> v1_error_reply(conn, error)
     end
   end
 
@@ -148,6 +190,33 @@ defmodule Omunculus.Server.Router do
     end
   end
 
+  OpenAPI.route :post, "/v1/projects/:project_id/runs/:run_id/stop", :stop_run do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         :ok <- Project.stop_run(project_id, principal, run_id) do
+      reply(conn, 200, %{"stopped" => true, "run_id" => run_id})
+    else
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get, "/v1/projects/:project_id/resources", :project_resources do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, summary} <- Project.resources(project_id, principal) do
+      reply(conn, 200, Contract.resources(summary))
+    else
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :post, "/v1/projects/:project_id/auth/:provider/device", :start_device_auth do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, session} <- Project.start_device_auth(project_id, principal, provider) do
+      reply(conn, 200, Contract.device_auth(session))
+    else
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
   OpenAPI.route :get, "/v1/projects/:project_id/requests", :list_project_requests do
     with {:ok, principal} <- project_principal(conn, opts, project_id),
          {:ok, requests} <- Project.requests(project_id, principal) do
@@ -163,6 +232,57 @@ defmodule Omunculus.Server.Router do
       reply(conn, 200, %{items: capabilities})
     else
       error -> error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :post, "/v1/projects/:project_id/works/merge-batch", :merge_works_batch do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, work_ids, merge_opts} <- merge_batch_args(conn.body_params),
+         {:ok, result} <- Project.merge_batch(project_id, principal, work_ids, merge_opts) do
+      reply(conn, 200, Contract.merge_batch(result))
+    else
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :get,
+                "/v1/projects/:project_id/works/:work_id/conflicts",
+                :inspect_work_conflicts do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, report} <- Project.inspect_conflicts(project_id, principal, work_id) do
+      reply(conn, 200, Contract.conflicts(report))
+    else
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
+  OpenAPI.route :post,
+                "/v1/projects/:project_id/works/:work_id/conflicts/resolve",
+                :resolve_work_conflicts do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, resolutions, resolve_opts} <- resolve_conflict_args(conn.body_params) do
+      case Project.resolve_conflict(project_id, principal, work_id, resolutions, resolve_opts) do
+        {:ok, %{commit: commit, resolved_files: resolved_files}} ->
+          reply(conn, 200, %{
+            work_id: work_id,
+            commit: commit,
+            resolved_files: resolved_files,
+            aborted: false
+          })
+
+        {:error, {:worktree_conflict, ^work_id, "aborted"}} when resolutions == "abort" ->
+          reply(conn, 200, %{
+            work_id: work_id,
+            commit: nil,
+            resolved_files: [],
+            aborted: true
+          })
+
+        error ->
+          v1_error_reply(conn, error)
+      end
+    else
+      error -> v1_error_reply(conn, error)
     end
   end
 
@@ -933,6 +1053,90 @@ defmodule Omunculus.Server.Router do
       _invalid -> {:error, :invalid}
     end
   end
+
+  defp analytics_days(nil), do: {:ok, nil}
+  defp analytics_days(""), do: {:ok, nil}
+
+  defp analytics_days(text) when is_binary(text) do
+    case Integer.parse(text) do
+      {days, ""} when days > 0 -> {:ok, days}
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp analytics_days(_), do: {:error, :invalid}
+
+  defp analytics_project_id(nil), do: {:ok, nil}
+  defp analytics_project_id(""), do: {:ok, nil}
+  defp analytics_project_id(id) when is_binary(id), do: {:ok, id}
+  defp analytics_project_id(_), do: {:error, :invalid}
+
+  defp merge_batch_args(body) when is_map(body) do
+    with [] <- Map.keys(body) -- ~w(work_ids stop_on_conflict atomic),
+         [_ | _] = work_ids <- Map.get(body, "work_ids"),
+         true <- Enum.all?(work_ids, &(is_binary(&1) and &1 != "")),
+         {:ok, stop_on_conflict} <- optional_boolean(body, "stop_on_conflict", false),
+         {:ok, atomic} <- optional_boolean(body, "atomic", false) do
+      {:ok, work_ids, [stop_on_conflict: stop_on_conflict, atomic: atomic]}
+    else
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp merge_batch_args(_), do: {:error, :invalid}
+
+  defp resolve_conflict_args(%{"abort" => true} = body) do
+    if Map.keys(body) -- ~w(abort) == [] do
+      {:ok, "abort", []}
+    else
+      {:error, :invalid}
+    end
+  end
+
+  defp resolve_conflict_args(%{"resolutions" => "abort"} = body) do
+    if Map.keys(body) -- ~w(resolutions) == [] do
+      {:ok, "abort", []}
+    else
+      {:error, :invalid}
+    end
+  end
+
+  defp resolve_conflict_args(%{"resolutions" => resolutions} = body) when is_map(resolutions) do
+    with [] <- Map.keys(body) -- ~w(resolutions message),
+         {:ok, message} <- optional_string(body, "message") do
+      opts = if is_binary(message), do: [message: message], else: []
+      {:ok, resolutions, opts}
+    else
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp resolve_conflict_args(_), do: {:error, :invalid}
+
+  defp optional_boolean(map, key, default) do
+    case Map.fetch(map, key) do
+      :error -> {:ok, default}
+      {:ok, value} when is_boolean(value) -> {:ok, value}
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp v1_error_reply(conn, {:error, :forbidden}), do: reply(conn, 403, %{error: "forbidden"})
+  defp v1_error_reply(conn, {:error, :not_running}), do: reply(conn, 404, %{error: "not_found"})
+
+  defp v1_error_reply(conn, {:error, {:worktree_conflict, _work_id, _reason} = reason}),
+    do: reply(conn, 422, %{error: "worktree_conflict", message: Errors.format(reason)})
+
+  defp v1_error_reply(conn, {:error, {:worktree, _reason} = reason}),
+    do: reply(conn, 422, %{error: "worktree_error", message: Errors.format(reason)})
+
+  defp v1_error_reply(conn, {:error, {:oauth_device, _provider, :unknown_provider} = reason}),
+    do: reply(conn, 404, %{error: "not_found", message: Errors.format(reason)})
+
+  defp v1_error_reply(conn, {:error, {:oauth_device, _provider, _reason} = reason}),
+    do: reply(conn, 422, %{error: "oauth_device_failed", message: Errors.format(reason)})
+
+  defp v1_error_reply(conn, error), do: error_reply(conn, error)
 
   defp error_reply(conn, {:error, :unauthorized}), do: reply(conn, 401, %{error: "unauthorized"})
   defp error_reply(conn, {:error, :invalid}), do: reply(conn, 400, %{error: "invalid"})
