@@ -54,9 +54,10 @@ coordinator and an investigator, an implementer and a reviewer; only the
 implementer writes, and the concierge must tell you what a work produced
 before it closes the work). `omunculus preset <name>` applies one.
 
-To use a project from a window, open `omunculus-chat`: `central` pinned at the
-top of the sidebar as the home-base concierge when registered, your other
-projects grouped by what they need, and a chat with each ([the chat](docs/chat.md)).
+To use a project from a window, open `omunculus-chat`: pinned projects at the
+top of the sidebar (`central` pinned by default, any project pinnable from its
+row), your other projects grouped by what they need, and a chat with each
+([the chat](docs/chat.md)).
 A project opens on its primary chat; another chat is an explicit switch or a
 new one. The header shows what the project's agents ask each other only when
 EXCHANGES is on, and TREE, FILES and COST cover every conversation you may
