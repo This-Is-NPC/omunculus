@@ -26,9 +26,10 @@ From the top:
 - the workspace navigation sections: **Project Chat**, **Approvals** (carrying
   a live badge with the count of pending requests waiting on you across
   projects), **Artifacts**, **Scheduled Jobs**, and **Analytics**;
-- a pinned **Central** home-base concierge card above `PROJECTS` whenever the
-  `central` project is registered, showing its live attention/connection mark
-  and matching the sidebar search box while remaining outside the grouped list;
+- `PINNED` above `PROJECTS` whenever any pinned project is registered (`central`
+  starts pinned by default; any project row can be pinned or unpinned with its
+  inline pin button, persisted in `$XDG_STATE_HOME/omunculus/chat-pinned.json`),
+  matching the sidebar search box while remaining outside the grouped list;
 - `PROJECTS` with its count, the search box filtering projects by name as you
   type (`/` focuses it), and the other projects in attention groups;
 - **Settings**, which opens the 8-section Settings workbench, beside the info
@@ -69,9 +70,9 @@ at its right. Only what waits for you has the accent:
 | the server does not answer | `server not reachable` | dash, dimmed |
 
 The project open is a filled row. Folded, the strip shows compact workspace
-section icons, the pinned `central` mark at the top when present, each other
-project as its first two letters with the same mark at a corner, and the
-buttons to unfold, start a project, search (which unfolds the sidebar), and
+section icons, pinned project marks at the top above a hairline divider, each
+remaining project as its first two letters with the same mark at a corner, and
+the buttons to unfold, start a project, search (which unfolds the sidebar), and
 open Settings.
 
 What you looked at is kept by the server, not by the app: a read mark per

@@ -84,7 +84,8 @@ Item {
     download: "M8 2.5v8 M4.5 7l3.5 3.5 3.5-3.5 M3 13.5h10",
     compare: "M3 5.5h10 M10.5 3l2.5 2.5-2.5 2.5 M13 10.5h-10 M5.5 8l-2.5 2.5 2.5 2.5",
     settings: "M2.5 4h11 M5.5 2.5v3 M2.5 8h11 M10.5 6.5v3 M2.5 12h11 M6.5 10.5v3",
-    conflict: "M8 2l6 6-6 6-6-6z M8 5.5v3 M8 10.5v0.01"
+    conflict: "M8 2l6 6-6 6-6-6z M8 5.5v3 M8 10.5v0.01",
+    pin: "M5.5 2.5h5l-0.8 4.2 1.8 1.8v1H4.5v-1l1.8-1.8z M8 9.5v4"
   })
 
   implicitWidth: size

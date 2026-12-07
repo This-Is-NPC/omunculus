@@ -25,48 +25,82 @@ Rectangle {
     { key: "analytics", label: "Analytics", icon: "analytics" }
   ]
 
-  // Pinned host-machine concierge home base (`central`), shown above grouped projects
-  // when present and matching the active search query.
-  readonly property var centralEntry: {
+  // Pinned projects matching the active search query, ordered by Omunculus.pinnedProjects.
+  readonly property var pinnedEntries: {
     const list = Omunculus.entries || []
-    const found = list.find(each => each && each.id === "central") || null
-    if (!found)
-      return null
+    const pinned = Array.isArray(Omunculus.pinnedProjects) ? Omunculus.pinnedProjects : []
+    if (pinned.length === 0 || list.length === 0)
+      return []
+    const byId = {}
+    for (let i = 0; i < list.length; i++)
+      if (list[i] && list[i].id)
+        byId[list[i].id] = list[i]
     const q = String(Omunculus.query || "").trim().toLowerCase()
-    if (q === "")
-      return found
-    const words = q.split(/\s+/).filter(w => w)
-    return words.every(w => "central".indexOf(w) >= 0) ? found : null
+    const words = q === "" ? [] : q.split(/\s+/).filter(w => w)
+    const out = []
+    for (let i = 0; i < pinned.length; i++) {
+      const entry = byId[pinned[i]]
+      if (!entry)
+        continue
+      const lower = String(entry.id).toLowerCase()
+      if (words.length === 0 || words.every(w => lower.indexOf(w) >= 0))
+        out.push(entry)
+    }
+    return out
   }
 
-  // Grouped project rows with `central` filtered out whenever it is pinned above.
+  readonly property var pinnedIdSet: {
+    const set = {}
+    const list = pinnedEntries
+    for (let i = 0; i < list.length; i++)
+      set[list[i].id] = true
+    return set
+  }
+
+  // Grouped project rows with currently pinned projects filtered out so none appear twice.
   readonly property var projectGroups: {
     const src = Omunculus.groups || []
-    if (!centralEntry)
+    const pinned = pinnedIdSet
+    if (Object.keys(pinned).length === 0)
       return src
     const out = []
     for (let i = 0; i < src.length; i++) {
       const g = src[i]
-      const filtered = (g.entries || []).filter(e => e.id !== "central")
+      const filtered = (g.entries || []).filter(e => !pinned[e.id])
       if (filtered.length > 0)
         out.push({ name: g.name, label: g.label, entries: filtered })
     }
     return out
   }
 
-  readonly property int nonCentralCount: {
+  readonly property int unpinnedCount: {
     const list = Omunculus.entries || []
-    return list.filter(each => each && each.id !== "central").length
+    const pinned = Array.isArray(Omunculus.pinnedProjects) ? Omunculus.pinnedProjects : []
+    return list.filter(each => each && pinned.indexOf(each.id) < 0).length
   }
 
-  readonly property var centralMark: {
+  readonly property var pinnedMarks: {
     const list = Omunculus.marks || []
-    return list.find(each => each && each.id === "central") || null
+    const pinned = Array.isArray(Omunculus.pinnedProjects) ? Omunculus.pinnedProjects : []
+    if (pinned.length === 0)
+      return []
+    const byId = {}
+    for (let i = 0; i < list.length; i++)
+      if (list[i] && list[i].id)
+        byId[list[i].id] = list[i]
+    const out = []
+    for (let i = 0; i < pinned.length; i++)
+      if (byId[pinned[i]])
+        out.push(byId[pinned[i]])
+    return out
   }
 
-  readonly property var nonCentralMarks: {
+  readonly property var unpinnedMarks: {
     const list = Omunculus.marks || []
-    return centralMark ? list.filter(each => each && each.id !== "central") : list
+    const pinned = Array.isArray(Omunculus.pinnedProjects) ? Omunculus.pinnedProjects : []
+    if (pinned.length === 0)
+      return list
+    return list.filter(each => each && pinned.indexOf(each.id) < 0)
   }
 
   signal newProject()
@@ -214,103 +248,46 @@ Rectangle {
       color: Theme.rim
     }
 
-    // Pinned CENTRAL home-base card (host machine concierge & system agents)
-    Rectangle {
-      id: centralCard
-      visible: sidebar.centralEntry !== null
-      readonly property bool selected: Omunculus.project === "central"
-      readonly property bool needsYou: sidebar.centralEntry !== null && sidebar.centralEntry.group === "needs-you"
-      readonly property bool off: sidebar.centralEntry !== null && sidebar.centralEntry.mark === "off"
-      readonly property bool hovered: centralPointer.containsMouse
-
+    // PINNED projects section (defaults to `central`, customizable for any project)
+    ColumnLayout {
+      visible: sidebar.pinnedEntries.length > 0
       Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.tight
-      Layout.rightMargin: Theme.space.tight
       Layout.topMargin: Theme.space.line
-      implicitHeight: Theme.size.row
-      radius: Theme.radius.card
-      color: selected
-        ? Qt.alpha(Theme.primary, 0.14)
-        : (hovered ? Theme.elevated : Qt.alpha(Theme.primary, 0.05))
-      border.color: selected
-        ? Qt.alpha(Theme.primary, 0.55)
-        : (needsYou ? Qt.alpha(Theme.primary, 0.4) : Theme.rim)
-      border.width: 1
-      activeFocusOnTab: true
-      Keys.onReturnPressed: Omunculus.pick("central")
-      Keys.onSpacePressed: Omunculus.pick("central")
-
-      Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
-      Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
+      spacing: Theme.space.row
 
       RowLayout {
-        anchors {
-          fill: parent
-          leftMargin: Theme.space.gap
-          rightMargin: Theme.space.gap
-        }
-        spacing: Theme.space.gap
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.space.inset
+        Layout.rightMargin: Theme.space.inset
+        spacing: Theme.space.tight
 
-        Rectangle {
-          implicitWidth: Theme.size.avatarSm
-          implicitHeight: Theme.size.avatarSm
-          radius: Theme.radius.ctrl
-          color: Qt.alpha(Theme.primary, centralCard.selected ? 0.22 : 0.12)
-          border.color: Qt.alpha(Theme.primary, 0.35)
-          border.width: 1
-
-          Icon {
-            anchors.centerIn: parent
-            name: "server"
-            size: Theme.type.body.size
-            color: centralCard.off ? Theme.dim : Theme.primary
-          }
-        }
-
-        ColumnLayout {
+        Label {
           Layout.fillWidth: true
-          Layout.minimumWidth: 0
-          spacing: Theme.space.row
-
-          Label {
-            Layout.fillWidth: true
-            text: "CENTRAL"
-            color: centralCard.off ? Theme.dim : Theme.foreground
-            font.bold: true
-            font.pixelSize: Theme.type.section.size
-            font.letterSpacing: Theme.type.section.tracking
-            elide: Text.ElideRight
-          }
-
-          Label {
-            Layout.fillWidth: true
-            text: sidebar.centralEntry ? (sidebar.centralEntry.line || "host concierge") : ""
-            color: centralCard.off ? Theme.faint : (centralCard.needsYou ? Theme.primary : Theme.dim)
-            font.pixelSize: Theme.type.log.size
-            elide: Text.ElideRight
-          }
+          text: "PINNED"
+          color: Theme.primary
+          font.pixelSize: Theme.type.section.size
+          font.letterSpacing: Theme.type.section.tracking
+          font.bold: true
         }
 
-        ProjectMark {
-          Layout.preferredWidth: Theme.size.mark
-          Layout.fillHeight: true
-          kind: sidebar.centralEntry ? sidebar.centralEntry.mark : ""
+        Label {
+          text: String(sidebar.pinnedEntries.length)
+          color: Theme.primary
+          font.pixelSize: Theme.type.section.size
+          font.bold: true
         }
       }
 
-      FocusRing {}
-
-      MouseArea {
-        id: centralPointer
-        anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: Omunculus.pick("central")
-      }
-
-      Hint {
-        active: centralPointer.containsMouse
-        text: "Host machine concierge & system agents"
+      Repeater {
+        model: sidebar.pinnedEntries
+        delegate: ProjectRow {
+          required property var modelData
+          Layout.fillWidth: true
+          entry: modelData
+          pinned: true
+          onChosen: Omunculus.pick(modelData.id)
+          onPinToggled: Omunculus.togglePin(modelData.id)
+        }
       }
     }
 
@@ -332,7 +309,7 @@ Rectangle {
       }
 
       Label {
-        text: String(sidebar.nonCentralCount)
+        text: String(sidebar.unpinnedCount)
         color: Theme.faint
         font.pixelSize: Theme.type.section.size
       }
@@ -392,7 +369,9 @@ Rectangle {
                 required property var modelData
                 width: group.width
                 entry: modelData
+                pinned: false
                 onChosen: Omunculus.pick(modelData.id)
+                onPinToggled: Omunculus.togglePin(modelData.id)
               }
             }
           }
@@ -402,7 +381,7 @@ Rectangle {
       Label {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.space.page }
         width: parent.width - 2 * Theme.space.inset
-        visible: sidebar.projectGroups.length === 0 && sidebar.centralEntry === null
+        visible: sidebar.projectGroups.length === 0 && sidebar.pinnedEntries.length === 0
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: sidebar.empty
@@ -506,41 +485,53 @@ Rectangle {
         width: marksPage.width
         spacing: Theme.space.tight
 
+        Repeater {
+          model: sidebar.pinnedMarks
+          delegate: Rectangle {
+            id: pinnedMark
+            required property var modelData
+            readonly property bool selected: Omunculus.project === modelData.id
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Theme.size.control
+            height: Theme.size.control
+            radius: Theme.radius.ctrl
+            color: selected ? Qt.alpha(Theme.primary, 0.16) : (pinnedMarkPointer.containsMouse ? Theme.surface : Qt.alpha(Theme.primary, 0.06))
+            border.color: selected ? Qt.alpha(Theme.primary, 0.55) : Qt.alpha(Theme.primary, 0.3)
+            border.width: 1
+            activeFocusOnTab: true
+            Keys.onReturnPressed: Omunculus.pick(modelData.id)
+            Keys.onSpacePressed: Omunculus.pick(modelData.id)
+
+            Label {
+              anchors.centerIn: parent
+              text: pinnedMark.modelData.short
+              color: Theme.primary
+              font.bold: true
+              font.pixelSize: Theme.type.body.size
+            }
+            ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: pinnedMark.modelData.mark }
+            FocusRing {}
+            MouseArea {
+              id: pinnedMarkPointer
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: Omunculus.pick(pinnedMark.modelData.id)
+            }
+            Hint { active: pinnedMarkPointer.containsMouse; text: pinnedMark.modelData.id + " (pinned)" }
+          }
+        }
+
         Rectangle {
-          id: centralStripMark
-          visible: sidebar.centralMark !== null
-          readonly property bool selected: Omunculus.project === "central"
+          visible: sidebar.pinnedMarks.length > 0 && sidebar.unpinnedMarks.length > 0
           anchors.horizontalCenter: parent.horizontalCenter
           width: Theme.size.control
-          height: Theme.size.control
-          radius: Theme.radius.ctrl
-          color: selected ? Qt.alpha(Theme.primary, 0.16) : (centralStripPointer.containsMouse ? Theme.surface : Qt.alpha(Theme.primary, 0.06))
-          border.color: selected ? Qt.alpha(Theme.primary, 0.55) : Qt.alpha(Theme.primary, 0.3)
-          border.width: 1
-          activeFocusOnTab: true
-          Keys.onReturnPressed: Omunculus.pick("central")
-          Keys.onSpacePressed: Omunculus.pick("central")
-
-          Icon {
-            anchors.centerIn: parent
-            name: "server"
-            size: Theme.type.cardBody.size
-            color: Theme.primary
-          }
-          ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: sidebar.centralMark ? sidebar.centralMark.mark : "" }
-          FocusRing {}
-          MouseArea {
-            id: centralStripPointer
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: Omunculus.pick("central")
-          }
-          Hint { active: centralStripPointer.containsMouse; text: "central · Host machine concierge & system agents" }
+          height: 1
+          color: Theme.rim
         }
 
         Repeater {
-          model: sidebar.nonCentralMarks
+          model: sidebar.unpinnedMarks
           delegate: Rectangle {
             id: mark
             required property var modelData

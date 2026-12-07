@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "kit/client"
 import "kit/client/Chat.js" as Chat
 import "kit/client/Mailbox.js" as Mailbox
@@ -59,6 +60,64 @@ Singleton {
   property string pendingApprovalId: ""
   // Project id -> true when the user dismissed OnboardingView for that empty project.
   property var onboardingDismissed: ({})
+  // Ordered list of pinned project IDs persisted per XDG_STATE_HOME.
+  // Defaults to ["central"] so the host-machine concierge starts pinned,
+  // while allowing any project (including central) to be pinned or unpinned.
+  property var pinnedProjects: ["central"]
+
+  readonly property string pinnedStatePath: {
+    const stateHome = Quickshell.env("XDG_STATE_HOME") || ((Quickshell.env("HOME") || "") + "/.local/state")
+    return stateHome !== "" ? (stateHome + "/omunculus/chat-pinned.json") : ""
+  }
+
+  FileView {
+    id: pinnedFile
+    path: root.pinnedStatePath
+    printErrors: false
+    onLoaded: {
+      try {
+        const parsed = JSON.parse(text())
+        if (Array.isArray(parsed)) {
+          const clean = []
+          for (let i = 0; i < parsed.length; i++) {
+            const id = String(parsed[i] || "").trim()
+            if (id !== "" && clean.indexOf(id) < 0)
+              clean.push(id)
+          }
+          root.pinnedProjects = clean
+        }
+      } catch (e) {}
+    }
+  }
+
+  Process {
+    id: pinnedWriter
+    property string payload: "[]"
+    command: ["sh", "-c", "mkdir -p \"$(dirname \"$1\")\" && printf '%s\n' \"$2\" > \"$1\"", "sh", root.pinnedStatePath, payload]
+  }
+
+  function isPinned(projectId) {
+    const id = String(projectId || "")
+    return id !== "" && Array.isArray(pinnedProjects) && pinnedProjects.indexOf(id) >= 0
+  }
+
+  function togglePin(projectId) {
+    const id = String(projectId || "").trim()
+    if (id === "")
+      return
+    const next = Array.isArray(pinnedProjects) ? pinnedProjects.slice() : []
+    const idx = next.indexOf(id)
+    if (idx >= 0)
+      next.splice(idx, 1)
+    else
+      next.push(id)
+    pinnedProjects = next
+    if (pinnedStatePath !== "") {
+      pinnedWriter.payload = JSON.stringify(next)
+      pinnedWriter.running = false
+      pinnedWriter.running = true
+    }
+  }
 
   signal paletteRequested()
   function requestPalette() { paletteRequested() }
