@@ -13,4 +13,15 @@ ThreadView {
   startedAt: Omunculus.conversation ? Omunculus.conversation.created_at : ""
   // In the chat it is history; a scope may decide it.
   exchange: Component { TeamRow { decidable: !view.dialogue } }
+
+  // Reset delegates, scroll state, and folds when switching project or conversation.
+  Connections {
+    target: Omunculus
+    function onProjectChanged() { view.forget() }
+  }
+  Connections {
+    target: Omunculus.talk
+    function onConversationIdChanged() { view.forget() }
+    function onReplayed() { view.refresh() }
+  }
 }

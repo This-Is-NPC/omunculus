@@ -141,10 +141,13 @@ Item {
       else
         rows.remove(edit.at, edit.count)
     }
+    syncLayout()
   }
   // Builds once however much changed at once; goes with the view.
   function later() { rebuild.restart() }
+  function syncLayout() { layoutSync.restart() }
   Timer { id: rebuild; interval: 0; onTriggered: root.refresh() }
+  Timer { id: layoutSync; interval: 0; onTriggered: timeline.recheck() }
 
   ListModel { id: rows }
 
@@ -156,11 +159,16 @@ Item {
   onRequestsShownChanged: later()
   onShowExchangesChanged: later()
   onExchangeChanged: later()
+  onVisibleChanged: if (visible) syncLayout()
+  onHeightChanged: if (height > 0) syncLayout()
   Connections {
     target: root.app
     function onProgressChanged() { root.later() }
     function onRequestsChanged() { root.later() }
     function onAppendedChanged() { root.later() }
+    function onEditedChanged() { root.syncLayout() }
+    function onCleared() { root.forget() }
+    function onReplayed() { root.refresh(); root.syncLayout() }
     // What the person sends or answers is seen at once, never as news.
     function onActed() { root.jump() }
   }
@@ -305,6 +313,17 @@ Item {
       const next = Math.max(0, contentHeight)
       if (contentSpan !== next)
         contentSpan = next
+    }
+
+    // Re-lays out delegates after live streaming edits or visibility changes
+    // so a turn transitioning from empty to non-empty immediately takes
+    // positive height and updates contentSpan.
+    function recheck() {
+      if (count > 0)
+        forceLayout()
+      syncHeight()
+      if (following)
+        follow()
     }
 
     // Keeps the newest row in view: its end, or the top of a turn streaming

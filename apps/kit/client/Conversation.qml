@@ -73,6 +73,9 @@ QtObject {
   signal summarized(string id, var summary)
   // The person sent a message or answered a request: views follow the end.
   signal acted()
+  // Streamed device authorization and budget warning notices.
+  signal deviceAuthReceived(var payload)
+  signal budgetWarningReceived(var payload)
 
   // One HTTP request on the project's socket, as `Http.call` makes it.
   function call(method, path, body, idempotent, done, failed) {
@@ -206,8 +209,16 @@ QtObject {
   // Run id -> true for internal maintenance runs (such as `nap` / `memory`)
   // whose events stay out of user-facing chat threads.
   property var internalRuns: ({})
+  // Run id -> true for runs currently open or streaming deltas.
+  property var liveRunIds: ({})
+  // The newest active/streaming run id in this conversation, "" when idle.
+  property string activeRunId: ""
+  // Latest transient device_auth and budget_warning payloads received.
+  property var lastDeviceAuth: null
+  property var lastBudgetWarning: null
 
   readonly property var running: runs.filter(run => run.status === "open" && !Events.internalRun(run))
+  readonly property bool streaming: activeRunId !== "" || running.length > 0
   readonly property var waiting: requests.filter(request => Requests.pending(request) && Requests.forYou(request, me))
   readonly property var unread: inbox.filter(item => !item.read_at && !cardNotes[item.id])
   // What waits on you: requests to decide and notes to read.
@@ -237,6 +248,10 @@ QtObject {
     shown = {}
     rows = {}
     internalRuns = {}
+    liveRunIds = {}
+    activeRunId = ""
+    lastDeviceAuth = null
+    lastBudgetWarning = null
     parentOf = {}
     runThread = {}
     calling = {}
@@ -340,6 +355,24 @@ QtObject {
     }
     if (marked)
       internalRuns = internal
+    const openLive = Object.assign({}, liveRunIds)
+    let liveChanged = false
+    for (const run of data.runs || []) {
+      if (Events.internalRun(run))
+        continue
+      if (run.status === "open") {
+        if (!openLive[run.id]) {
+          openLive[run.id] = true
+          liveChanged = true
+        }
+      } else if (openLive[run.id]) {
+        delete openLive[run.id]
+        liveChanged = true
+      }
+    }
+    if (liveChanged)
+      liveRunIds = openLive
+    syncActiveRun()
     requests = data.requests
     inbox = data.inbox
     prompts = data.prompts
@@ -413,6 +446,51 @@ QtObject {
       if (done)
         done()
     }, refuse)
+  }
+
+  // Stops an active run on the server (defaulting to `activeRunId`).
+  function stopRun(runId, cb) {
+    const target = (runId !== undefined && runId !== null && String(runId) !== "") ? String(runId) : activeRunId
+    if (target === "" || project === "") {
+      if (cb)
+        cb(false, "no active run")
+      return
+    }
+    call("POST", base + "/runs/" + encodeURIComponent(target) + "/stop", {}, false, data => {
+      if (cb)
+        cb(true, data)
+    }, reason => {
+      tell("could not stop run: " + reason, true)
+      if (cb)
+        cb(false, reason)
+    })
+  }
+
+  function syncActiveRun() {
+    const liveKeys = Object.keys(liveRunIds)
+    if (liveKeys.length > 0) {
+      activeRunId = liveKeys[liveKeys.length - 1]
+      return
+    }
+    const open = running
+    activeRunId = open.length > 0 ? open[open.length - 1].id : ""
+  }
+
+  function markRunLive(runId) {
+    if (!runId)
+      return
+    if (!liveRunIds[runId])
+      keep("liveRunIds", runId, true)
+    activeRunId = runId
+  }
+
+  function clearRunLive(runId) {
+    if (runId && liveRunIds[runId]) {
+      const next = Object.assign({}, liveRunIds)
+      delete next[runId]
+      liveRunIds = next
+    }
+    syncActiveRun()
   }
 
   // Saves a file attached in the conversation to the downloads directory and
@@ -563,12 +641,12 @@ QtObject {
       threads = next
     }
     const model = threads[key]
-    appended++
     model.append(Object.assign({
       kind: "speech", key: "", who: "", text: "", mine: false, note: false, stamp: "", at: 0, work: "",
       streaming: false, partial: "", steps: "[]", files: "[]", subject: "",
       fresh: !replaying, pending: false
     }, entry))
+    appended++
     return { thread: key, row: model.count - 1 }
   }
 
@@ -603,15 +681,15 @@ QtObject {
   function dropPending(text) {
     const at = pendingRow(text)
     if (at >= 0) {
-      appended++
       threads[""].remove(at)
+      appended++
     }
   }
 
   function entryAt(place) { return threads[place.thread].get(place.row) }
   function update(place, role, value) {
-    edited++
     threads[place.thread].setProperty(place.row, role, value)
+    edited++
   }
 
   // Whether a request is, or climbs into, one the harness opened: its
@@ -709,9 +787,34 @@ QtObject {
     if (event.type === "run.delta") {
       if (internalRuns[event.run_id])
         return
-      const place = rows[event.run_id]
-      if (place !== undefined)
-        update(place, "partial", entryAt(place).partial + event.text)
+      if (event.run_id)
+        markRunLive(event.run_id)
+      const delta = String(event.text || "")
+      let place = rows[event.run_id]
+      if (place === undefined && event.run_id) {
+        const work = event.work_id || ""
+        const key = runThread[event.run_id] !== undefined ? runThread[event.run_id] : threadOf(work)
+        const knownRun = runs.find(item => item.id === event.run_id)
+        const who = event.agent || (knownRun && knownRun.agent) || agent || lastAgent || ""
+        const nowMs = Date.now()
+        keep("runThread", event.run_id, key)
+        if (runStarts[event.run_id] === undefined)
+          keep("runStarts", event.run_id, nowMs / 1000)
+        place = append(key, {
+          kind: "turn", key: event.run_id, who: who, work: work, streaming: true,
+          partial: delta, stamp: Time.clock(new Date(nowMs).toISOString(), nowMs), at: nowMs / 1000
+        })
+        if (place)
+          keep("rows", event.run_id, place)
+        return
+      }
+      if (place !== undefined) {
+        const entry = entryAt(place)
+        if (!entry.streaming)
+          update(place, "streaming", true)
+        if (delta !== "")
+          update(place, "partial", entry.partial + delta)
+      }
       return
     }
     if (!Events.once(shown, event))
@@ -757,8 +860,8 @@ QtObject {
       const waiting = key === "" ? pendingRow(body.message || "") : -1
       if (waiting >= 0) {
         // The server's copy takes the place of the words shown while sending.
-        edited++
         threads[""].set(waiting, { subject: body.subject || "", stamp: stamp, at: at, files: JSON.stringify(body.attachments || []), pending: false })
+        edited++
       } else {
         append(key, { who: who, mine: who === "you", subject: body.subject || "", text: body.message || "", stamp: stamp, at: at, files: JSON.stringify(body.attachments || []) })
       }
@@ -786,20 +889,59 @@ QtObject {
         say(key, event.run_id, who, said, stamp, at)
       break
     }
-    case "start-run":
-      keep("rows", event.run_id, append(key, { kind: "turn", key: event.run_id, who: body.agent, work: work, streaming: true, stamp: stamp, at: at }))
+    case "start-run": {
+      markRunLive(event.run_id)
+      const existing = rows[event.run_id]
+      if (existing !== undefined) {
+        if (body.agent)
+          update(existing, "who", body.agent)
+        if (work)
+          update(existing, "work", work)
+        update(existing, "stamp", stamp)
+        update(existing, "at", at)
+        update(existing, "streaming", true)
+      } else {
+        keep("rows", event.run_id, append(key, { kind: "turn", key: event.run_id, who: body.agent, work: work, streaming: true, stamp: stamp, at: at }))
+      }
       break
+    }
     case "end-run": {
-      lastEnded = body.error ? String(body.error) : ""
-      if (body.error)
+      clearRunLive(event.run_id)
+      const cancelled = !!body.cancelled
+      lastEnded = cancelled ? "" : (body.error ? String(body.error) : "")
+      if (!cancelled && body.error)
         keep("runErrors", event.run_id, String(body.error))
       const place = rows[event.run_id]
       if (place !== undefined) {
+        const entry = entryAt(place)
+        if (cancelled && entry.partial !== "")
+          update(place, "text", entry.text === "" ? entry.partial : entry.text + "\n\n" + entry.partial)
         update(place, "streaming", false)
         update(place, "partial", "")
       }
       break
     }
+    case "device_auth":
+      lastDeviceAuth = body
+      deviceAuthReceived(body)
+      if (!replaying) {
+        const label = body.provider || "provider"
+        if (body.status === "authorized")
+          tell(label + " authorized", false)
+        else if (body.status === "failed")
+          tell(label + " authorization failed" + (body.error ? ": " + body.error : ""), true)
+      }
+      break
+    case "budget_warning":
+      lastBudgetWarning = body
+      budgetWarningReceived(body)
+      if (!replaying) {
+        const spent = typeof body.spent_usd === "number" ? "$" + body.spent_usd.toFixed(2) : ""
+        const limit = typeof body.limit_usd === "number" ? "$" + body.limit_usd.toFixed(2) : ""
+        const detail = spent !== "" && limit !== "" ? ": " + spent + " of " + limit : ""
+        tell("budget warning" + detail, false)
+      }
+      break
     case "tool": {
       // The prompt and the end have entries of their own; the turn folds the
       // hooks that passed.

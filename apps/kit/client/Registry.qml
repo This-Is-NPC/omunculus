@@ -17,6 +17,13 @@ QtObject {
   readonly property string project: client.project
   readonly property Http http: client.http
 
+  // The configured peer nodes returned by GET /v1/nodes.
+  property var nodes: []
+  // Whether to also query configured peer nodes for their projects.
+  property bool discoverRemoteProjects: true
+  property var localProjects: []
+  property var remoteProjectsByNode: ({})
+
   // The projects listed, in the order of their ids, and by project id its
   // works, its setup as the config route gives it, its conversations, the
   // runs open on its works (run id -> work id), the runs and requests of every
@@ -87,19 +94,73 @@ QtObject {
     }, () => done(ended))
   }
 
+  // Merges local and discovered remote-node projects into `boardProjects`,
+  // keeping local entries authoritative on id collision, and starts reading
+  // newly discovered projects while watched.
+  function mergeProjects() {
+    const byId = {}
+    for (const item of localProjects)
+      byId[item.id] = item
+    const activeNodeIds = new Set(nodes.map(node => node.id))
+    for (const [nodeId, list] of Object.entries(remoteProjectsByNode)) {
+      if (!activeNodeIds.has(nodeId))
+        continue
+      for (const item of list || []) {
+        if (!byId[item.id])
+          byId[item.id] = item
+      }
+    }
+    const listed = Object.values(byId).sort((a, b) => a.id.localeCompare(b.id))
+    const read = new Set(watching ? boardProjects.map(place => place.id) : [])
+    if (JSON.stringify(listed) !== JSON.stringify(boardProjects))
+      boardProjects = listed
+    if (!registryWanted)
+      return
+    listed.filter(place => !read.has(place.id)).forEach(readProject)
+    watching = true
+  }
+
+  // Fetches peer nodes from GET /v1/nodes and optionally discovers projects
+  // hosted on each configured remote node, tagging them with `nodeId`.
+  function loadNodes() {
+    client.call("GET", "/v1/nodes", null, false, data => {
+      const listed = (data.items || []).slice().sort((a, b) => String(a.id || "").localeCompare(String(b.id || "")))
+      nodes = listed
+      const activeIds = new Set(listed.map(node => node.id))
+      const nextRemote = {}
+      for (const [nodeId, list] of Object.entries(remoteProjectsByNode)) {
+        if (activeIds.has(nodeId))
+          nextRemote[nodeId] = list
+      }
+      remoteProjectsByNode = nextRemote
+      mergeProjects()
+      if (!discoverRemoteProjects)
+        return
+      for (const node of listed) {
+        const endpoint = node.kind === "http" ? String(node.url || "") : String(node.socket || "")
+        if (endpoint === "" || endpoint === client.socket)
+          continue
+        http.call(endpoint, "GET", "/v1/projects", null, false, remoteData => {
+          const items = (remoteData.items || []).map(item => Object.assign({}, item, {
+            socket: item.socket || endpoint,
+            nodeId: node.id,
+            nodeKind: node.kind
+          }))
+          keep("remoteProjectsByNode", node.id, items)
+          mergeProjects()
+        }, () => {})
+      }
+    }, () => {})
+  }
+
   // Reads the projects of the registry, in the order of their ids; while
   // the registry is watched, each one not read yet is read in full.
   function loadProjects() {
     client.call("GET", "/v1/projects", null, false, data => {
-      const listed = data.items.slice().sort((a, b) => a.id.localeCompare(b.id))
-      const read = new Set(watching ? boardProjects.map(place => place.id) : [])
-      if (JSON.stringify(listed) !== JSON.stringify(boardProjects))
-        boardProjects = listed
-      if (!registryWanted)
-        return
-      listed.filter(place => !read.has(place.id)).forEach(readProject)
-      watching = true
+      localProjects = (data.items || []).map(item => Object.assign({}, item, { nodeId: item.nodeId || "" }))
+      mergeProjects()
     })
+    loadNodes()
   }
 
   // Follows every project while the window is entered, from what each
@@ -266,6 +327,7 @@ QtObject {
       // The cursor it resumes after.
       property string cursor: ""
       socket: modelData.socket
+      token: modelData.token || ""
       path: "/v1/projects/" + modelData.id + "/stream" + (cursor !== "" ? "?after=" + cursor : "")
       onReceived: event => {
         if (event.cursor)
