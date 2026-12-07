@@ -7,7 +7,7 @@ defmodule Omunculus.Store.Actions.Contract do
     "comment" => ~w(body work_id request_id inbox_id),
     "prompt" => ~w(message subject work_id agent attachments),
     "attach" => ~w(attachments note),
-    "artifact" => ~w(name kind media_type content base64 note base),
+    "artifact" => ~w(name kind media_type content base64 note base retention),
     "memory" => ~w(op id scope kind text),
     "nap" => ~w(conversation_id scope_type scope_id),
     "job" =>
@@ -77,6 +77,7 @@ defmodule Omunculus.Store.Actions.Contract do
 
   defp valid_value?(_key, nil), do: true
   defp valid_value?("base", base), do: is_integer(base) and base >= 0
+  defp valid_value?("retention", value), do: value in ~w(saved temp)
   defp valid_value?("ids", ids), do: is_list(ids) and Enum.all?(ids, &is_binary/1)
 
   defp valid_value?(key, value) when key in ~w(origins parts args condition_args),

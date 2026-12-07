@@ -118,6 +118,50 @@ defmodule Omunculus.Errors do
     "omunculus.toml [policy] send_catalog must be true or false"
   end
 
+  def format({:policy, {:invalid, :budget}}) do
+    "omunculus.toml [policy.budget] must be a table"
+  end
+
+  def format({:policy, {:budget, {:unknown_key, key}}}) do
+    "omunculus.toml [policy.budget] has an unknown key #{key}"
+  end
+
+  def format({:policy, {:budget, {:invalid, :limit_usd}}}) do
+    "omunculus.toml [policy.budget] limit_usd is required, a positive number"
+  end
+
+  def format({:policy, {:budget, {:invalid, :warn_pct}}}) do
+    "omunculus.toml [policy.budget] warn_pct must be a number between 1 and 100"
+  end
+
+  def format({:policy, {:budget, {:invalid, :on_exceed}}}) do
+    "omunculus.toml [policy.budget] on_exceed must be block or fallback_local"
+  end
+
+  def format({:policy, {:budget, {:invalid, :fallback_model}}}) do
+    "omunculus.toml [policy.budget] fallback_model goes only with on_exceed = \"fallback_local\" and must name a model"
+  end
+
+  def format({:policy, {:budget, {:unknown_model, name}}}) do
+    "omunculus.toml [policy.budget] fallback_model names unknown model #{name}"
+  end
+
+  def format({:store, {:invalid, :temp_ttl_days}}) do
+    "omunculus.toml [store] temp_ttl_days must be a positive integer"
+  end
+
+  def format({:models, name, {:self_fallback, name}}) do
+    "omunculus.toml [models.#{name}] fallback may not name itself"
+  end
+
+  def format({:models, name, {:unknown_fallback, target}}) do
+    "omunculus.toml [models.#{name}] fallback names unknown model #{target}"
+  end
+
+  def format({:models, name, {:invalid, :fallback}}) do
+    "omunculus.toml [models.#{name}] fallback must be a list of declared model names"
+  end
+
   def format({:execution, {:sandbox, :missing}}) do
     "omunculus.toml is missing [execution.sandbox]"
   end
@@ -157,6 +201,125 @@ defmodule Omunculus.Errors do
         "a shareable pack gives a name, a semver version, a one-line description and the omunculus it needs"
 
   def format({:worktree, reason}) when is_binary(reason), do: reason
+
+  def format({:worktree, {:invalid, :table}}), do: "omunculus.toml [worktree] must be a table"
+
+  def format({:worktree, {:unknown_key, key}}),
+    do: "omunculus.toml [worktree] has an unknown key #{key}"
+
+  def format({:worktree, {:invalid, key}}),
+    do: "omunculus.toml [worktree] #{key} is not valid"
+
+  def format({:nodes, {:invalid, :table}}), do: "omunculus.toml [nodes] must be a table"
+
+  def format({:nodes, name, {:unknown_key, key}}),
+    do: "omunculus.toml [nodes.#{name}] has an unknown key #{key}"
+
+  def format({:nodes, name, {:unknown_provider, provider}}),
+    do: "omunculus.toml [nodes.#{name}] auth names unknown provider #{provider}"
+
+  def format({:nodes, name, {:invalid, key}}),
+    do: "omunculus.toml [nodes.#{name}] #{key} is not valid"
+
+  def format({:execution, {:unknown_node, name}}),
+    do: "omunculus.toml [execution] node names unknown node #{name}"
+
+  def format({:budget_exceeded, spent, limit}) when is_number(spent) and is_number(limit),
+    do: "budget limit exceeded: spent $#{format_usd(spent)} of $#{format_usd(limit)} limit"
+
+  def format({:budget_exceeded, %{spent: spent, limit: limit}})
+      when is_number(spent) and is_number(limit),
+      do: "budget limit exceeded: spent $#{format_usd(spent)} of $#{format_usd(limit)} limit"
+
+  def format({:budget_exceeded, %{spent_usd: spent, limit_usd: limit}})
+      when is_number(spent) and is_number(limit),
+      do: "budget limit exceeded: spent $#{format_usd(spent)} of $#{format_usd(limit)} limit"
+
+  def format({:budget_exceeded, reason}) when is_binary(reason),
+    do: "budget limit exceeded: #{reason}"
+
+  def format({:budget_exceeded, reason}),
+    do: "budget limit exceeded: #{format(reason)}"
+
+  def format({:run_stopped, run_id, reason}) when is_binary(run_id),
+    do: "run #{run_id} was stopped (#{stop_reason(reason)})"
+
+  def format({:run_stopped, reason}),
+    do: "run stopped: #{stop_reason(reason)}"
+
+  def format({:worktree_conflict, []}), do: "worktree merge conflict"
+
+  def format({:worktree_conflict, paths}) when is_list(paths),
+    do: "worktree merge conflict in: #{Enum.join(paths, ", ")}"
+
+  def format({:worktree_conflict, work_id, []}) when is_binary(work_id),
+    do: "worktree conflict for #{work_id}"
+
+  def format({:worktree_conflict, work_id, paths}) when is_binary(work_id) and is_list(paths),
+    do: "worktree conflict for #{work_id}: #{Enum.join(paths, ", ")}"
+
+  def format({:worktree_conflict, work_id, reason}) when is_binary(work_id),
+    do: "worktree conflict for #{work_id}: #{format_detail(reason)}"
+
+  def format({:worktree_conflict, reason}),
+    do: "worktree conflict: #{format_detail(reason)}"
+
+  def format({:remote_node, :unknown, name}) when is_binary(name),
+    do: "unknown remote node #{name}"
+
+  def format({:remote_node, name, :unknown}) when is_binary(name),
+    do: "unknown remote node #{name}"
+
+  def format({:remote_node, name, :unreachable}) when is_binary(name),
+    do: "remote node #{name} is unreachable"
+
+  def format({:remote_node, name, :unauthorized}) when is_binary(name),
+    do: "remote node #{name} rejected credentials"
+
+  def format({:remote_node, name, :timeout}) when is_binary(name),
+    do: "remote node #{name} timed out"
+
+  def format({:remote_node, name, {:http, status, _body}}) when is_binary(name),
+    do: "remote node #{name} returned HTTP #{status}"
+
+  def format({:remote_node, name, reason}) when is_binary(name),
+    do: "remote node #{name}: #{format_detail(reason)}"
+
+  def format({:remote_node, reason}),
+    do: "remote node error: #{format_detail(reason)}"
+
+  def format({:oauth_device, provider, :expired_token}) when is_binary(provider),
+    do: "oauth device code for #{provider} expired; start login again"
+
+  def format({:oauth_device, provider, :access_denied}) when is_binary(provider),
+    do: "oauth device authorization for #{provider} was denied"
+
+  def format({:oauth_device, provider, :slow_down}) when is_binary(provider),
+    do: "oauth device polling for #{provider} is too fast; slow down"
+
+  def format({:oauth_device, provider, :authorization_pending}) when is_binary(provider),
+    do: "oauth device authorization for #{provider} is still pending"
+
+  def format({:oauth_device, provider, {:http, status, _body}}) when is_binary(provider),
+    do: "oauth device login for #{provider} failed with HTTP #{status}"
+
+  def format({:oauth_device, provider, reason}) when is_binary(provider),
+    do: "oauth device login for #{provider} failed: #{format_detail(reason)}"
+
+  def format({:oauth_device, :expired_token}),
+    do: "oauth device code expired; start login again"
+
+  def format({:oauth_device, :access_denied}),
+    do: "oauth device authorization was denied"
+
+  def format({:oauth_device, :slow_down}),
+    do: "oauth device polling is too fast; slow down"
+
+  def format({:oauth_device, :authorization_pending}),
+    do: "oauth device authorization is still pending"
+
+  def format({:oauth_device, reason}),
+    do: "oauth device login failed: #{format_detail(reason)}"
 
   def format(:no_runs), do: "no runs"
   def format(:project_in_use), do: "project is in use by another Omunculus process"
@@ -274,4 +437,20 @@ defmodule Omunculus.Errors do
 
   defp interceptor_reason(:accounts),
     do: "accounts is required: a non-empty list of account or agent names, in review order"
+
+  defp format_usd(amount) when amount > 0 and amount < 0.01,
+    do: :erlang.float_to_binary(amount * 1.0, decimals: 4)
+
+  defp format_usd(amount),
+    do: :erlang.float_to_binary(amount * 1.0, decimals: 2)
+
+  defp stop_reason(:user), do: "stopped by user"
+  defp stop_reason(:cancelled), do: "cancelled"
+  defp stop_reason(:timeout), do: "timed out"
+  defp stop_reason(:budget_exceeded), do: "budget limit exceeded"
+  defp stop_reason(reason) when is_binary(reason), do: reason
+  defp stop_reason(reason), do: format(reason)
+
+  defp format_detail(reason) when is_binary(reason), do: reason
+  defp format_detail(reason), do: format(reason)
 end
