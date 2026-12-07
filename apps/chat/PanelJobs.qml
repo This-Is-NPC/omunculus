@@ -103,26 +103,39 @@ Item {
 
   ColumnLayout {
     anchors.fill: parent
-    spacing: Theme.space.block
+    spacing: Theme.space.gap
 
-    RowLayout {
+    // Obsidian header strip
+    Rectangle {
       Layout.fillWidth: true
-      Layout.margins: Theme.space.inset
-      Layout.bottomMargin: 0
-      spacing: Theme.space.gap
+      implicitHeight: headerRow.implicitHeight + Theme.space.gap * 2
+      radius: Theme.radius.panel
+      color: Theme.surface
+      border.color: Theme.rim
+      border.width: 1
 
-      Label {
-        Layout.fillWidth: true
-        text: !jobs.loaded ? "JOBS" : jobs.items.length === 1 ? "1 JOB" : jobs.items.length + " JOBS"
-        color: Theme.dim
-        font.pixelSize: Theme.type.meta.size
-        font.letterSpacing: Theme.type.meta.tracking
-      }
-      Chip {
-        visible: Omunculus.canWrite
-        text: "NEW JOB"
-        tip: "make a job that sends on a schedule"
-        onClicked: panel.openForm("")
+      RowLayout {
+        id: headerRow
+        anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
+        spacing: Theme.space.gap
+
+        Icon { name: "jobs"; size: Theme.type.body.size; color: Theme.primary }
+        Label {
+          Layout.fillWidth: true
+          text: !jobs.loaded ? "JOBS" : jobs.items.length === 1 ? "1 SCHEDULED JOB" : jobs.items.length + " SCHEDULED JOBS"
+          color: Theme.foreground
+          font.bold: true
+          font.pixelSize: Theme.type.meta.size
+          font.letterSpacing: Theme.type.meta.tracking
+          elide: Text.ElideRight
+        }
+        Chip {
+          visible: Omunculus.canWrite
+          icon: "plus"
+          text: "NEW JOB"
+          tip: "make a job that sends on a schedule"
+          onClicked: panel.openForm("")
+        }
       }
     }
 
@@ -139,27 +152,54 @@ Item {
       onOpened: job => panel.manageRef = panel.manageRef === job.name ? "" : job.name
     }
 
-    // The selected job's actions, under its row.
+    // The selected job's actions, in an Obsidian surface card.
     Rectangle {
       visible: panel.managed !== null
       Layout.fillWidth: true
-      Layout.margins: Theme.space.inset
-      Layout.topMargin: 0
-      implicitHeight: manage.implicitHeight + Theme.space.block * 2
-      color: Theme.highlight
-      border.color: Theme.line
+      implicitHeight: manage.implicitHeight + Theme.space.inset * 2
+      radius: Theme.radius.card
+      color: Theme.surface
+      border.color: Theme.rimStrong
+      border.width: 1
 
       ColumnLayout {
         id: manage
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
         spacing: Theme.space.tight
 
-        Label {
+        RowLayout {
           Layout.fillWidth: true
-          text: panel.managed ? panel.managed.name : ""
-          font.pixelSize: Theme.type.body.size
-          font.bold: true
-          elide: Text.ElideRight
+          spacing: Theme.space.gap
+          Label {
+            Layout.fillWidth: true
+            text: panel.managed ? panel.managed.name : ""
+            color: Theme.foreground
+            font.pixelSize: Theme.type.body.size
+            font.bold: true
+            elide: Text.ElideRight
+          }
+          Rectangle {
+            id: jobStateBadge
+            visible: panel.managed !== null
+            readonly property color stateTone: panel.managed && panel.managed.state === "active" ? Theme.success
+              : panel.managed && panel.managed.state === "paused" ? Theme.warning
+              : Theme.dim
+            implicitWidth: jobStateLbl.implicitWidth + Theme.space.gap
+            implicitHeight: Theme.size.mark + Theme.space.row
+            radius: Theme.radius.tag
+            color: Qt.alpha(jobStateBadge.stateTone, 0.14)
+            border.color: Qt.alpha(jobStateBadge.stateTone, 0.45)
+            border.width: 1
+            Label {
+              id: jobStateLbl
+              anchors.centerIn: parent
+              text: panel.managed ? String(panel.managed.state || "").toUpperCase() : ""
+              color: jobStateBadge.stateTone
+              font.pixelSize: Theme.type.header.size
+              font.letterSpacing: Theme.type.header.tracking
+              font.bold: true
+            }
+          }
         }
         Label {
           Layout.fillWidth: true
@@ -186,18 +226,21 @@ Item {
           }
           Chip {
             visible: panel.managed !== null && panel.managed.state !== "archived"
+            icon: "play"
             text: "RUN NOW"
             tip: "fire this job now"
             onClicked: panel.actJob("run")
           }
           Chip {
             visible: panel.managed !== null
+            icon: "edit"
             text: "EDIT"
             tip: "change this job"
             onClicked: panel.editJob(panel.managed)
           }
           Chip {
             visible: panel.managed !== null && panel.managed.state !== "archived"
+            accent: Theme.error
             text: "ARCHIVE"
             tip: "archive this job"
             onClicked: panel.actJob("archive")
