@@ -35,8 +35,16 @@ ColumnLayout {
   Caption { visible: area.label !== ""; text: area.label.toUpperCase() }
 
   Item {
+    id: box
     Layout.fillWidth: true
-    implicitHeight: Math.min(Math.max(input.implicitHeight, area.dense ? 30 : Theme.size.control), Math.ceil(metrics.lineSpacing * area.maxLines) + input.topPadding + input.bottomPadding)
+    readonly property int padY: area.dense ? Theme.space.tight : Theme.space.cell
+    readonly property real lineStep: input.lineCount > 0 && input.contentHeight > 0
+      ? (input.contentHeight / input.lineCount)
+      : metrics.lineSpacing
+    implicitHeight: Math.min(
+      Math.max(Math.ceil(input.contentHeight) + padY * 2, area.dense ? (Theme.size.controlDense + Theme.space.row) : Theme.size.control),
+      Math.ceil(lineStep * area.maxLines) + padY * 2
+    )
 
     InputFrame {
       visible: area.framed
@@ -45,8 +53,18 @@ ColumnLayout {
       invalid: area.invalid
     }
 
-    Flickable {
+    MouseArea {
       anchors.fill: parent
+      cursorShape: area.sending ? Qt.ArrowCursor : Qt.IBeamCursor
+      onClicked: input.forceActiveFocus()
+    }
+
+    Flickable {
+      anchors {
+        fill: parent
+        topMargin: box.padY
+        bottomMargin: box.padY
+      }
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       // A text that fits leaves the wheel to the page around it.
@@ -66,8 +84,8 @@ ColumnLayout {
         wrapMode: TextEdit.Wrap
         leftPadding: area.dense ? Theme.space.gap : Theme.space.inset
         rightPadding: area.dense ? Theme.space.gap : Theme.space.inset
-        topPadding: area.dense ? Theme.space.tight : Theme.space.cell
-        bottomPadding: area.dense ? Theme.space.tight : Theme.space.cell
+        topPadding: 0
+        bottomPadding: 0
         background: null
         Accessible.name: area.label !== "" ? area.label : area.placeholderText
 
