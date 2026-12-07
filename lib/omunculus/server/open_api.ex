@@ -73,6 +73,12 @@ defmodule Omunculus.Server.OpenAPI do
       status: 200,
       response: "Requests"
     },
+    provide_request_secret: %{
+      summary: "Provide an ephemeral secret in memory for a pending secret_input request",
+      status: 200,
+      response: "ProvideSecretResponse",
+      request: "ProvideSecretRequest"
+    },
     list_capabilities: %{
       summary: "List the project capabilities you hold",
       status: 200,
@@ -746,6 +752,22 @@ defmodule Omunculus.Server.OpenAPI do
             parts: %{type: "object", additionalProperties: ref("ReplyRequest")}
           },
           ~w(body)
+        ),
+      "ProvideSecretRequest" => %{
+        oneOf: [
+          object(%{value: string()}, ["value"]),
+          object(%{omapass_account: string()}, ["omapass_account"])
+        ]
+      },
+      "ProvideSecretResponse" =>
+        object(
+          %{
+            ok: %{type: "boolean", const: true},
+            request_id: string(),
+            secret_name: string(),
+            one_shot: %{type: "boolean"}
+          },
+          ~w(ok request_id secret_name one_shot)
         ),
       "Comment" =>
         object(%{body: string(), work_id: string(), request_id: string(), inbox_id: string()}, [

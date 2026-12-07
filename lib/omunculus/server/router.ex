@@ -226,6 +226,20 @@ defmodule Omunculus.Server.Router do
     end
   end
 
+  OpenAPI.route :post,
+                "/v1/projects/:project_id/requests/:request_id/secret",
+                :provide_request_secret do
+    with {:ok, principal} <- project_principal(conn, opts, project_id),
+         {:ok, command_id} <- optional_command_id(conn),
+         {:ok, params} <- secret_params(conn.body_params),
+         {:ok, result} <-
+           Project.provide_secret(project_id, principal, request_id, params, command_id) do
+      reply(conn, 200, result)
+    else
+      error -> v1_error_reply(conn, error)
+    end
+  end
+
   OpenAPI.route :get, "/v1/projects/:project_id/capabilities", :list_capabilities do
     with {:ok, principal} <- project_principal(conn, opts, project_id),
          {:ok, capabilities} <- Project.capabilities(project_id, principal) do
@@ -907,6 +921,24 @@ defmodule Omunculus.Server.Router do
       _ -> {:error, :invalid}
     end
   end
+
+  defp optional_command_id(conn) do
+    case get_req_header(conn, "idempotency-key") do
+      [] -> {:ok, nil}
+      [id] when byte_size(id) in 1..128 -> {:ok, id}
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp secret_params(body) when is_map(body) do
+    if Map.keys(body) -- ~w(value omapass_account) == [] do
+      {:ok, body}
+    else
+      {:error, :invalid}
+    end
+  end
+
+  defp secret_params(_body), do: {:error, :invalid}
 
   defp required_string(map, key) when is_map(map) do
     case Map.get(map, key) do

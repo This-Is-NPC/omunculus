@@ -1,0 +1,47 @@
+name = "server_project"
+kind = "tool"
+triggers = ["model", "cli"]
+description = "Manages full Omunculus projects registered in server.toml and the running server. action list returns JSON listing registered local projects (id, config_path, workspace_root, running, default_agent) and configured remote nodes. action create scaffolds a new standalone project from a bundled preset with [access] bootstrapped and registers it in the server. action register validates and registers an existing omunculus.toml."
+tags = ["server", "project", "config"]
+module = "Omunculus.Tools.ServerProject"
+
+[parameters]
+type = "object"
+required = ["action"]
+
+[parameters.properties.action]
+type = "string"
+enum = ["list", "create", "register"]
+description = "Operation to perform: list, create, or register."
+
+[parameters.properties.server_config]
+type = "string"
+description = "Optional path to server.toml; defaults to OMUNCULUS_SERVER_CONFIG or $XDG_CONFIG_HOME/omunculus/server.toml."
+
+[parameters.properties.id]
+type = "string"
+description = "create or register: project identifier matching ^[a-z0-9][a-z0-9_-]*$."
+
+[parameters.properties.path]
+type = "string"
+description = "create: directory path where the new project is scaffolded."
+
+[parameters.properties.preset]
+type = "string"
+description = "create: bundled preset name (defaults to standard)."
+
+[parameters.properties.git_init]
+type = "boolean"
+description = "create: whether to initialize a git repository when none exists (defaults to true)."
+
+[parameters.properties.git_remote]
+type = "string"
+description = "create: optional remote URL to configure as origin."
+
+[parameters.properties.owner]
+type = "string"
+description = "create: optional local principal name granted admin access alongside the current user."
+
+[parameters.properties.config_path]
+type = "string"
+description = "register: path to an existing omunculus.toml to register."

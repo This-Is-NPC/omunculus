@@ -1,0 +1,27 @@
+name = "ssh_key"
+kind = "tool"
+triggers = ["model", "cli"]
+description = "Safe SSH key helper that never reads or returns private key contents. action list lists *.pub public keys and fingerprints in ssh_dir (default ~/.ssh). action generate creates a new Ed25519 keypair (0600 private, 0644 public) without overwriting existing keys and returns only the public key and fingerprint."
+tags = ["ssh", "security"]
+module = "Omunculus.Tools.SshKey"
+
+[parameters]
+type = "object"
+required = ["action"]
+
+[parameters.properties.action]
+type = "string"
+enum = ["list", "generate"]
+description = "Operation to perform: list or generate."
+
+[parameters.properties.ssh_dir]
+type = "string"
+description = "Optional SSH directory path (defaults to ~/.ssh)."
+
+[parameters.properties.name]
+type = "string"
+description = "generate: key filename matching ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$ (for example id_ed25519_work)."
+
+[parameters.properties.comment]
+type = "string"
+description = "generate: optional key comment (defaults to omunculus-central)."

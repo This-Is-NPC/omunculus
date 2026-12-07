@@ -1,0 +1,65 @@
+[execution]
+backend = "bubblewrap"
+runtimes = ["/usr"]
+environment = ["LANG", "LC_ALL", "TERM", "HOME", "PATH"]
+timeout_ms = 30000
+max_output_bytes = 1048576
+max_concurrent = 4
+max_queue = 64
+queue_timeout_ms = 30000
+resources = ["sandbox.write", "sandbox.network"]
+# A command sees the machine as the person does, read-only: their tools,
+# versions and settings. Sensitive credential directories stay denied by
+# default; audited builtin tools (ssh_key, omapass) handle keys outside raw
+# file reads, and request_access grants explicit paths only when approved.
+host = true
+deny_read = [
+  "~/.ssh", "~/.gnupg", "~/.aws", "~/.azure", "~/.config/gcloud", "~/.kube",
+  "~/.docker", "~/.netrc", "~/.git-credentials", "~/.config/gh", "~/.npmrc",
+  "~/.pypirc", "~/.password-store", "~/.local/share/keyrings", "~/.mozilla",
+  "~/.config/google-chrome", "~/.config/chromium", "~/.config/BraveSoftware",
+  "~/.codex", "~/.claude",
+]
+
+[execution.sandbox]
+script = "../../sandbox.js"
+command = ["deno", "run", "--no-config", "--no-lock", "--no-prompt", "--cached-only", "--deny-read", "--deny-write", "--deny-net", "--deny-env", "--deny-run", "--deny-ffi", "--deny-sys", "--deny-import"]
+runner = 'input=$1; errors=$2; status=$3; shift 3; "$@" < "$input" 2> "$errors"; result=$?; printf %s "$result" > "$status"; exit "$result"'
+exec = 'exec "$@"'
+
+[store]
+path = ".omunculus/store.sqlite3"
+
+[tools]
+paths = ["../../tools", "../codex-like/tools"]
+
+[skills]
+paths = ["~/.agents/skills", ".agents/skills"]
+
+[workspaces.host]
+root = "~"
+summary = "Host machine home directory for Central operations"
+
+[models.fake]
+api = "module"
+module = "Omunculus.Model.Fake"
+
+[policy]
+default_agent = "central"
+workspace = "host"
+assemble = "assemble"
+max_retries = 3
+max_reopens = 3
+last_run_output_bytes = 8192
+tool_output_bytes = 32768
+conversation_bytes = 16384
+
+# The central machine manager and home-base concierge.
+[[packs]]
+path = "../../packs/central"
+models = { central = "fake" }
+
+# The system team, which maintains the project itself (steward, auditor, refiner).
+[[packs]]
+path = "../../packs/system"
+models = { system = "fake" }
