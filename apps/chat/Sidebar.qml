@@ -25,6 +25,50 @@ Rectangle {
     { key: "analytics", label: "Analytics", icon: "analytics" }
   ]
 
+  // Pinned host-machine concierge home base (`central`), shown above grouped projects
+  // when present and matching the active search query.
+  readonly property var centralEntry: {
+    const list = Omunculus.entries || []
+    const found = list.find(each => each && each.id === "central") || null
+    if (!found)
+      return null
+    const q = String(Omunculus.query || "").trim().toLowerCase()
+    if (q === "")
+      return found
+    const words = q.split(/\s+/).filter(w => w)
+    return words.every(w => "central".indexOf(w) >= 0) ? found : null
+  }
+
+  // Grouped project rows with `central` filtered out whenever it is pinned above.
+  readonly property var projectGroups: {
+    const src = Omunculus.groups || []
+    if (!centralEntry)
+      return src
+    const out = []
+    for (let i = 0; i < src.length; i++) {
+      const g = src[i]
+      const filtered = (g.entries || []).filter(e => e.id !== "central")
+      if (filtered.length > 0)
+        out.push({ name: g.name, label: g.label, entries: filtered })
+    }
+    return out
+  }
+
+  readonly property int nonCentralCount: {
+    const list = Omunculus.entries || []
+    return list.filter(each => each && each.id !== "central").length
+  }
+
+  readonly property var centralMark: {
+    const list = Omunculus.marks || []
+    return list.find(each => each && each.id === "central") || null
+  }
+
+  readonly property var nonCentralMarks: {
+    const list = Omunculus.marks || []
+    return centralMark ? list.filter(each => each && each.id !== "central") : list
+  }
+
   signal newProject()
 
   color: Theme.rail
@@ -170,6 +214,106 @@ Rectangle {
       color: Theme.rim
     }
 
+    // Pinned CENTRAL home-base card (host machine concierge & system agents)
+    Rectangle {
+      id: centralCard
+      visible: sidebar.centralEntry !== null
+      readonly property bool selected: Omunculus.project === "central"
+      readonly property bool needsYou: sidebar.centralEntry !== null && sidebar.centralEntry.group === "needs-you"
+      readonly property bool off: sidebar.centralEntry !== null && sidebar.centralEntry.mark === "off"
+      readonly property bool hovered: centralPointer.containsMouse
+
+      Layout.fillWidth: true
+      Layout.leftMargin: Theme.space.tight
+      Layout.rightMargin: Theme.space.tight
+      Layout.topMargin: Theme.space.line
+      implicitHeight: Theme.size.row
+      radius: Theme.radius.card
+      color: selected
+        ? Qt.alpha(Theme.primary, 0.14)
+        : (hovered ? Theme.elevated : Qt.alpha(Theme.primary, 0.05))
+      border.color: selected
+        ? Qt.alpha(Theme.primary, 0.55)
+        : (needsYou ? Qt.alpha(Theme.primary, 0.4) : Theme.rim)
+      border.width: 1
+      activeFocusOnTab: true
+      Keys.onReturnPressed: Omunculus.pick("central")
+      Keys.onSpacePressed: Omunculus.pick("central")
+
+      Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
+      Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
+
+      RowLayout {
+        anchors {
+          fill: parent
+          leftMargin: Theme.space.gap
+          rightMargin: Theme.space.gap
+        }
+        spacing: Theme.space.gap
+
+        Rectangle {
+          implicitWidth: Theme.size.avatarSm
+          implicitHeight: Theme.size.avatarSm
+          radius: Theme.radius.ctrl
+          color: Qt.alpha(Theme.primary, centralCard.selected ? 0.22 : 0.12)
+          border.color: Qt.alpha(Theme.primary, 0.35)
+          border.width: 1
+
+          Icon {
+            anchors.centerIn: parent
+            name: "server"
+            size: Theme.type.body.size
+            color: centralCard.off ? Theme.dim : Theme.primary
+          }
+        }
+
+        ColumnLayout {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          spacing: Theme.space.row
+
+          Label {
+            Layout.fillWidth: true
+            text: "CENTRAL"
+            color: centralCard.off ? Theme.dim : Theme.foreground
+            font.bold: true
+            font.pixelSize: Theme.type.section.size
+            font.letterSpacing: Theme.type.section.tracking
+            elide: Text.ElideRight
+          }
+
+          Label {
+            Layout.fillWidth: true
+            text: sidebar.centralEntry ? (sidebar.centralEntry.line || "host concierge") : ""
+            color: centralCard.off ? Theme.faint : (centralCard.needsYou ? Theme.primary : Theme.dim)
+            font.pixelSize: Theme.type.log.size
+            elide: Text.ElideRight
+          }
+        }
+
+        ProjectMark {
+          Layout.preferredWidth: Theme.size.mark
+          Layout.fillHeight: true
+          kind: sidebar.centralEntry ? sidebar.centralEntry.mark : ""
+        }
+      }
+
+      FocusRing {}
+
+      MouseArea {
+        id: centralPointer
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Omunculus.pick("central")
+      }
+
+      Hint {
+        active: centralPointer.containsMouse
+        text: "Host machine concierge & system agents"
+      }
+    }
+
     // PROJECTS section heading
     RowLayout {
       Layout.fillWidth: true
@@ -188,7 +332,7 @@ Rectangle {
       }
 
       Label {
-        text: String(Omunculus.entries.length)
+        text: String(sidebar.nonCentralCount)
         color: Theme.faint
         font.pixelSize: Theme.type.section.size
       }
@@ -216,7 +360,7 @@ Rectangle {
         width: list.width
 
         Repeater {
-          model: Omunculus.groups
+          model: sidebar.projectGroups
           delegate: Column {
             id: group
             required property var modelData
@@ -258,7 +402,7 @@ Rectangle {
       Label {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: Theme.space.page }
         width: parent.width - 2 * Theme.space.inset
-        visible: Omunculus.groups.length === 0
+        visible: sidebar.projectGroups.length === 0 && sidebar.centralEntry === null
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: sidebar.empty
@@ -362,8 +506,41 @@ Rectangle {
         width: marksPage.width
         spacing: Theme.space.tight
 
+        Rectangle {
+          id: centralStripMark
+          visible: sidebar.centralMark !== null
+          readonly property bool selected: Omunculus.project === "central"
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: Theme.size.control
+          height: Theme.size.control
+          radius: Theme.radius.ctrl
+          color: selected ? Qt.alpha(Theme.primary, 0.16) : (centralStripPointer.containsMouse ? Theme.surface : Qt.alpha(Theme.primary, 0.06))
+          border.color: selected ? Qt.alpha(Theme.primary, 0.55) : Qt.alpha(Theme.primary, 0.3)
+          border.width: 1
+          activeFocusOnTab: true
+          Keys.onReturnPressed: Omunculus.pick("central")
+          Keys.onSpacePressed: Omunculus.pick("central")
+
+          Icon {
+            anchors.centerIn: parent
+            name: "server"
+            size: Theme.type.cardBody.size
+            color: Theme.primary
+          }
+          ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: sidebar.centralMark ? sidebar.centralMark.mark : "" }
+          FocusRing {}
+          MouseArea {
+            id: centralStripPointer
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Omunculus.pick("central")
+          }
+          Hint { active: centralStripPointer.containsMouse; text: "central · Host machine concierge & system agents" }
+        }
+
         Repeater {
-          model: Omunculus.marks
+          model: sidebar.nonCentralMarks
           delegate: Rectangle {
             id: mark
             required property var modelData

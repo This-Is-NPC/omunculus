@@ -19,6 +19,13 @@ function forYou(request, me) { return isMe(request.arbiter, me); }
 // Whether a request is the review of a held action.
 function review(request) { return !!request.interception; }
 
+// Ephemeral secret input metadata on a request, or null when absent.
+function secretInput(request) {
+  if (!request || typeof request !== "object") return null;
+  const spec = request.secret_input || (request.body && typeof request.body === "object" ? request.body.secret_input : null);
+  return spec && typeof spec === "object" && spec.name ? spec : null;
+}
+
 // An answer with words and an option; given the part names of an escalated
 // request's origins down to the request the option is of, the option goes
 // there, each level carrying the words.
@@ -200,10 +207,12 @@ function works(request) {
   return found;
 }
 
-// What a request is, whoever decides it: "review" when it holds an action,
-// "permission" when a decision grants, "decision" when it offers options,
-// "needs-you" for a free answer.
+// What a request is, whoever decides it: "secret" when it asks for an
+// ephemeral secret, "review" when it holds an action, "permission" when a
+// decision grants, "decision" when it offers options, "needs-you" for a free
+// answer.
 function shape(request) {
+  if (secretInput(request)) return "secret";
   if (review(request)) return "review";
   if (granted(request) !== null) return "permission";
   return choices(request).length > 0 ? "decision" : "needs-you";
@@ -220,7 +229,8 @@ const marks = {
   "needs-you": { icon: "help", text: "QUESTION", one: "question", many: "questions" },
   decision: { icon: "diamond", text: "DECISION", one: "decision", many: "decisions" },
   permission: { icon: "shield", text: "PERMISSION", one: "permission", many: "permissions" },
-  review: { icon: "spark", text: "REVIEW", one: "review", many: "reviews" }
+  review: { icon: "spark", text: "REVIEW", one: "review", many: "reviews" },
+  secret: { icon: "key", text: "SECRET", one: "secret", many: "secrets" }
 };
 
 // A request's marker, by its shape.
