@@ -54,7 +54,7 @@ defmodule Omunculus.ArtifactsTtlTest do
     id
   end
 
-  defp put_artifact_event(conn, store, name, content, at, retention \\ :omit) do
+  defp put_artifact_event(conn, store, name, content, at, retention) do
     opts = if retention == :omit, do: [], else: [retention: retention]
     {:ok, meta} = Artifacts.put(store, name, "report", "text/plain", content, opts)
 
