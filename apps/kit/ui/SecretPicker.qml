@@ -83,6 +83,7 @@ Item {
   Rectangle {
     id: trigger
     anchors.fill: parent
+    clip: true
     radius: Theme.radius.ctrl
     color: picker.hovered ? Theme.elevated : Theme.surface
     border.color: popup.opened ? Theme.primary : (picker.hovered ? Theme.rimStrong : Theme.rim)
@@ -108,6 +109,7 @@ Item {
 
       Label {
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         text: picker.uri.length > 0 ? picker.uri : picker.placeholder
         color: picker.uri.length > 0 ? Theme.foreground : Theme.placeholder
         font.pixelSize: picker.compact ? Theme.type.log.size : Theme.type.body.size
@@ -202,8 +204,12 @@ Item {
       picker.selected(chosen)
     }
 
+    readonly property real maxPopupWidth: picker.Window.window
+      ? Math.max(0, picker.Window.window.width - Theme.space.inset * 2)
+      : Theme.size.modalWidth
+
     y: picker.height + Theme.space.line
-    width: Math.max(picker.width, Theme.size.modalWidth / 2)
+    width: Math.min(Math.max(picker.width, Theme.size.modalWidth / 2), maxPopupWidth)
     padding: Theme.space.line
     margins: Theme.space.tight
 
@@ -335,6 +341,7 @@ Item {
 
           width: entryList.width
           height: modelData.label.length > 0 ? Theme.size.control : Theme.size.controlDense
+          clip: true
           radius: Theme.radius.ctrl
           color: chosen ? Qt.alpha(Theme.primary, 0.12) : (highlighted ? Theme.active : "transparent")
           border.color: index === popup.currentIndex ? Theme.rimStrong : "transparent"
@@ -356,10 +363,12 @@ Item {
 
             ColumnLayout {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               spacing: 0
 
               Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: entryRow.modelData.uri
                 color: entryRow.chosen ? Theme.primary : Theme.foreground
                 font.pixelSize: Theme.type.log.size
@@ -370,6 +379,7 @@ Item {
               Label {
                 visible: entryRow.modelData.label.length > 0
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: entryRow.modelData.label
                 color: Theme.dim
                 font.pixelSize: Theme.type.header.size
@@ -422,7 +432,15 @@ Item {
         implicitHeight: Theme.size.control
 
         Label {
-          anchors.centerIn: parent
+          anchors {
+            left: parent.left
+            right: parent.right
+            verticalCenter: parent.verticalCenter
+            leftMargin: Theme.space.gap
+            rightMargin: Theme.space.gap
+          }
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.WordWrap
           text: picker.emptyText
           color: Theme.dim
           font.pixelSize: Theme.type.log.size
