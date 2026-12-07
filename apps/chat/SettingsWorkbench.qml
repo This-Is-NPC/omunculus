@@ -25,9 +25,12 @@ Rectangle {
   property var catalog: null
   property var omapass: null
   property bool loadingSetup: false
+  property bool loadingCatalog: false
   property bool saving: false
   property string statusNotice: ""
   property string statusError: ""
+  // Matches dense TextBox/Field input height so Dropdown, Chip, and IconButton align on one centerline.
+  readonly property int fieldControlHeight: Theme.size.controlDense + Theme.space.row
 
   // Draft state for editable items.
   property string draftName: ""
@@ -276,6 +279,7 @@ Rectangle {
     if (!Omunculus.project || !Omunculus.socket) {
       fullSetup = Omunculus.setup
       syncPolicyDrafts()
+      applyPendingTarget()
       return
     }
     const targetProject = Omunculus.project
@@ -290,18 +294,75 @@ Rectangle {
         Omunculus.registry.keep("boardSetups", targetProject, data)
       syncPolicyDrafts()
       ensureSelection()
+      applyPendingTarget()
     }, () => {
       loadingSetup = false
       fullSetup = Omunculus.setup
       syncPolicyDrafts()
       ensureSelection()
+      applyPendingTarget()
     })
+    loadingCatalog = true
     Omunculus.client.http.command(targetSocket, "tools", {}, output => {
+      loadingCatalog = false
       try { catalog = JSON.parse(output) } catch (e) {}
-    }, () => {})
+      applyPendingTarget()
+    }, () => {
+      loadingCatalog = false
+      applyPendingTarget()
+    })
     Omunculus.client.http.command(targetSocket, "omapass", {}, output => {
       try { omapass = JSON.parse(output) } catch (e) {}
     }, () => {})
+  }
+
+  function applyPendingTarget() {
+    const target = Omunculus.pendingSettingsTarget
+    if (!target)
+      return
+    const validSection = target.section && root.sections.some(s => s.key === target.section)
+    if (validSection) {
+      if (root.section !== target.section)
+        root.selectSection(target.section)
+      else
+        root.listQuery = ""
+    }
+    const validToolFilters = ["all", "tools", "mcp", "skills", "secrets"]
+    if (target.section === "tools" && target.subFilter && validToolFilters.indexOf(target.subFilter) >= 0)
+      root.toolCategory = target.subFilter
+
+    if (target.action === "new") {
+      if (target.section === "tools" && target.subFilter === "secrets") {
+        root.toolCategory = "secrets"
+        root.startNewItem()
+      } else if (root.sectionSupportsAdd) {
+        root.startNewItem()
+      }
+      Omunculus.pendingSettingsTarget = null
+      return
+    }
+
+    const itemNeedle = String(target.item || "").trim()
+    if (itemNeedle !== "") {
+      const needsSetup = root.section !== "nodes" && root.section !== "projects"
+      const needsCatalog = root.section === "tools" && root.toolCategory !== "secrets"
+      if ((needsSetup && (!root.fullSetup || root.loadingSetup)) || (needsCatalog && root.loadingCatalog))
+        return
+      const lower = itemNeedle.toLowerCase()
+      const hit = root.masterItems.find(entry => {
+        const key = String(entry.key || "").toLowerCase()
+        const title = String(entry.title || "").toLowerCase()
+        const rawName = entry.payload && entry.payload.name ? String(entry.payload.name).toLowerCase() : ""
+        const secretName = entry.secretName ? String(entry.secretName).toLowerCase() : ""
+        return key === lower || title === lower || rawName === lower || secretName === lower
+      })
+      if (hit)
+        root.pickItem(hit.key)
+      Omunculus.pendingSettingsTarget = null
+      return
+    }
+
+    Omunculus.pendingSettingsTarget = null
   }
 
   function syncPolicyDrafts() {
@@ -711,14 +772,17 @@ Rectangle {
 
   Connections {
     target: Omunculus
+    ignoreUnknownSignals: true
     function onProjectChanged() { root.reloadAll() }
     function onSetupChanged() {
       if (!root.loadingSetup) {
         root.fullSetup = Omunculus.setup
         root.syncPolicyDrafts()
         root.ensureSelection()
+        root.applyPendingTarget()
       }
     }
+    function onPendingSettingsTargetChanged() { root.applyPendingTarget() }
   }
 
   Connections {
@@ -743,6 +807,7 @@ Rectangle {
   Component.onCompleted: {
     reloadAll()
     ensureSelection()
+    applyPendingTarget()
   }
 
   color: Theme.canvas
@@ -794,6 +859,26 @@ Rectangle {
     }
   }
 
+  // Reusable labeled control wrapper sharing Field's Caption baseline and input centerline.
+  component LabeledControl: ColumnLayout {
+    id: ctrl
+    property string label: ""
+    default property alias content: ctrlRow.data
+    spacing: Theme.space.tight
+    Layout.alignment: Qt.AlignTop
+
+    Caption {
+      visible: ctrl.label !== ""
+      text: ctrl.label.toUpperCase()
+    }
+    RowLayout {
+      id: ctrlRow
+      Layout.fillWidth: true
+      Layout.minimumHeight: root.fieldControlHeight
+      spacing: Theme.space.tight
+    }
+  }
+
   ColumnLayout {
     anchors.fill: parent
     spacing: 0
@@ -808,29 +893,51 @@ Rectangle {
         anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset }
         spacing: Theme.space.gap
 
-        Icon { name: "settings"; size: Theme.type.cardBody.size; color: Theme.primary }
-        Label {
-          text: "SETTINGS"
-          color: Theme.foreground
-          font.bold: true
-          font.pixelSize: Theme.type.tab.size
-          font.letterSpacing: Theme.type.section.tracking
-        }
-        Label {
-          visible: !root.narrow && Omunculus.project !== ""
-          text: Theme.type.meta.separator + Omunculus.project
-          color: Theme.dim
-          font.pixelSize: Theme.type.log.size
-          elide: Text.ElideRight
+        RowLayout {
+          Layout.alignment: Qt.AlignVCenter
+          spacing: Theme.space.tight
+
+          Icon {
+            Layout.alignment: Qt.AlignVCenter
+            name: "settings"
+            size: Theme.type.cardBody.size
+            color: Theme.primary
+          }
+          Label {
+            Layout.alignment: Qt.AlignVCenter
+            text: "SETTINGS"
+            color: Theme.foreground
+            font.bold: true
+            font.pixelSize: Theme.type.tab.size
+            font.letterSpacing: Theme.type.section.tracking
+          }
+          Label {
+            visible: !root.narrow && Omunculus.project !== ""
+            Layout.alignment: Qt.AlignVCenter
+            text: "·"
+            color: Theme.faint
+            font.pixelSize: Theme.type.log.size
+          }
+          Label {
+            visible: !root.narrow && Omunculus.project !== ""
+            Layout.alignment: Qt.AlignVCenter
+            Layout.minimumWidth: 0
+            text: Omunculus.project
+            color: Theme.dim
+            font.pixelSize: Theme.type.log.size
+            elide: Text.ElideRight
+          }
         }
         BadgePill {
           visible: root.revision !== "" && !root.narrow
+          Layout.alignment: Qt.AlignVCenter
           text: "REV " + root.revision.slice(0, 8)
           tone: Theme.dim
         }
         Item { Layout.fillWidth: true }
 
         Chip {
+          Layout.alignment: Qt.AlignVCenter
           tonal: true
           icon: "play"
           text: root.loadingSetup ? "SYNCING" : "RELOAD"
@@ -839,6 +946,7 @@ Rectangle {
         }
         Chip {
           visible: !root.narrow && root.width >= 1180
+          Layout.alignment: Qt.AlignVCenter
           tonal: true
           text: "INSPECTOR"
           checked: root.inspectorOpen
@@ -904,21 +1012,25 @@ Rectangle {
       Rectangle {
         visible: !root.narrow
         Layout.fillHeight: true
-        Layout.preferredWidth: Theme.size.cardTall + Theme.size.strip
+        Layout.preferredWidth: Theme.size.cardTall + Theme.size.control * 2
         color: Theme.rail
 
         ColumnLayout {
-          anchors { fill: parent; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
+          anchors { fill: parent; topMargin: Theme.space.inset; bottomMargin: Theme.space.inset; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
           spacing: Theme.space.row
 
-          Label {
+          Item {
             Layout.fillWidth: true
-            Layout.leftMargin: Theme.space.gap
-            Layout.bottomMargin: Theme.space.line
-            text: "WORKBENCH · 8/8"
-            color: Theme.faint
-            font.pixelSize: Theme.type.header.size
-            font.letterSpacing: Theme.type.section.tracking
+            implicitHeight: Theme.size.controlDense
+
+            Label {
+              anchors { left: parent.left; right: parent.right; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap; verticalCenter: parent.verticalCenter }
+              text: "WORKBENCH · 8/8"
+              color: Theme.faint
+              font.pixelSize: Theme.type.header.size
+              font.letterSpacing: Theme.type.section.tracking
+              elide: Text.ElideRight
+            }
           }
 
           Repeater {
@@ -941,12 +1053,15 @@ Rectangle {
                 spacing: Theme.space.gap
 
                 Icon {
+                  Layout.alignment: Qt.AlignVCenter
                   name: navRow.modelData.icon
                   size: Theme.type.body.size
                   color: navRow.active ? Theme.primary : Theme.dim
                 }
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
+                  Layout.alignment: Qt.AlignVCenter
                   text: navRow.modelData.label
                   color: navRow.active ? Theme.foreground : Theme.dim
                   font.bold: navRow.active
@@ -954,6 +1069,7 @@ Rectangle {
                   elide: Text.ElideRight
                 }
                 Label {
+                  Layout.alignment: Qt.AlignVCenter
                   text: String(navRow.index + 1)
                   color: navRow.active ? Theme.primary : Theme.faint
                   font.pixelSize: Theme.type.header.size
@@ -1006,15 +1122,20 @@ Rectangle {
 
           ColumnLayout {
             Layout.fillWidth: true
-            Layout.margins: Theme.space.gap
+            Layout.topMargin: Theme.space.inset
+            Layout.bottomMargin: Theme.space.gap
+            Layout.leftMargin: Theme.space.gap
+            Layout.rightMargin: Theme.space.gap
             spacing: Theme.space.tight
 
             RowLayout {
               Layout.fillWidth: true
+              Layout.minimumHeight: Theme.size.controlDense
               spacing: Theme.space.tight
               Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
                 text: (root.sections.find(s => s.key === root.section) || { label: "" }).label.toUpperCase()
                 color: Theme.foreground
                 font.bold: true
@@ -1024,6 +1145,7 @@ Rectangle {
               }
               Chip {
                 visible: root.sectionSupportsAdd
+                Layout.alignment: Qt.AlignVCenter
                 tonal: true
                 text: masterColumn.width < 260 ? "+ ADD" : root.addButtonLabel
                 accent: Theme.primary
@@ -1062,7 +1184,7 @@ Rectangle {
             }
           }
 
-          Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
+          Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.rim }
 
           ListView {
             id: masterList
@@ -1097,6 +1219,7 @@ Rectangle {
 
                 Portrait {
                   visible: root.section === "agents" && !!masterCard.modelData.agentName
+                  Layout.alignment: Qt.AlignVCenter
                   Layout.preferredWidth: Theme.size.avatarSm
                   Layout.preferredHeight: Theme.size.avatarSm
                   agent: masterCard.modelData.agentName || ""
@@ -1108,6 +1231,7 @@ Rectangle {
                 ColumnLayout {
                   Layout.fillWidth: true
                   Layout.minimumWidth: 0
+                  Layout.alignment: Qt.AlignVCenter
                   spacing: Theme.space.row
 
                   RowLayout {
@@ -1115,13 +1239,16 @@ Rectangle {
                     spacing: Theme.space.tight
                     Label {
                       Layout.fillWidth: true
+                      Layout.minimumWidth: 0
+                      Layout.alignment: Qt.AlignVCenter
                       text: masterCard.modelData.title
-                      color: masterCard.picked ? Theme.foreground : Theme.foreground
+                      color: Theme.foreground
                       font.bold: masterCard.picked
                       font.pixelSize: Theme.type.body.size
                       elide: Text.ElideRight
                     }
                     BadgePill {
+                      Layout.alignment: Qt.AlignVCenter
                       text: masterCard.modelData.badge
                       tone: masterCard.modelData.tone || Theme.dim
                     }
@@ -1302,32 +1429,51 @@ Rectangle {
                       RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.space.gap
-                        BadgePill { text: String(stageCard.index + 1).padStart(2, "0"); tone: Theme.primary }
+                        Item {
+                          Layout.alignment: Qt.AlignBottom
+                          implicitWidth: stageBadge.implicitWidth
+                          implicitHeight: root.fieldControlHeight
+                          BadgePill {
+                            id: stageBadge
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: String(stageCard.index + 1).padStart(2, "0")
+                            tone: Theme.primary
+                          }
+                        }
                         Field {
                           Layout.fillWidth: true
                           Layout.minimumWidth: 0
+                          Layout.alignment: Qt.AlignBottom
                           label: "stage"
                           value: stageCard.stepData.name || ""
                           placeholder: "implement"
                           onEdited: text => root.updateWorkflowStep(stageCard.index, "name", text)
                         }
-                        IconButton {
-                          name: "chevron-up"
-                          enabled: stageCard.index > 0
-                          tip: "move stage up"
-                          onClicked: root.moveWorkflowStep(stageCard.index, -1)
-                        }
-                        IconButton {
-                          name: "chevron-down"
-                          enabled: stageCard.index < ((root.draft.steps || []).length - 1)
-                          tip: "move stage down"
-                          onClicked: root.moveWorkflowStep(stageCard.index, 1)
-                        }
-                        IconButton {
-                          name: "trash"
-                          tone: Theme.error
-                          tip: "remove stage"
-                          onClicked: root.removeWorkflowStep(stageCard.index)
+                        RowLayout {
+                          Layout.alignment: Qt.AlignBottom
+                          Layout.minimumHeight: root.fieldControlHeight
+                          spacing: Theme.space.tight
+                          IconButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            name: "chevron-up"
+                            enabled: stageCard.index > 0
+                            tip: "move stage up"
+                            onClicked: root.moveWorkflowStep(stageCard.index, -1)
+                          }
+                          IconButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            name: "chevron-down"
+                            enabled: stageCard.index < ((root.draft.steps || []).length - 1)
+                            tip: "move stage down"
+                            onClicked: root.moveWorkflowStep(stageCard.index, 1)
+                          }
+                          IconButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            name: "trash"
+                            tone: Theme.error
+                            tip: "remove stage"
+                            onClicked: root.removeWorkflowStep(stageCard.index)
+                          }
                         }
                       }
 
@@ -1337,11 +1483,10 @@ Rectangle {
                         columnSpacing: Theme.space.gap
                         rowSpacing: Theme.space.gap
 
-                        ColumnLayout {
-                          Layout.alignment: Qt.AlignBottom
-                          spacing: Theme.space.tight
-                          Caption { text: "AGENT" }
+                        LabeledControl {
+                          label: "agent"
                           Dropdown {
+                            Layout.alignment: Qt.AlignVCenter
                             options: root.allAgentNames
                             current: stageCard.stepData.agent || ""
                             label: stageCard.stepData.agent || "PICK AGENT"
@@ -1351,6 +1496,7 @@ Rectangle {
 
                         Field {
                           Layout.fillWidth: true
+                          Layout.alignment: Qt.AlignTop
                           label: "deny in stage (comma-separated)"
                           value: Array.isArray(stageCard.stepData.deny) ? stageCard.stepData.deny.join(", ") : ""
                           placeholder: "shell, network"
@@ -1364,7 +1510,9 @@ Rectangle {
                 Flow {
                   Layout.fillWidth: true
                   spacing: Theme.space.gap
-                  Chip {
+                  TraceButton {
+                    role: "action"
+                    dense: true
                     icon: "plus"
                     text: "ADD STAGE"
                     onClicked: root.addWorkflowStep()
@@ -1412,7 +1560,7 @@ Rectangle {
                 ColumnLayout {
                   visible: toolsSection.editingSecret
                   Layout.fillWidth: true
-                  spacing: Theme.space.gap
+                  spacing: Theme.space.block
 
                   Field {
                     Layout.fillWidth: true
@@ -1422,12 +1570,16 @@ Rectangle {
                     onEdited: text => root.draftName = text.trim()
                   }
 
-                  Caption { text: "SECRET REFERENCE (OMAPASS:// OR $ENV)" }
-                  SecretPicker {
+                  ColumnLayout {
                     Layout.fillWidth: true
-                    uri: root.draft.uri || ""
-                    entries: root.secretEntries
-                    onSelected: chosen => root.setDraftField("uri", chosen)
+                    spacing: Theme.space.tight
+                    Caption { text: "SECRET REFERENCE (OMAPASS:// OR $ENV)" }
+                    SecretPicker {
+                      Layout.fillWidth: true
+                      uri: root.draft.uri || ""
+                      entries: root.secretEntries
+                      onSelected: chosen => root.setDraftField("uri", chosen)
+                    }
                   }
 
                   Field {
@@ -1490,6 +1642,8 @@ Rectangle {
                       spacing: Theme.space.gap
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: root.draft.name || (root.selectedKey.replace(/^(tool|skill|mcp):/, ""))
                         color: Theme.foreground
                         font.bold: true
@@ -1497,6 +1651,7 @@ Rectangle {
                         elide: Text.ElideRight
                       }
                       BadgePill {
+                        Layout.alignment: Qt.AlignVCenter
                         text: String(root.draft.kind || (root.selectedKey.startsWith("mcp:") ? "mcp" : "tool")).toUpperCase()
                         tone: Theme.primary
                       }
@@ -1626,14 +1781,18 @@ Rectangle {
                 ColumnLayout {
                   visible: (root.draft.kind || "api_key") === "api_key"
                   Layout.fillWidth: true
-                  spacing: Theme.space.gap
+                  spacing: Theme.space.block
 
-                  Caption { text: "CREDENTIAL REFERENCE" }
-                  SecretPicker {
+                  ColumnLayout {
                     Layout.fillWidth: true
-                    uri: typeof root.draft.key === "string" ? root.draft.key : ""
-                    entries: root.secretEntries
-                    onSelected: chosen => root.setDraftField("key", chosen)
+                    spacing: Theme.space.tight
+                    Caption { text: "CREDENTIAL REFERENCE" }
+                    SecretPicker {
+                      Layout.fillWidth: true
+                      uri: typeof root.draft.key === "string" ? root.draft.key : ""
+                      entries: root.secretEntries
+                      onSelected: chosen => root.setDraftField("key", chosen)
+                    }
                   }
 
                   Field {
@@ -1726,16 +1885,20 @@ Rectangle {
                     RowLayout {
                       Layout.fillWidth: true
                       spacing: Theme.space.gap
-                      Icon { name: "key"; size: Theme.type.cardBody.size; color: Theme.primary }
+                      Icon { Layout.alignment: Qt.AlignVCenter; name: "key"; size: Theme.type.cardBody.size; color: Theme.primary }
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: "OAUTH DEVICE LOGIN"
                         color: Theme.foreground
                         font.bold: true
                         font.pixelSize: Theme.type.meta.size
                         font.letterSpacing: Theme.type.meta.tracking
+                        elide: Text.ElideRight
                       }
                       BadgePill {
+                        Layout.alignment: Qt.AlignVCenter
                         text: root.deviceAuthStatus.toUpperCase()
                         tone: root.deviceAuthStatus === "authorized" ? Theme.success
                           : root.deviceAuthStatus === "failed" ? Theme.error
@@ -1776,6 +1939,7 @@ Rectangle {
                           Label {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignVCenter
                             text: root.deviceAuthSession && root.deviceAuthSession.user_code ? String(root.deviceAuthSession.user_code) : "—"
                             color: Theme.primary
                             font.bold: true
@@ -1785,6 +1949,7 @@ Rectangle {
                           }
                           Chip {
                             visible: !!(root.deviceAuthSession && root.deviceAuthSession.user_code)
+                            Layout.alignment: Qt.AlignVCenter
                             tonal: true
                             icon: "copy"
                             text: "COPY CODE"
@@ -1792,13 +1957,14 @@ Rectangle {
                           }
                         }
 
-                        Caption { text: "VERIFICATION URI" }
+                        Caption { Layout.topMargin: Theme.space.tight; text: "VERIFICATION URI" }
                         RowLayout {
                           Layout.fillWidth: true
                           spacing: Theme.space.gap
                           Label {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignVCenter
                             text: root.deviceAuthSession ? String(root.deviceAuthSession.verification_uri_complete || root.deviceAuthSession.verification_uri || "—") : "—"
                             color: Theme.secondary
                             font.pixelSize: Theme.type.log.size
@@ -1806,6 +1972,7 @@ Rectangle {
                           }
                           Chip {
                             visible: !!(root.deviceAuthSession && (root.deviceAuthSession.verification_uri_complete || root.deviceAuthSession.verification_uri))
+                            Layout.alignment: Qt.AlignVCenter
                             tonal: true
                             icon: "copy"
                             text: "COPY URL"
@@ -1890,9 +2057,11 @@ Rectangle {
                     RowLayout {
                       Layout.fillWidth: true
                       spacing: Theme.space.gap
-                      Icon { name: "server"; size: Theme.type.cardBody.size; color: Theme.primary }
+                      Icon { Layout.alignment: Qt.AlignVCenter; name: "server"; size: Theme.type.cardBody.size; color: Theme.primary }
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: nodesSection.activeNode ? nodesSection.activeNode.id : ""
                         color: Theme.foreground
                         font.bold: true
@@ -1900,10 +2069,12 @@ Rectangle {
                         elide: Text.ElideRight
                       }
                       BadgePill {
+                        Layout.alignment: Qt.AlignVCenter
                         text: nodesSection.activeNode ? String(nodesSection.activeNode.kind || "socket").toUpperCase() : ""
                         tone: Theme.secondary
                       }
                       BadgePill {
+                        Layout.alignment: Qt.AlignVCenter
                         text: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? "AUTH READY" : "NO AUTH"
                         tone: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? Theme.success : Theme.warning
                       }
@@ -1927,8 +2098,9 @@ Rectangle {
                         busy: !!(nodesSection.testResult && nodesSection.testResult.state === "testing")
                         onClicked: root.testNodeConnection(nodesSection.activeNode)
                       }
-                      Chip {
-                        tonal: true
+                      TraceButton {
+                        role: "action"
+                        dense: true
                         text: "REFRESH NODES"
                         onClicked: Omunculus.registry.loadNodes()
                       }
@@ -1958,11 +2130,15 @@ Rectangle {
                         spacing: Theme.space.gap
                         Label {
                           Layout.fillWidth: true
+                          Layout.minimumWidth: 0
+                          Layout.alignment: Qt.AlignVCenter
                           text: modelData.id || ""
                           color: Theme.foreground
                           font.pixelSize: Theme.type.body.size
+                          elide: Text.ElideRight
                         }
                         Chip {
+                          Layout.alignment: Qt.AlignVCenter
                           tonal: true
                           text: "OPEN"
                           onClicked: Omunculus.pick(modelData.id)
@@ -1997,12 +2173,13 @@ Rectangle {
                 RowLayout {
                   Layout.fillWidth: true
                   spacing: Theme.space.gap
-                  Kicker { Layout.fillWidth: true; text: "PROJECT BASE SETTINGS"; tone: Theme.primary }
+                  Kicker { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; text: "PROJECT BASE SETTINGS"; tone: Theme.primary }
                   TraceButton {
+                    Layout.alignment: Qt.AlignVCenter
                     role: "primary"
                     dense: true
                     icon: "plus"
-                    text: "+ NEW PROJECT"
+                    text: "NEW PROJECT"
                     onClicked: newProjectDialog.open()
                   }
                 }
@@ -2026,6 +2203,8 @@ Rectangle {
                       spacing: Theme.space.gap
                       Label {
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
                         text: projectsSection.activeProj ? projectsSection.activeProj.id : ""
                         color: Theme.foreground
                         font.bold: true
@@ -2034,12 +2213,14 @@ Rectangle {
                       }
                       Chip {
                         visible: !projectsSection.isCurrent && projectsSection.activeProj !== null
+                        Layout.alignment: Qt.AlignVCenter
                         tonal: true
                         text: "SWITCH TO PROJECT"
                         onClicked: Omunculus.pick(projectsSection.activeProj.id)
                       }
                       BadgePill {
                         visible: projectsSection.isCurrent
+                        Layout.alignment: Qt.AlignVCenter
                         text: "ACTIVE"
                         tone: Theme.primary
                       }
@@ -2060,37 +2241,37 @@ Rectangle {
                 ColumnLayout {
                   visible: projectsSection.isCurrent
                   Layout.fillWidth: true
-                  spacing: Theme.space.gap
+                  spacing: Theme.space.block
 
                   Kicker { Layout.fillWidth: true; text: "DEFAULTS & BUDGET CAP"; tone: Theme.secondary }
 
                   Flow {
                     Layout.fillWidth: true
                     spacing: Theme.space.block
-                    ColumnLayout {
-                      spacing: Theme.space.tight
-                      Caption { text: "DEFAULT AGENT" }
+                    LabeledControl {
+                      label: "default agent"
                       Dropdown {
+                        Layout.alignment: Qt.AlignVCenter
                         options: [""].concat(root.allAgentNames)
                         current: String(root.policyDraft.default_agent || "")
                         describe: v => v === "" ? "auto" : v
                         onPicked: v => root.setPolicyField("default_agent", v)
                       }
                     }
-                    ColumnLayout {
-                      spacing: Theme.space.tight
-                      Caption { text: "DEFAULT WORKSPACE" }
+                    LabeledControl {
+                      label: "default workspace"
                       Dropdown {
+                        Layout.alignment: Qt.AlignVCenter
                         options: [""].concat(root.allWorkspaceNames)
                         current: String(root.policyDraft.workspace || "")
                         describe: v => v === "" ? "project root" : v
                         onPicked: v => root.setPolicyField("workspace", v)
                       }
                     }
-                    ColumnLayout {
-                      spacing: Theme.space.tight
-                      Caption { text: "DEFAULT WORKFLOW" }
+                    LabeledControl {
+                      label: "default workflow"
                       Dropdown {
+                        Layout.alignment: Qt.AlignVCenter
                         options: [""].concat(root.allWorkflowNames)
                         current: String(root.policyDraft.workflow || "")
                         describe: v => v === "" ? "none" : v
@@ -2106,6 +2287,7 @@ Rectangle {
                     rowSpacing: Theme.space.gap
                     Field {
                       Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
                       label: "budget cap (US$)"
                       value: root.policyDraft.budget && root.policyDraft.budget.limit_usd !== undefined ? String(root.policyDraft.budget.limit_usd) : ""
                       placeholder: "25.00"
@@ -2113,6 +2295,7 @@ Rectangle {
                     }
                     Field {
                       Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
                       label: "warn threshold (%)"
                       value: root.policyDraft.budget && root.policyDraft.budget.warn_pct !== undefined ? String(root.policyDraft.budget.warn_pct) : ""
                       placeholder: "80"
@@ -2174,10 +2357,10 @@ Rectangle {
                   columns: editorCol.width < 420 ? 1 : 2
                   columnSpacing: Theme.space.gap
                   rowSpacing: Theme.space.gap
-                  ColumnLayout {
-                    spacing: Theme.space.tight
-                    Caption { text: "PROVIDER" }
+                  LabeledControl {
+                    label: "provider"
                     Dropdown {
+                      Layout.alignment: Qt.AlignVCenter
                       options: [""].concat(root.allProviderNames)
                       current: String(root.draft.provider || "")
                       describe: v => v === "" ? "none" : v
@@ -2186,6 +2369,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "provider model id"
                     value: String(root.draft.model || "")
                     placeholder: "claude-sonnet-4-5"
@@ -2198,16 +2382,20 @@ Rectangle {
                   spacing: Theme.space.gap
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "endpoint url"
                     value: String(root.draft.url || "")
                     placeholder: "https://api.openai.com/v1/chat/completions"
                     onEdited: text => root.setDraftField("url", text.trim())
                   }
-                  Chip {
-                    Layout.alignment: Qt.AlignBottom
-                    text: "STREAM"
-                    checked: !!root.draft.stream
-                    onClicked: root.setDraftField("stream", root.draft.stream ? null : true)
+                  LabeledControl {
+                    label: "streaming"
+                    Chip {
+                      Layout.alignment: Qt.AlignVCenter
+                      text: "STREAM"
+                      checked: !!root.draft.stream
+                      onClicked: root.setDraftField("stream", root.draft.stream ? null : true)
+                    }
                   }
                 }
 
@@ -2244,6 +2432,7 @@ Rectangle {
                   rowSpacing: Theme.space.gap
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "input"
                     value: root.draft.price && root.draft.price.input !== undefined ? String(root.draft.price.input) : ""
                     placeholder: "3.0"
@@ -2251,6 +2440,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "output"
                     value: root.draft.price && root.draft.price.output !== undefined ? String(root.draft.price.output) : ""
                     placeholder: "15.0"
@@ -2258,6 +2448,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "cache write"
                     value: root.draft.price && root.draft.price.cache_write !== undefined ? String(root.draft.price.cache_write) : ""
                     placeholder: "3.75"
@@ -2265,6 +2456,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "cache read"
                     value: root.draft.price && root.draft.price.cache_read !== undefined ? String(root.draft.price.cache_read) : ""
                     placeholder: "0.30"
@@ -2330,8 +2522,9 @@ Rectangle {
                   spacing: Theme.space.inset
 
                   Portrait {
-                    Layout.preferredWidth: Theme.size.avatarMd
-                    Layout.preferredHeight: Theme.size.avatarMd
+                    Layout.alignment: Qt.AlignBottom
+                    Layout.preferredWidth: Theme.size.control
+                    Layout.preferredHeight: Theme.size.control
                     agent: root.draftName || "?"
                     source: root.draftName ? agentImages.source(root.draftName) : ""
                     tone: Omunculus.talk.toneOf(root.draftName)
@@ -2340,6 +2533,7 @@ Rectangle {
 
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignBottom
                     label: "agent name"
                     value: root.draftName
                     placeholder: "architect"
@@ -2359,10 +2553,10 @@ Rectangle {
                     onNumberEdited: n => root.setDraftField("depth", n)
                   }
 
-                  ColumnLayout {
-                    spacing: Theme.space.tight
-                    Caption { text: "DEFAULT MODEL" }
+                  LabeledControl {
+                    label: "default model"
                     Dropdown {
+                      Layout.alignment: Qt.AlignVCenter
                       options: [""].concat(root.allModelNames)
                       current: String(root.draft.model || "")
                       describe: v => v === "" ? "inherit" : v
@@ -2370,11 +2564,15 @@ Rectangle {
                     }
                   }
 
-                  Chip {
-                    text: "WORKFLOW ONLY"
-                    checked: !!root.draft.workflow_only
-                    tip: "runs only as a stage of a workflow"
-                    onClicked: root.setDraftField("workflow_only", root.draft.workflow_only ? null : true)
+                  LabeledControl {
+                    label: "execution"
+                    Chip {
+                      Layout.alignment: Qt.AlignVCenter
+                      text: "WORKFLOW ONLY"
+                      checked: !!root.draft.workflow_only
+                      tip: "runs only as a stage of a workflow"
+                      onClicked: root.setDraftField("workflow_only", root.draft.workflow_only ? null : true)
+                    }
                   }
                 }
 
@@ -2444,6 +2642,7 @@ Rectangle {
 
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "max_retries"
                     value: root.policyDraft.max_retries !== undefined ? String(root.policyDraft.max_retries) : ""
                     placeholder: "2"
@@ -2451,6 +2650,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "max_reopens"
                     value: root.policyDraft.max_reopens !== undefined ? String(root.policyDraft.max_reopens) : ""
                     placeholder: "no limit"
@@ -2458,6 +2658,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "assemble tool"
                     value: String(root.policyDraft.assemble || "")
                     placeholder: "default prompt assembler"
@@ -2465,6 +2666,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "memory_bytes"
                     value: root.policyDraft.memory_bytes !== undefined ? String(root.policyDraft.memory_bytes) : ""
                     placeholder: "32768"
@@ -2482,6 +2684,7 @@ Rectangle {
 
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "limit_usd (cap)"
                     value: root.policyDraft.budget && root.policyDraft.budget.limit_usd !== undefined ? String(root.policyDraft.budget.limit_usd) : ""
                     placeholder: "50.00"
@@ -2489,6 +2692,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "warn_pct (1-100)"
                     value: root.policyDraft.budget && root.policyDraft.budget.warn_pct !== undefined ? String(root.policyDraft.budget.warn_pct) : ""
                     placeholder: "80"
@@ -2498,29 +2702,27 @@ Rectangle {
 
                 Flow {
                   Layout.fillWidth: true
-                  spacing: Theme.space.gap
-                  ColumnLayout {
-                    spacing: Theme.space.tight
-                    Caption { text: "ON EXCEED" }
-                    Flow {
-                      spacing: Theme.space.tight
-                      Chip {
-                        text: "BLOCK"
-                        checked: !root.policyDraft.budget || (root.policyDraft.budget.on_exceed || "block") === "block"
-                        onClicked: root.setBudgetField("on_exceed", "block")
-                      }
-                      Chip {
-                        text: "FALLBACK LOCAL"
-                        checked: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
-                        onClicked: root.setBudgetField("on_exceed", "fallback_local")
-                      }
+                  spacing: Theme.space.block
+                  LabeledControl {
+                    label: "on exceed"
+                    Chip {
+                      Layout.alignment: Qt.AlignVCenter
+                      text: "BLOCK"
+                      checked: !root.policyDraft.budget || (root.policyDraft.budget.on_exceed || "block") === "block"
+                      onClicked: root.setBudgetField("on_exceed", "block")
+                    }
+                    Chip {
+                      Layout.alignment: Qt.AlignVCenter
+                      text: "FALLBACK LOCAL"
+                      checked: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
+                      onClicked: root.setBudgetField("on_exceed", "fallback_local")
                     }
                   }
-                  ColumnLayout {
+                  LabeledControl {
                     visible: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
-                    spacing: Theme.space.tight
-                    Caption { text: "FALLBACK MODEL" }
+                    label: "fallback model"
                     Dropdown {
+                      Layout.alignment: Qt.AlignVCenter
                       options: [""].concat(root.allModelNames)
                       current: String((root.policyDraft.budget && root.policyDraft.budget.fallback_model) || "")
                       describe: v => v === "" ? "choose model" : v
@@ -2550,6 +2752,7 @@ Rectangle {
 
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "prefix"
                     value: String(root.worktreeDraft.prefix || "")
                     placeholder: "work/"
@@ -2557,6 +2760,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "setup_hook"
                     value: String(root.worktreeDraft.setup_hook || "")
                     placeholder: "scripts/worktree-setup"
@@ -2564,6 +2768,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "port_start"
                     value: root.worktreeDraft.port_start !== undefined ? String(root.worktreeDraft.port_start) : ""
                     placeholder: "4100"
@@ -2571,6 +2776,7 @@ Rectangle {
                   }
                   Field {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
                     label: "port_end"
                     value: root.worktreeDraft.port_end !== undefined ? String(root.worktreeDraft.port_end) : ""
                     placeholder: "4199"
