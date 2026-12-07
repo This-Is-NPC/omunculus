@@ -2,116 +2,208 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/ui"
 
-// Header is the main area's single-row top bar.
-// On desktop: project name, optional chat switcher, new-chat plus, compact
-// status text, tonal view tabs (CHAT · TREE · FILES · COST · JOBS) and the
-// EXCHANGES toggle.
-// On a phone: clean single-row header with back chevron, project name + live
-// mark, chat dropdown (when >1 chat) and read-only project setup info button;
-// view navigation lives in the thumb-friendly PhoneNav bottom bar.
-RowLayout {
+// Header is the Obsidian single-row top bar (`Theme.size.topbar`).
+// In Project Chat: project title, optional chat switcher, new-chat plus,
+// compact status text, tonal view tabs, EXCHANGES toggle, and Ctrl+K chip.
+// In Workspace sections: section icon + title, active project pill, and Ctrl+K.
+Rectangle {
   id: head
 
-  spacing: Theme.space.gap
+  readonly property bool inChat: Omunculus.activeSection === "chat"
+  readonly property var sectionMeta: ({
+    chat: { title: Omunculus.project || "Project Chat", icon: "send" },
+    approvals: { title: "Approvals Queue", icon: "approvals" },
+    artifacts: { title: "Artifacts", icon: "artifacts" },
+    jobs: { title: "Scheduled Jobs", icon: "jobs" },
+    analytics: { title: "Analytics", icon: "analytics" },
+    settings: { title: "Settings", icon: "settings" },
+    conflicts: { title: "Conflict Resolver", icon: "conflict" }
+  })
+  readonly property var activeMeta: sectionMeta[Omunculus.activeSection] || sectionMeta.chat
 
-  IconButton {
-    visible: Omunculus.phone
-    name: "chevron-left"
-    quiet: true
-    tip: "back to the projects"
-    onClicked: Omunculus.leave()
-  }
+  implicitHeight: Theme.size.topbar
+  color: Theme.canvas
 
   RowLayout {
-    Layout.fillWidth: true
-    Layout.minimumWidth: 0
-    spacing: Theme.space.tight
-
-    Label {
-      text: Omunculus.project
-      font.bold: true
-      font.pixelSize: Theme.type.cardBody.size
-      elide: Text.ElideRight
-      Layout.maximumWidth: Omunculus.phone ? head.width * 0.48 : head.width * 0.28
+    anchors {
+      fill: parent
+      leftMargin: Omunculus.phone ? Theme.space.gap : Theme.space.page
+      rightMargin: Omunculus.phone ? Theme.space.gap : Theme.space.page
     }
-
-    ProjectMark {
-      visible: Omunculus.phone && Omunculus.current !== null && Omunculus.current.mark !== ""
-      Layout.preferredWidth: Theme.size.mark
-      Layout.preferredHeight: Theme.size.mark
-      kind: Omunculus.current ? Omunculus.current.mark : ""
-    }
-
-    Label {
-      visible: !Omunculus.phone && Omunculus.chats.length > 1
-      text: "/"
-      color: Theme.faint
-      font.pixelSize: Theme.type.body.size
-    }
-
-    Dropdown {
-      visible: Omunculus.chats.length > 1
-      options: Omunculus.chats.map(each => each.id)
-      current: Omunculus.conversationId
-      label: Omunculus.chatLabel
-      describe: id => Omunculus.chatName(id)
-      onPicked: id => Omunculus.switchChat(id)
-    }
-
-    IconButton {
-      visible: !Omunculus.phone
-      name: "plus"
-      quiet: true
-      tip: "start another chat in this project"
-      reason: !Omunculus.chatKnown ? "reading the project's chats"
-        : !Omunculus.canWrite ? Omunculus.readOnlyReason : ""
-      onClicked: Omunculus.startChat()
-    }
-
-    Label {
-      visible: !Omunculus.phone && Omunculus.current !== null && Omunculus.current.line !== ""
-      Layout.fillWidth: true
-      Layout.minimumWidth: 0
-      text: Theme.type.meta.separator + (Omunculus.current ? Omunculus.current.line : "")
-      color: Omunculus.current && Omunculus.current.group === "needs-you" ? Theme.primary : Theme.dim
-      font.pixelSize: Theme.type.log.size
-      elide: Text.ElideRight
-    }
-
-    Item {
-      visible: Omunculus.phone || Omunculus.current === null || Omunculus.current.line === ""
-      Layout.fillWidth: true
-    }
+    spacing: Theme.space.gap
 
     IconButton {
       visible: Omunculus.phone
-      name: "info"
+      name: "chevron-left"
       quiet: true
-      tip: "project setup, read-only"
-      onClicked: Omunculus.openSettings()
-    }
-  }
-
-  RowLayout {
-    visible: !Omunculus.phone
-    spacing: Theme.space.gap
-
-    PanelTabs {}
-
-    Rectangle {
-      Layout.preferredWidth: 1
-      Layout.preferredHeight: Theme.size.mark
-      color: Theme.line
+      tip: head.inChat ? "back to the projects" : "back to chat"
+      onClicked: Omunculus.leave()
     }
 
-    Chip {
-      tonal: true
-      text: "EXCHANGES"
-      swatch: Omunculus.showExchanges ? Theme.primary : Theme.faint
-      checked: Omunculus.showExchanges
-      alert: Omunculus.showExchanges
-      tip: "show the requests the project's agents make to each other"
-      onClicked: Omunculus.showExchanges = !Omunculus.showExchanges
+    RowLayout {
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      spacing: Theme.space.tight
+
+      Icon {
+        visible: !head.inChat
+        name: head.activeMeta.icon
+        size: 14
+        color: Theme.primary
+      }
+
+      Label {
+        text: head.inChat ? Omunculus.project : head.activeMeta.title
+        font.bold: true
+        font.pixelSize: Theme.type.cardBody.size
+        elide: Text.ElideRight
+        Layout.maximumWidth: Omunculus.phone ? head.width * 0.48 : head.width * 0.28
+      }
+
+      ProjectMark {
+        visible: head.inChat && Omunculus.phone && Omunculus.current !== null && Omunculus.current.mark !== ""
+        Layout.preferredWidth: Theme.size.mark
+        Layout.preferredHeight: Theme.size.mark
+        kind: Omunculus.current ? Omunculus.current.mark : ""
+      }
+
+      Label {
+        visible: head.inChat && !Omunculus.phone && Omunculus.chats.length > 1
+        text: "/"
+        color: Theme.faint
+        font.pixelSize: Theme.type.body.size
+      }
+
+      Dropdown {
+        visible: head.inChat && Omunculus.chats.length > 1
+        options: Omunculus.chats.map(each => each.id)
+        current: Omunculus.conversationId
+        label: Omunculus.chatLabel
+        describe: id => Omunculus.chatName(id)
+        onPicked: id => Omunculus.switchChat(id)
+      }
+
+      IconButton {
+        visible: head.inChat && !Omunculus.phone
+        name: "plus"
+        quiet: true
+        tip: "start another chat in this project"
+        reason: !Omunculus.chatKnown ? "reading the project's chats"
+          : !Omunculus.canWrite ? Omunculus.readOnlyReason : ""
+        onClicked: Omunculus.startChat()
+      }
+
+      Chip {
+        visible: !head.inChat && !Omunculus.phone && Omunculus.project !== ""
+        tonal: true
+        icon: "folder"
+        text: Omunculus.project
+        tip: "return to " + Omunculus.project + " chat"
+        onClicked: Omunculus.navigate("chat")
+      }
+
+      Label {
+        visible: head.inChat && !Omunculus.phone && Omunculus.current !== null && Omunculus.current.line !== ""
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        text: Theme.type.meta.separator + (Omunculus.current ? Omunculus.current.line : "")
+        color: Omunculus.current && Omunculus.current.group === "needs-you" ? Theme.primary : Theme.dim
+        font.pixelSize: Theme.type.log.size
+        elide: Text.ElideRight
+      }
+
+      Item {
+        visible: !head.inChat || Omunculus.phone || Omunculus.current === null || Omunculus.current.line === ""
+        Layout.fillWidth: true
+      }
+
+      IconButton {
+        visible: head.inChat && Omunculus.phone
+        name: "info"
+        quiet: true
+        tip: "project setup, read-only"
+        onClicked: Omunculus.openSettings()
+      }
+    }
+
+    RowLayout {
+      visible: !Omunculus.phone
+      spacing: Theme.space.gap
+
+      PanelTabs {
+        visible: head.inChat && Omunculus.project !== ""
+      }
+
+      Rectangle {
+        visible: head.inChat && Omunculus.project !== ""
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: Theme.size.mark
+        color: Theme.rim
+      }
+
+      Chip {
+        visible: head.inChat && Omunculus.project !== ""
+        tonal: true
+        text: "EXCHANGES"
+        swatch: Omunculus.showExchanges ? Theme.primary : Theme.faint
+        checked: Omunculus.showExchanges
+        alert: Omunculus.showExchanges
+        tip: "show the requests the project's agents make to each other"
+        onClicked: Omunculus.showExchanges = !Omunculus.showExchanges
+      }
+
+      // Ctrl+K quick-jump hint chip (zero magnifying glass).
+      Rectangle {
+        id: paletteChip
+        implicitWidth: paletteRow.implicitWidth + Theme.space.inset
+        implicitHeight: Theme.size.chip
+        radius: Theme.radius.ctrl
+        color: paletteArea.containsMouse ? Theme.elevated : Theme.surface
+        border.color: paletteArea.containsMouse ? Theme.rimStrong : Theme.rim
+        border.width: 1
+        activeFocusOnTab: true
+        Keys.onReturnPressed: Omunculus.requestPalette()
+        Keys.onSpacePressed: Omunculus.requestPalette()
+
+        Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 100 } }
+
+        Row {
+          id: paletteRow
+          anchors.centerIn: parent
+          spacing: Theme.space.tight
+
+          Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "JUMP"
+            color: paletteArea.containsMouse ? Theme.foreground : Theme.dim
+            font.pixelSize: Theme.type.header.size
+            font.letterSpacing: Theme.type.header.tracking
+          }
+
+          Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Ctrl+K"
+            color: Theme.foreground
+            font.pixelSize: Theme.type.header.size
+            font.bold: true
+          }
+        }
+
+        FocusRing {}
+
+        MouseArea {
+          id: paletteArea
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: Omunculus.requestPalette()
+        }
+
+        Hint {
+          active: paletteArea.containsMouse
+          text: "open command palette  ctrl+k"
+        }
+      }
     }
   }
 }
