@@ -1,0 +1,29 @@
+name = "web_search"
+kind = "tool"
+triggers = ["model", "cli"]
+description = "Searches the web for a query and returns formatted titles, URLs, and snippets. Requires sandbox.network in a run."
+tags = ["web", "search"]
+groups = ["web"]
+module = "Omunculus.Tools.WebSearch"
+
+[parameters]
+type = "object"
+required = ["query"]
+
+[parameters.properties.query]
+type = "string"
+description = "The search query."
+
+[parameters.properties.limit]
+type = "integer"
+minimum = 1
+maximum = 10
+default = 5
+description = "Maximum number of results to return (1 to 10, default 5)."
+
+[parameters.properties.endpoint]
+type = "string"
+description = "Optional HTTP or HTTPS search endpoint URL overriding the configured default."
+
+[views.web_search]
+source = "settings"
