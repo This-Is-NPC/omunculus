@@ -3,7 +3,7 @@ defmodule Omunculus.Execution do
   Starts commands through the backend fixed by an execution policy.
   """
 
-  alias Omunculus.Execution.{Bubblewrap, Command, Limiter, Policy, Process}
+  alias Omunculus.Execution.{Bubblewrap, Command, Limiter, Policy, Process, Remote}
 
   defmodule Handle do
     @moduledoc false
@@ -82,6 +82,10 @@ defmodule Omunculus.Execution do
     end
   end
 
-  defp backend("bubblewrap"), do: {:ok, Bubblewrap}
-  defp backend(name), do: {:error, {:backend, name}}
+  @doc "Resolves the execution backend module for `name`."
+  @spec backend(String.t() | nil) :: {:ok, module} | {:error, term}
+  def backend(nil), do: {:ok, Bubblewrap}
+  def backend("bubblewrap"), do: {:ok, Bubblewrap}
+  def backend("remote"), do: {:ok, Remote}
+  def backend(name), do: {:error, {:backend, name}}
 end
