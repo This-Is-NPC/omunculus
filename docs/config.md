@@ -266,7 +266,7 @@ provider whose credential it is:
 ```toml
 [auth.github]
 kind = "api_key"
-key = "!omapass get -- dev/github"
+key = "omapass://dev/github"
 
 [secrets.gh]
 GH_TOKEN = "github"
@@ -278,8 +278,8 @@ protocol_version = "2025-03-26"
 secrets = { GITHUB_PERSONAL_ACCESS_TOKEN = "github" }
 ```
 
-A provider resolves as a model's does: `$VAR`, `!cmd`, a literal, or a
-stored login. A provider `[auth]` lacks does not load. A declared name
+A provider resolves as a model's does: `$VAR`, `omapass://<account>`, `!cmd`, a
+literal, or a stored login. A provider `[auth]` lacks does not load. A declared name
 left unbound, or a bound name the tool does not declare, refuses the
 call. The value reaches only that tool's process, as the read-only file
 `/run/secrets/<NAME>` named by `<NAME>_FILE`, removed when the process
@@ -349,7 +349,7 @@ is required once the table is there.
 ```toml
 [auth.bucket_id]
 kind = "api_key"
-key = "!omapass get -- dev/bucket-id"
+key = "omapass://dev/bucket-id"
 
 [auth.bucket_secret]
 kind = "api_key"
@@ -374,8 +374,9 @@ credentials = { access_key_id = "bucket_id", secret_access_key = "bucket_secret"
 | `credentials` | binds `access_key_id` and `secret_access_key`, and optionally `session_token`, each to an `[auth]` provider |
 
 The credentials are never in the file: each name is an `[auth]` provider
-that resolves as a model's does (`$VAR`, `!cmd`, a literal or a stored
-login, [Models and auth](#models-and-auth)), when a tool call needs it.
+that resolves as a model's does (`$VAR`, `omapass://<account>`, `!cmd`, a
+literal or a stored login, [Models and auth](#models-and-auth)), when a tool
+call needs it.
 
 ## Models and auth
 
@@ -533,11 +534,15 @@ timeout_ms = 120000
 body = { max_tokens = 32000 }
 ```
 
-`kind` is `api_key` (`key` = `$VAR`, `!cmd`, or a literal; empty falls
-through to a stored login; a password kept by omapass is
-`!<program> get -- <account>`, which `omunculus omapass` lists), `oauth-code`,
-`oauth-device`, or `tool` (`login` / `refresh` names). Credentials are the JSON
-file, mode 0600, not the project SQLite. `login` and `logout` write that file.
+`kind` is `api_key` (`key` = `$VAR`, `omapass://<account>`, `!cmd`, or a
+literal; empty falls through to a stored login), `oauth-code`, `oauth-device`,
+or `tool` (`login` / `refresh` names). An `omapass://<account>` key resolves
+natively outside the sandbox through `omapass` (the optional Omarchy keyring
+plugin, found on `PATH` or under
+`~/.config/omarchy/plugins/io.github.this-is-npc.omapass/bin/omapass`),
+trimming trailing line endings without invoking a shell; `omunculus omapass`
+lists the available accounts. Credentials are the JSON file, mode 0600, not the
+project SQLite. `login` and `logout` write that file.
 
 An `oauth-code` provider exchanges the login code at `token_url`. When its
 `credential` keeps a refresh token (`credential.refresh`), the provider
