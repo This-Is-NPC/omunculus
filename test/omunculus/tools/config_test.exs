@@ -92,7 +92,7 @@ defmodule Omunculus.Tools.ConfigTest do
            ] =
              described["models"]
 
-    refute described |> Map.drop(["document"]) |> Jason.encode!() =~ "secret"
+    refute described |> Map.drop(["document", "names"]) |> Jason.encode!() =~ "secret"
     refute Jason.encode!(described) =~ "secret-key"
     assert described["literal_keys"] == ["openrouter"]
   end

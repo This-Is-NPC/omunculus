@@ -41,6 +41,7 @@ defmodule Omunculus.Harness do
     Config,
     ConversationRoot,
     Cycle,
+    EphemeralSecrets,
     Interceptors,
     Media,
     Participant,
@@ -148,8 +149,12 @@ defmodule Omunculus.Harness do
          work_id = run_work_id(run),
          {:ok, work} <- fetch_work(project, work_id || named_work_id(ctx, args)),
          {:ok, config, catalog} <- prepared(project, run, work, ctx),
-         workspace = workspace_context(config, work, conversation_id(run, work, ctx)),
-         ctx = Map.put_new(ctx, :via, run && run.via),
+         conv_id = conversation_id(run, work, ctx),
+         workspace = workspace_context(config, work, conv_id),
+         ctx =
+           ctx
+           |> Map.put_new(:via, run && run.via)
+           |> maybe_put_conversation_id(conv_id),
          {:ok, manifest} <- fetch_dispatch_manifest(catalog, name, ctx.trigger),
          :ok <- check_trigger(manifest, name, ctx.trigger),
          args = Manifest.coerce_args(manifest, args),
@@ -944,13 +949,60 @@ defmodule Omunculus.Harness do
 
       # A secret goes to the tool's process alone, and out of what it returns.
       with {:ok, secrets} <- Secrets.for_tool(env.config, manifest) do
-        manifest
-        |> Invoke.call(input, execution, secrets)
-        |> Secrets.mask(secrets)
-        |> kept(env, input, execution)
+        {ephemeral, ephemeral_scopes} = ephemeral_for_env(env)
+        all_secrets = Map.merge(secrets, ephemeral)
+
+        invoke_input =
+          if manifest.module == "Omunculus.Tools.Bash" and map_size(ephemeral) > 0,
+            do: Map.put(input, :ephemeral_secrets, ephemeral),
+            else: input
+
+        try do
+          manifest
+          |> Invoke.call(invoke_input, execution, all_secrets)
+          |> Secrets.mask(all_secrets)
+          |> kept(env, input, execution)
+        after
+          if map_size(ephemeral) > 0 and consumes_ephemeral?(manifest) do
+            Enum.each(ephemeral_scopes, &EphemeralSecrets.consume/1)
+          end
+        end
       end
     end
   end
+
+  defp maybe_put_conversation_id(ctx, conv_id) when is_binary(conv_id) and conv_id != "",
+    do: Map.put_new(ctx, :conversation_id, conv_id)
+
+  defp maybe_put_conversation_id(ctx, _conv_id), do: ctx
+
+  defp ephemeral_for_env(env) do
+    config_path = Path.expand(env.project.config_path)
+
+    scopes =
+      [env.work_id, Map.get(env.ctx, :conversation_id)]
+      |> Enum.filter(&(is_binary(&1) and &1 != ""))
+      |> Enum.uniq()
+      |> Enum.map(&{config_path, &1})
+
+    Enum.reduce(scopes, {%{}, []}, fn scope_key, {acc, used} ->
+      found = EphemeralSecrets.for_scope(scope_key)
+
+      if map_size(found) > 0 do
+        {Map.merge(found, acc), [scope_key | used]}
+      else
+        {acc, used}
+      end
+    end)
+  end
+
+  defp consumes_ephemeral?(%Manifest{kind: "tool", name: name} = manifest)
+       when name != "request_secret" do
+    manifest.module == "Omunculus.Tools.Bash" or is_list(manifest.command) or
+      not is_nil(manifest.mcp)
+  end
+
+  defp consumes_ephemeral?(_manifest), do: false
 
   # The media a call shows is kept once and recorded as a reference.
   defp kept({:ok, out}, env, input, execution) do

@@ -1,0 +1,43 @@
+name = "request_secret"
+kind = "tool"
+triggers = ["model"]
+description = "Requests a confidential value (password, token, or passphrase) from whoever gave you your work (a root work: the person who opened the conversation), or from the account named in to. The person enters the value in a masked prompt; it stays only in memory (never written to the database, logs, or conversation history) and is injected into your next tool or command via /run/secrets/<NAME> (<NAME>_FILE) and /run/secrets/OMUNCULUS_SECRET_<NAME> (OMUNCULUS_SECRET_<NAME>_FILE), with any occurrence masked in outputs. Explain clearly in reason why the secret is needed and what command or tool will use it. The run ends and resumes when the request is answered."
+tags = ["request", "secret"]
+groups = ["sequence"]
+module = "Omunculus.Tools.RequestSecret"
+chains = ["end"]
+then = ["end"]
+
+[parameters]
+type = "object"
+required = ["name", "reason"]
+
+[parameters.properties.name]
+description = "Uppercase environment variable name for the secret (e.g. SSH_PASSPHRASE or DEPLOY_TOKEN)."
+type = "string"
+pattern = "^[A-Z][A-Z0-9_]{0,63}$"
+
+[parameters.properties.reason]
+description = "Explanation for the person of why this confidential value is needed and what command or tool will use it."
+type = "string"
+minLength = 1
+
+[parameters.properties.label]
+description = "Optional short human-friendly label for the secret prompt. Defaults to name."
+type = "string"
+minLength = 1
+
+[parameters.properties.ttl_seconds]
+description = "Optional lifetime in seconds (10 to 1800, default 300) before the in-memory secret expires."
+type = "integer"
+minimum = 10
+maximum = 1800
+
+[parameters.properties.one_shot]
+description = "Whether the secret is wiped from memory immediately after the next tool call uses it (default true)."
+type = "boolean"
+
+[parameters.properties.to]
+description = "Optional name of an account of the project. Omit to ask whoever gave you your work."
+type = "string"
+minLength = 1

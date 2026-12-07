@@ -21,10 +21,12 @@ defmodule Omunculus.Store.Actions.Requests do
   alias Omunculus.Tool.Invoke
 
   @scopes ~w(agent depth stage workspace)
+  @secret_name_pattern ~r/^[A-Z][A-Z0-9_]{0,63}$/
 
   def request(conn, body, ctx) do
     with :ok <- Helpers.ensure_text(:request, body, "reason"),
          {:ok, options} <- options(body["options"]),
+         {:ok, extra} <- secret_input_extra(body["secret_input"]),
          {:ok, run} <- fetch_run(conn, ctx.run_id),
          :ok <- ensure_actor_run(run, ctx),
          :ok <- not_asked_again(:request, conn, run, ctx, body["reason"]),
@@ -44,7 +46,8 @@ defmodule Omunculus.Store.Actions.Requests do
         options,
         arbiter,
         arbiter_work_id,
-        not waiting_on_children?(work)
+        not waiting_on_children?(work),
+        extra
       )
     else
       {:held, event} -> {:ok, event}
@@ -540,6 +543,50 @@ defmodule Omunculus.Store.Actions.Requests do
   end
 
   defp options(_raw), do: {:error, {:request, {:invalid, :options}}}
+
+  defp secret_input_extra(nil), do: {:ok, %{}}
+
+  defp secret_input_extra(raw) when is_map(raw) do
+    with name when is_binary(name) <- raw["name"],
+         true <- Regex.match?(@secret_name_pattern, name),
+         {:ok, label} <- sanitize_secret_label(raw["label"], name),
+         {:ok, one_shot} <- sanitize_secret_one_shot(raw["one_shot"]),
+         {:ok, ttl_seconds} <- sanitize_secret_ttl(raw["ttl_seconds"]) do
+      {:ok,
+       %{
+         "secret_input" => %{
+           "name" => name,
+           "label" => label,
+           "one_shot" => one_shot,
+           "ttl_seconds" => ttl_seconds
+         }
+       }}
+    else
+      _invalid -> {:error, {:request, {:invalid, :secret_input}}}
+    end
+  end
+
+  defp secret_input_extra(_raw), do: {:error, {:request, {:invalid, :secret_input}}}
+
+  defp sanitize_secret_label(nil, default), do: {:ok, default}
+
+  defp sanitize_secret_label(label, default) when is_binary(label) do
+    trimmed = String.trim(label)
+    if trimmed == "", do: {:ok, default}, else: {:ok, trimmed}
+  end
+
+  defp sanitize_secret_label(_label, _default), do: :error
+
+  defp sanitize_secret_one_shot(nil), do: {:ok, true}
+  defp sanitize_secret_one_shot(value) when is_boolean(value), do: {:ok, value}
+  defp sanitize_secret_one_shot(_value), do: :error
+
+  defp sanitize_secret_ttl(nil), do: {:ok, 300}
+
+  defp sanitize_secret_ttl(ttl) when is_integer(ttl) and ttl >= 10 and ttl <= 1800,
+    do: {:ok, ttl}
+
+  defp sanitize_secret_ttl(_ttl), do: :error
 
   defp option_calls(name, calls) when is_binary(name) and name != "" do
     with {:ok, steps} <- Invoke.chain_steps(calls) do

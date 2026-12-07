@@ -16,6 +16,7 @@ defmodule Omunculus.Tools.Bash do
   workspace is read-only there.
   """
 
+  alias Omunculus.Execution
   alias Omunculus.Execution.{Command, Policy}
   alias Omunculus.Id
   alias Omunculus.Tool.Resident
@@ -37,11 +38,17 @@ defmodule Omunculus.Tools.Bash do
   """
 
   @spec run(map, Policy.t()) :: map
-  def run(%{args: args, view: view}, %Policy{} = policy) do
+  def run(%{args: args, view: view} = input, %Policy{} = policy) do
+    ephemeral = Map.get(input, :ephemeral_secrets, %{})
+
     with nil <- Args.missing(args, ~w(command)),
          {:ok, workdir} <- workdir(policy, args["workdir"]),
          {:ok, timeout_ms} <- timeout(policy, view, args["timeout_ms"]) do
-      exec(policy, args["command"], workdir, timeout_ms)
+      if is_map(ephemeral) and map_size(ephemeral) > 0 do
+        exec_ephemeral(policy, args["command"], workdir, timeout_ms, ephemeral)
+      else
+        exec(policy, args["command"], workdir, timeout_ms)
+      end
     else
       {:error, message} -> Out.fail(message)
       message -> Out.fail(message)
@@ -69,6 +76,49 @@ defmodule Omunculus.Tools.Bash do
   end
 
   defp timeout(_policy, _view, _ms), do: {:error, "timeout_ms must be a positive integer"}
+
+  defp exec_ephemeral(policy, source, workdir, timeout_ms, ephemeral) do
+    run_policy = %{policy | limits: %{policy.limits | timeout_ms: timeout_ms}}
+
+    with {:ok, cmd} <-
+           Command.new("/usr/bin/sh", ["-c", source],
+             cwd: workdir || policy.workspace.root,
+             secrets: ephemeral,
+             home: ".home-shell"
+           ) do
+      case Execution.run(cmd, run_policy) do
+        {:ok, %{stdout: stdout, stderr: stderr}} ->
+          {output, truncated} = truncate_output(stdout <> stderr, policy.limits.max_output_bytes)
+
+          Out.ok(
+            output <> truncated <> refused_write(policy, output) <> closed_network(policy, output)
+          )
+
+        {:error, {:exit, status, stdout, stderr}} ->
+          {output, truncated} = truncate_output(stdout <> stderr, policy.limits.max_output_bytes)
+
+          Out.fail(
+            output <>
+              truncated <>
+              "\n(exit #{status})" <> read_only(policy) <> closed_network(policy, output)
+          )
+
+        {:error, :timeout} ->
+          Out.fail("\n" <> Out.command_timed_out(timeout_ms, true))
+
+        {:error, reason} ->
+          Out.fail("execution failed: #{inspect(reason)}")
+      end
+    else
+      {:error, reason} -> Out.fail("execution failed: #{inspect(reason)}")
+    end
+  end
+
+  defp truncate_output(data, limit) when byte_size(data) > limit do
+    {binary_part(data, 0, limit), "\n" <> Out.output_truncated(limit)}
+  end
+
+  defp truncate_output(data, _limit), do: {data, ""}
 
   defp exec(%Policy{scratch: scratch}, _source, _workdir, _timeout_ms)
        when not is_binary(scratch),
