@@ -4,6 +4,7 @@ import Quickshell
 import "kit/client"
 import "kit/client/Chat.js" as Chat
 import "kit/client/Mailbox.js" as Mailbox
+import "kit/client/Requests.js" as Requests
 import "kit/client/Sidebar.js" as Sidebar
 import "kit/client/Time.js" as Time
 import "kit/client/Tree.js" as Tree
@@ -37,6 +38,75 @@ Singleton {
   }
   // The project client, for what the kit asks one of.
   readonly property Project client: connection
+  // Cross-project analytics and worktree conflict resolution clients.
+  AnalyticsClient {
+    id: analyticsClientItem
+    http: connection.http
+  }
+  ConflictsClient {
+    id: conflictsClientItem
+    http: connection.http
+  }
+  property alias analyticsClient: analyticsClientItem
+  property alias conflictsClient: conflictsClientItem
+
+  // Active top-level workspace section:
+  // "chat" | "approvals" | "artifacts" | "jobs" | "analytics" | "settings" | "conflicts"
+  property string activeSection: "chat"
+  // Work id currently loaded in ConflictResolverView.
+  property string conflictWorkId: ""
+  // Request id to highlight when jumping to ApprovalsView from the palette.
+  property string pendingApprovalId: ""
+  // Project id -> true when the user dismissed OnboardingView for that empty project.
+  property var onboardingDismissed: ({})
+
+  signal paletteRequested()
+  function requestPalette() { paletteRequested() }
+
+  function isOnboardingDismissed(projectId) {
+    return !!onboardingDismissed[projectId || project]
+  }
+
+  function dismissOnboarding(projectId) {
+    const key = projectId || project
+    if (!key)
+      return
+    onboardingDismissed = Object.assign({}, onboardingDismissed, { [key]: true })
+  }
+
+  function navigate(section) {
+    const valid = ["chat", "approvals", "artifacts", "jobs", "analytics", "settings", "conflicts"]
+    const target = valid.indexOf(section) >= 0 ? section : "chat"
+    activeSection = target
+    if (target === "analytics") {
+      const endpoint = socket !== "" ? socket : connection.socket
+      if (endpoint !== "") {
+        analyticsClientItem.refresh(endpoint)
+        if (project !== "")
+          analyticsClientItem.fetchProjectResources(endpoint, project)
+      }
+    } else if (target === "jobs") {
+      if (project !== "")
+        talk.jobs.load()
+    } else if (target === "approvals") {
+      for (const placeObj of listing.boardProjects)
+        listing.loadProjectRequests(placeObj)
+    }
+  }
+
+  function openConflicts(workId, projectId) {
+    const targetProject = projectId !== undefined && projectId !== null && String(projectId) !== "" ? String(projectId) : project
+    const targetWork = String(workId || "")
+    if (targetProject !== "" && targetProject !== project)
+      pick(targetProject)
+    conflictWorkId = targetWork
+    activeSection = "conflicts"
+    const placeObj = listing.boardProjects.find(each => each.id === targetProject)
+    const endpoint = (placeObj && placeObj.socket) || socket || connection.socket
+    if (endpoint !== "" && targetProject !== "" && targetWork !== "")
+      conflictsClientItem.inspect(endpoint, targetProject, targetWork)
+  }
+
   // Who the window acts as, and whether the server answers.
   readonly property var me: connection.identity
   readonly property bool connected: connection.connected
@@ -265,6 +335,7 @@ Singleton {
   property bool jobFormPending: false
   property int jobFormTick: 0
   function openJobForm(message) {
+    activeSection = "chat"
     jobFormMessage = message || ""
     jobFormPending = true
     jobFormTick += 1
@@ -351,8 +422,244 @@ Singleton {
     onTriggered: root.loadProjectSpend()
   }
 
+  // Cross-project human approval requests (pending and resolved), deduplicated
+  // per project and excluding requests gathered under another request's origins.
+  readonly property var approvalRequests: {
+    const items = []
+    const projects = listing.boardProjects || []
+    const seenProjects = {}
+    for (let i = 0; i < projects.length; i++) {
+      const placeObj = projects[i]
+      if (!placeObj || !placeObj.id)
+        continue
+      const pid = placeObj.id
+      seenProjects[pid] = true
+      let list = (listing.boardProjectRequests[pid] || []).slice()
+      if (pid === project && talk.loaded) {
+        const known = new Set(talk.requests.map(req => req.id))
+        list = list.filter(req => !known.has(req.id)).concat(talk.requests)
+      }
+      const hidden = Requests.contained(list)
+      const works = listing.boardWorks[pid] || []
+      for (let j = 0; j < list.length; j++) {
+        const req = list[j]
+        if (!req || !req.id || hidden.has(req.id))
+          continue
+        const isHuman = me ? Requests.forYou(req, me) : Requests.human(req.arbiter)
+        if (!isHuman)
+          continue
+        const workObj = req.work_id ? (works.find(w => w.id === req.work_id) || null) : null
+        items.push({
+          id: req.id,
+          projectId: pid,
+          socket: placeObj.socket || "",
+          request: req,
+          work: workObj,
+          pending: Requests.pending(req),
+          requester: Requests.asker(req),
+          reason: Requests.question(req, false),
+          shape: Requests.shape(req),
+          shapeText: Requests.mark(req).text,
+          shapeIcon: Requests.mark(req).icon,
+          createdAt: req.created_at || ""
+        })
+      }
+    }
+    items.sort((a, b) => {
+      if (a.pending !== b.pending)
+        return a.pending ? -1 : 1
+      return String(b.createdAt).localeCompare(String(a.createdAt))
+    })
+    return items
+  }
+
+  // Count of pending human requests waiting across all registry projects.
+  readonly property int pendingApprovalsCount: {
+    let total = 0
+    for (let i = 0; i < approvalRequests.length; i++) {
+      if (approvalRequests[i].pending)
+        total += 1
+    }
+    return total
+  }
+
+  // Indexed items for CommandPalette: sections, projects, pending approvals,
+  // and quick workflow/schedule actions.
+  function paletteItems() {
+    const out = []
+    out.push({
+      id: "section:chat",
+      group: "Sections",
+      title: "Project Chat",
+      subtitle: project !== "" ? "Open conversation for " + project : "Conversation & work tree",
+      badge: activeSection === "chat" ? "ACTIVE" : "",
+      shortcut: "",
+      icon: "send",
+      kind: "section",
+      section: "chat"
+    })
+    out.push({
+      id: "section:approvals",
+      group: "Sections",
+      title: "Approvals Queue",
+      subtitle: "Review pending human requests across all projects",
+      badge: pendingApprovalsCount > 0 ? String(pendingApprovalsCount) : "",
+      shortcut: "",
+      icon: "approvals",
+      kind: "section",
+      section: "approvals"
+    })
+    out.push({
+      id: "section:artifacts",
+      group: "Sections",
+      title: "Artifacts",
+      subtitle: "Browse project files and generated outputs",
+      badge: activeSection === "artifacts" ? "ACTIVE" : "",
+      shortcut: "",
+      icon: "artifacts",
+      kind: "section",
+      section: "artifacts"
+    })
+    out.push({
+      id: "section:jobs",
+      group: "Sections",
+      title: "Scheduled Jobs",
+      subtitle: "Inspect and manage recurring project schedules",
+      badge: activeSection === "jobs" ? "ACTIVE" : "",
+      shortcut: "",
+      icon: "jobs",
+      kind: "section",
+      section: "jobs"
+    })
+    out.push({
+      id: "section:analytics",
+      group: "Sections",
+      title: "Analytics",
+      subtitle: "Cross-project usage, spend, models and resources",
+      badge: activeSection === "analytics" ? "ACTIVE" : "",
+      shortcut: "",
+      icon: "analytics",
+      kind: "section",
+      section: "analytics"
+    })
+    out.push({
+      id: "section:settings",
+      group: "Sections",
+      title: "Settings",
+      subtitle: "Workspace, agents, providers and preferences",
+      badge: activeSection === "settings" ? "ACTIVE" : "",
+      shortcut: "",
+      icon: "settings",
+      kind: "section",
+      section: "settings"
+    })
+    if (conflictWorkId !== "") {
+      out.push({
+        id: "section:conflicts",
+        group: "Sections",
+        title: "Conflict Resolver",
+        subtitle: "Resolve merge conflicts for " + conflictWorkId,
+        badge: "CONFLICT",
+        shortcut: "",
+        icon: "conflict",
+        kind: "section",
+        section: "conflicts"
+      })
+    }
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i]
+      out.push({
+        id: "project:" + entry.id,
+        group: "Projects",
+        title: entry.id,
+        subtitle: entry.line || entry.group,
+        badge: entry.id === project ? "OPEN" : (entry.group === "needs-you" ? "NEEDS YOU" : ""),
+        shortcut: "",
+        icon: "folder",
+        kind: "project",
+        projectId: entry.id
+      })
+    }
+
+    for (let i = 0; i < approvalRequests.length; i++) {
+      const item = approvalRequests[i]
+      if (!item.pending)
+        continue
+      out.push({
+        id: "approval:" + item.projectId + ":" + item.id,
+        group: "Approvals",
+        title: item.reason !== "" ? item.reason : "Pending approval request",
+        subtitle: item.projectId + Theme.type.meta.separator + item.requester,
+        badge: item.shapeText,
+        shortcut: "",
+        icon: item.shapeIcon || "approvals",
+        kind: "approval",
+        projectId: item.projectId,
+        requestId: item.id
+      })
+    }
+
+    out.push({
+      id: "action:delivery",
+      group: "Actions",
+      title: "/delivery",
+      subtitle: "Plan, implement, and verify a feature delivery",
+      badge: "WORKFLOW",
+      shortcut: "",
+      icon: "workflow",
+      kind: "prompt",
+      prompt: "/delivery "
+    })
+    out.push({
+      id: "action:fix",
+      group: "Actions",
+      title: "/fix",
+      subtitle: "Investigate a defect and apply a verified fix",
+      badge: "WORKFLOW",
+      shortcut: "",
+      icon: "tools",
+      kind: "prompt",
+      prompt: "/fix "
+    })
+    out.push({
+      id: "action:job",
+      group: "Actions",
+      title: "/job",
+      subtitle: "Schedule a recurring job in the active project",
+      badge: "SCHEDULE",
+      shortcut: "",
+      icon: "clock",
+      kind: "job"
+    })
+    out.push({
+      id: "action:new-project",
+      group: "Actions",
+      title: "New Project",
+      subtitle: "Register a project workspace with the server",
+      badge: "",
+      shortcut: "",
+      icon: "plus",
+      kind: "new-project"
+    })
+    if (project !== "" && canWrite && chatKnown) {
+      out.push({
+        id: "action:new-chat",
+        group: "Actions",
+        title: "New Chat",
+        subtitle: "Start an additional conversation in " + project,
+        badge: "",
+        shortcut: "",
+        icon: "plus",
+        kind: "new-chat"
+      })
+    }
+    return out
+  }
+
   // Picks the project `id`: marks it read and reads what it lets them write.
   function pick(id) {
+    activeSection = "chat"
     project = id
     markProjectRead(id)
     loadCapabilities(id)
@@ -360,7 +667,12 @@ Singleton {
   }
 
   // Back to the projects, on a phone.
-  function leave() { project = "" }
+  function leave() {
+    if (activeSection !== "chat")
+      activeSection = "chat"
+    else
+      project = ""
+  }
 
   // Puts the work `id` in focus, or lets go when it already is.
   function focusWork(id) { focusId = Tree.select(focusId, id) }

@@ -3,12 +3,10 @@ import QtQuick
 import QtQuick.Layouts
 import "kit/ui"
 
-// Sidebar is the projects, top to bottom: the app's name and the fold, NEW
-// PROJECT, the search by name, the projects in their groups, PROJECT SETUP, and
-// who you are and whether the server answers. Folded, it is one mark per project:
-// its first letters, a dot when it needs you or works, the one open filled. A
-// project still being read waits in a group of its own until its group is
-// known.
+// Sidebar is the Obsidian left navigation rail: workspace sections at top
+// (Project Chat, Approvals with pending badge, Artifacts, Scheduled Jobs,
+// Analytics), projects grouped by attention under PROJECTS, Settings at the
+// bottom, and the account footer. Folded, it collapses to compact marks.
 Rectangle {
   id: sidebar
 
@@ -19,9 +17,17 @@ Rectangle {
     : !Omunculus.registry.watching ? "Reading the projects…"
     : Omunculus.query !== "" ? "No project is named like that" : "No projects yet"
 
+  readonly property var navItems: [
+    { key: "chat", label: "Project Chat", icon: "send" },
+    { key: "approvals", label: "Approvals", icon: "approvals" },
+    { key: "artifacts", label: "Artifacts", icon: "artifacts" },
+    { key: "jobs", label: "Scheduled Jobs", icon: "jobs" },
+    { key: "analytics", label: "Analytics", icon: "analytics" }
+  ]
+
   signal newProject()
 
-  color: Theme.background
+  color: Theme.rail
 
   function search() {
     if (strip)
@@ -29,10 +35,91 @@ Rectangle {
     Qt.callLater(() => searchBox.forceActiveFocus())
   }
 
+  component NavRow: Rectangle {
+    id: navRow
+
+    property string sectionKey: ""
+    property string labelText: ""
+    property string iconName: ""
+    property int badgeCount: 0
+    readonly property bool active: Omunculus.activeSection === sectionKey
+    readonly property bool hovered: navPointer.containsMouse
+
+    signal activated()
+
+    Layout.fillWidth: true
+    Layout.leftMargin: Theme.space.tight
+    Layout.rightMargin: Theme.space.tight
+    implicitHeight: Theme.size.controlDense
+    radius: Theme.radius.ctrl
+    color: active ? Theme.active : hovered ? Theme.surface : "transparent"
+    border.color: active ? Theme.rim : "transparent"
+    border.width: 1
+    activeFocusOnTab: true
+    Keys.onReturnPressed: navRow.activated()
+    Keys.onSpacePressed: navRow.activated()
+
+    Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 100 } }
+
+    RowLayout {
+      anchors {
+        fill: parent
+        leftMargin: Theme.space.gap
+        rightMargin: Theme.space.gap
+      }
+      spacing: Theme.space.gap
+
+      Icon {
+        name: navRow.iconName
+        size: 13
+        color: navRow.active ? Theme.primary : (navRow.badgeCount > 0 ? Theme.primary : Theme.dim)
+      }
+
+      Label {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        text: navRow.labelText
+        color: navRow.active ? Theme.foreground : (navRow.hovered ? Theme.foreground : Theme.dim)
+        font.pixelSize: Theme.type.body.size
+        font.bold: navRow.active || navRow.badgeCount > 0
+        elide: Text.ElideRight
+      }
+
+      Rectangle {
+        visible: navRow.badgeCount > 0
+        implicitWidth: Math.max(Theme.size.mark, badgeLabel.implicitWidth + Theme.space.tight)
+        implicitHeight: Theme.size.mark
+        radius: Theme.radius.tag
+        color: Qt.alpha(Theme.primary, 0.16)
+        border.color: Qt.alpha(Theme.primary, 0.45)
+        border.width: 1
+
+        Label {
+          id: badgeLabel
+          anchors.centerIn: parent
+          text: String(navRow.badgeCount)
+          color: Theme.primary
+          font.pixelSize: Theme.type.header.size
+          font.bold: true
+        }
+      }
+    }
+
+    FocusRing {}
+
+    MouseArea {
+      id: navPointer
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onClicked: navRow.activated()
+    }
+  }
+
   ColumnLayout {
     anchors { fill: parent; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
     visible: !sidebar.strip
-    spacing: Theme.space.gap
+    spacing: Theme.space.tight
 
     RowLayout {
       Layout.fillWidth: true
@@ -51,11 +138,61 @@ Rectangle {
         visible: !Omunculus.phone
         name: "chevron-left"
         quiet: true
-        tip: "fold the projects  ctrl+b"
+        tip: "fold the sidebar  ctrl+b"
         onClicked: Omunculus.sidebarFolded = true
       }
     }
-    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
+
+    // Top Workspace Navigation
+    ColumnLayout {
+      Layout.fillWidth: true
+      Layout.topMargin: Theme.space.line
+      spacing: Theme.space.row
+
+      Repeater {
+        model: sidebar.navItems
+        delegate: NavRow {
+          required property var modelData
+          sectionKey: modelData.key
+          labelText: modelData.label
+          iconName: modelData.icon
+          badgeCount: modelData.key === "approvals" ? Omunculus.pendingApprovalsCount : 0
+          onActivated: Omunculus.navigate(modelData.key)
+        }
+      }
+    }
+
+    Rectangle {
+      Layout.fillWidth: true
+      Layout.topMargin: Theme.space.line
+      height: 1
+      color: Theme.rim
+    }
+
+    // PROJECTS section heading
+    RowLayout {
+      Layout.fillWidth: true
+      Layout.leftMargin: Theme.space.inset
+      Layout.rightMargin: Theme.space.inset
+      Layout.topMargin: Theme.space.line
+      spacing: Theme.space.tight
+
+      Label {
+        Layout.fillWidth: true
+        text: "PROJECTS"
+        color: Theme.faint
+        font.pixelSize: Theme.type.section.size
+        font.letterSpacing: Theme.type.section.tracking
+        font.bold: true
+      }
+
+      Label {
+        text: String(Omunculus.entries.length)
+        color: Theme.faint
+        font.pixelSize: Theme.type.section.size
+      }
+    }
 
     FilterBox {
       id: searchBox
@@ -130,19 +267,31 @@ Rectangle {
       }
     }
 
-    Chip {
-      tonal: true
-      Layout.leftMargin: Theme.space.inset
-      Layout.rightMargin: Theme.space.inset
-      Layout.alignment: Qt.AlignLeft
-      text: "PROJECT SETUP"
-      icon: "info"
-      tip: "the project's setup, read-only"
-      reason: Omunculus.project === "" ? "pick a project first" : ""
-      onClicked: Omunculus.openSettings()
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
+
+    RowLayout {
+      Layout.fillWidth: true
+      Layout.rightMargin: Theme.space.tight
+      spacing: Theme.space.line
+
+      NavRow {
+        Layout.fillWidth: true
+        sectionKey: "settings"
+        labelText: "Settings"
+        iconName: "settings"
+        onActivated: Omunculus.navigate("settings")
+      }
+
+      IconButton {
+        name: "info"
+        quiet: true
+        tip: "project setup, read-only"
+        reason: Omunculus.project === "" ? "pick a project first" : ""
+        onClicked: Omunculus.openSettings()
+      }
     }
 
-    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
     Account {
       Layout.fillWidth: true
       Layout.leftMargin: Theme.space.inset
@@ -150,16 +299,16 @@ Rectangle {
     }
   }
 
-  // Folded: a mark per project.
+  // Folded: workspace icons and one mark per project.
   ColumnLayout {
     anchors { fill: parent; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
     visible: sidebar.strip
-    spacing: Theme.space.gap
+    spacing: Theme.space.tight
 
     IconButton {
       Layout.alignment: Qt.AlignHCenter
       name: "chevron-right"
-      tip: "unfold the projects  ctrl+b"
+      tip: "unfold the sidebar  ctrl+b"
       onClicked: Omunculus.sidebarFolded = false
     }
     IconButton {
@@ -175,12 +324,32 @@ Rectangle {
       tip: "search projects  /"
       onClicked: sidebar.search()
     }
-    IconButton {
-      Layout.alignment: Qt.AlignHCenter
-      name: "info"
-      tip: "project setup"
-      reason: Omunculus.project === "" ? "pick a project first" : ""
-      onClicked: Omunculus.openSettings()
+    Rectangle {
+      Layout.fillWidth: true
+      Layout.leftMargin: Theme.space.gap
+      Layout.rightMargin: Theme.space.gap
+      height: 1
+      color: Theme.rim
+    }
+    Repeater {
+      model: sidebar.navItems
+      delegate: IconButton {
+        required property var modelData
+        Layout.alignment: Qt.AlignHCenter
+        name: modelData.icon
+        quiet: Omunculus.activeSection !== modelData.key
+        tip: modelData.key === "approvals" && Omunculus.pendingApprovalsCount > 0
+          ? modelData.label + " (" + Omunculus.pendingApprovalsCount + ")"
+          : modelData.label
+        onClicked: Omunculus.navigate(modelData.key)
+      }
+    }
+    Rectangle {
+      Layout.fillWidth: true
+      Layout.leftMargin: Theme.space.gap
+      Layout.rightMargin: Theme.space.gap
+      height: 1
+      color: Theme.rim
     }
     ScrollPage {
       id: marksPage
@@ -202,9 +371,9 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             width: Theme.size.control
             height: Theme.size.control
-            radius: Theme.space.row
-            color: selected ? Theme.highlight : markPointer.containsMouse ? Qt.alpha(Theme.foreground, 0.04) : "transparent"
-            border.color: "transparent"
+            radius: Theme.radius.ctrl
+            color: selected ? Theme.active : markPointer.containsMouse ? Theme.surface : "transparent"
+            border.color: selected ? Theme.rim : "transparent"
             activeFocusOnTab: true
             Keys.onReturnPressed: Omunculus.pick(modelData.id)
             Keys.onSpacePressed: Omunculus.pick(modelData.id)
@@ -228,6 +397,13 @@ Rectangle {
           }
         }
       }
+    }
+    IconButton {
+      Layout.alignment: Qt.AlignHCenter
+      name: "settings"
+      quiet: Omunculus.activeSection !== "settings"
+      tip: "Settings"
+      onClicked: Omunculus.navigate("settings")
     }
     Account {
       Layout.alignment: Qt.AlignHCenter
