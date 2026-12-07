@@ -375,6 +375,28 @@ Also called by a model.
 | `support` | number | no | The share of the done works a rule must be kept in to be reported; gives the rules with confidence. |
 | `workflow` | string | no | Only the works of this workflow. |
 
+### `omunculus project_dispatch`
+
+```text
+omunculus project_dispatch <action> --project <project> [--agent <agent>] [--conversation_id <conversation_id>] [--message <message>] [--node <node>] [--server_config <server_config>] [--subject <subject>] [--wait_ms <wait_ms>]
+```
+
+Routes prompts from a central agent to depth-0 agents of other registered projects while preserving store, sandbox, and memory isolation. Refuses self-dispatch to the caller's own project. action send delivers a message to the target project (local or remote node) and optionally waits up to 15000ms. action status returns a bounded summary of runs, works, pending requests, and the latest assistant reply.
+
+Also called by a model.
+
+| Argument | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | Operation to perform: send or status. |
+| `project` | string | yes | Target registered project id. |
+| `agent` | string | no | send: optional target depth-0 agent name (defaults to the target project's default_agent). |
+| `conversation_id` | string | no | Optional target conversation id; when omitted, reuses the primary conversation or creates one on send. |
+| `message` | string | no | send: prompt text to deliver to the target project's depth-0 agent. |
+| `node` | string | no | Optional remote peer node id from server.toml [[nodes]]. |
+| `server_config` | string | no | Optional path to server.toml; defaults to OMUNCULUS_SERVER_CONFIG or $XDG_CONFIG_HOME/omunculus/server.toml. |
+| `subject` | string | no | send: optional one-line subject for the message. |
+| `wait_ms` | integer | no | send: optional bounded wait in milliseconds (0..15000, default 0) for run completion. |
+
 ### `omunculus prompt`
 
 ```text
@@ -451,6 +473,28 @@ Delivers the message and opens the first run: of the work work_id names, else of
 | `subject` | string | no | The message's subject, one line, kept apart from its text. |
 | `work_id` | string | no | The work the message is for. |
 
+### `omunculus server_project`
+
+```text
+omunculus server_project <action> [--config_path <config_path>] [--git_init true] [--git_remote <git_remote>] [--id <id>] [--owner <owner>] [--path <path>] [--preset <preset>] [--server_config <server_config>]
+```
+
+Manages full Omunculus projects registered in server.toml and the running server. action list returns JSON listing registered local projects (id, config_path, workspace_root, running, default_agent) and configured remote nodes. action create scaffolds a new standalone project from a bundled preset with [access] bootstrapped and registers it in the server. action register validates and registers an existing omunculus.toml.
+
+Also called by a model.
+
+| Argument | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | Operation to perform: list, create, or register. |
+| `config_path` | string | no | register: path to an existing omunculus.toml to register. |
+| `git_init` | boolean | no | create: whether to initialize a git repository when none exists (defaults to true). |
+| `git_remote` | string | no | create: optional remote URL to configure as origin. |
+| `id` | string | no | create or register: project identifier matching ^[a-z0-9][a-z0-9_-]*$. |
+| `owner` | string | no | create: optional local principal name granted admin access alongside the current user. |
+| `path` | string | no | create: directory path where the new project is scaffolded. |
+| `preset` | string | no | create: bundled preset name (defaults to standard). |
+| `server_config` | string | no | Optional path to server.toml; defaults to OMUNCULUS_SERVER_CONFIG or $XDG_CONFIG_HOME/omunculus/server.toml. |
+
 ### `omunculus setup`
 
 ```text
@@ -460,6 +504,23 @@ omunculus setup
 Prepares the user's side of an installed omunculus. It writes server.toml under $XDG_CONFIG_HOME/omunculus, or ~/.config/omunculus, when the file is missing, with its `[server]` values printed, then runs `systemctl --user enable --now omunculus`, and prints how to start a project. A file that exists is kept and said so; running it again changes nothing that exists. It runs without a config.
 
 Runs without a project config.
+
+### `omunculus ssh_key`
+
+```text
+omunculus ssh_key <action> [--comment <comment>] [--name <name>] [--ssh_dir <ssh_dir>]
+```
+
+Safe SSH key helper that never reads or returns private key contents. action list lists *.pub public keys and fingerprints in ssh_dir (default ~/.ssh). action generate creates a new Ed25519 keypair (0600 private, 0644 public) without overwriting existing keys and returns only the public key and fingerprint.
+
+Also called by a model.
+
+| Argument | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | Operation to perform: list or generate. |
+| `comment` | string | no | generate: optional key comment (defaults to omunculus-central). |
+| `name` | string | no | generate: key filename matching ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$ (for example id_ed25519_work). |
+| `ssh_dir` | string | no | Optional SSH directory path (defaults to ~/.ssh). |
 
 ### `omunculus tools`
 

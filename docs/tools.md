@@ -580,6 +580,37 @@ work to it by naming it as the `workspace` of the work it opens with
 `work` ([Creating works](#creating-works)), or of a `delegate`.
 `project` is in no group: list it in an agent's tools.
 
+## Server projects and cross-project dispatch
+
+Two ungrouped builtin tools (`triggers = ["model", "cli"]`) operate at the
+server registry level (`server.toml` and live `Omunculus.Server`), distinct
+from workspace-level `project`:
+
+- `server_project` administers registered standalone projects. Optional
+  `server_config` overrides `OMUNCULUS_SERVER_CONFIG` or
+  `$XDG_CONFIG_HOME/omunculus/server.toml`.
+  - `action = "list"` returns JSON listing registered local projects (`id`,
+    `config_path`, `workspace_root`, `running`, `default_agent`) and configured
+    remote `[[nodes]]`.
+  - `action = "create"` scaffolds a new project directory at `path` from a
+    bundled `preset` (default `"standard"`), initializes git when `git_init` is
+    true (default `true`, optional `git_remote`), writes `[access]` and
+    bootstraps local admin access (plus optional `owner`), and registers
+    `[projects.<id>]` in `server.toml` and the running server.
+  - `action = "register"` validates and registers an existing `omunculus.toml`
+    by `id` and `config_path`.
+- `project_dispatch` routes prompts from a central agent to depth-0 agents of
+  other registered projects while keeping each project's SQLite store, sandbox,
+  memory, and policy isolated; self-dispatch to the caller's own project is
+  refused. Optional `node` targets a remote peer server from `server.toml`
+  `[[nodes]]`, and optional `server_config` overrides the registry path.
+  - `action = "send"` delivers `message` to `project` (optional `agent`
+    defaulting to the target's `default_agent`, optional `conversation_id`,
+    `subject`, and bounded `wait_ms` from `0` to `15000`, default `0`).
+  - `action = "status"` returns a bounded summary of runs, works, pending
+    requests, and the latest assistant reply for `project` (and optional
+    `conversation_id`).
+
 ## Handing control away
 
 Every model tool that hands the work to someone else carries a `report`
@@ -687,6 +718,47 @@ origins must be pending, addressed to the caller and in one conversation.
 The new request keeps immutable origin links and original effect targets.
 Its reply either answers named origins transactionally or resumes the
 intermediary for distribution, including while its work waits on children.
+
+## Ephemeral secrets
+
+`request_secret` (`triggers = ["model"]`, group `sequence`, `chains = ["end"]`,
+`then = ["end"]`) asks for a confidential value without letting it enter
+plaintext chat history, SQLite, logs, or model context. It emits a `request`
+carrying `secret_input` metadata with options `provide` and `deny`, then ends
+the run until the request is answered.
+
+| Argument | Meaning |
+| --- | --- |
+| `name` | Required uppercase identifier matching `^[A-Z][A-Z0-9_]{0,63}$` (for example `SSH_PASSPHRASE` or `DEPLOY_TOKEN`). |
+| `reason` | Required explanation of why the secret is needed and which tool or command will use it. |
+| `label` | Optional short label shown in the prompt (defaults to `name`). |
+| `ttl_seconds` | Optional in-memory lifetime in seconds (`10` to `1800`, default `300`). |
+| `one_shot` | Optional boolean (`true` by default): wipes the secret from memory immediately after the next tool call uses it. |
+| `to` | Optional `[accounts]` name; omit to ask whoever gave the agent its work. |
+
+When answered through
+[`POST /requests/{request_id}/secret`](server.md#contract) (or the chat app's
+masked prompt), the secret is kept strictly in RAM in
+`Omunculus.EphemeralSecrets` and scoped to the project's work or conversation.
+The next `bash`, `command`, or MCP tool call in that scope receives the secret
+as both `<NAME>` and `OMUNCULUS_SECRET_<NAME>` — mounted read-only at
+`/run/secrets/<NAME>` (`$<NAME>_FILE`) and
+`/run/secrets/OMUNCULUS_SECRET_<NAME>` (`$OMUNCULUS_SECRET_<NAME>_FILE`) — and
+any occurrence in outputs, emits, or errors is masked as `***` via
+`Secrets.mask/2`. One-shot secrets are wiped as soon as that tool call finishes;
+non-one-shot secrets expire automatically at `ttl_seconds`.
+
+## SSH keys
+
+`ssh_key` (`triggers = ["model", "cli"]`, ungrouped) manages SSH keys under
+`ssh_dir` (default `~/.ssh`) without ever reading or returning private key
+contents:
+
+- `action = "list"` lists `*.pub` public keys and their fingerprints.
+- `action = "generate"` creates a new Ed25519 keypair (`0600` private key,
+  `0644` public key) named `name` (matching `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`,
+  optional `comment` defaulting to `"omunculus-central"`), refuses to overwrite
+  an existing key, and returns only the public key and fingerprint.
 
 ## What the model calls
 
@@ -830,11 +902,13 @@ like the rest.
 
 ## Shell
 
-`bash` (shipped by the `codex-like` preset) runs a command as an `sh`
+`bash` (shipped by the `codex-like` preset and included in `central`) runs a command as an `sh`
 script in the run's shell: one `sh` in the run's sandbox, started by the
 first call and kept by the same mechanism as `keep_alive_ms`
 ([Tools](#tools)), with no idle end: it lives until the run's process
-ends. The calls of a run share the shell's directory, variables, functions
+ends. When an ephemeral secret from `request_secret` is active for the run's
+scope, `bash` executes that command in a one-shot sandbox receiving the
+`/run/secrets/*` files rather than the resident shell. The calls of a run share the shell's directory, variables, functions
 and background jobs, and the sandbox is built once. A call may name a
 `workdir`, relative to the workspace root, to change to first. Its stdin is
 closed. Stdout and stderr come back together, in the order written, up to
@@ -1035,7 +1109,7 @@ config and writes the `.omupack` of a folder
 fs.read   = read, ls, grep, find
 fs.write  = write, edit, patch
 store     = comment, request_access, reply, grant, notify, read_work
-sequence  = work, delegate, continue, break, wait, end, done, cancel, ask, escalate, forward, reopen, retire
+sequence  = work, delegate, continue, break, wait, end, done, cancel, ask, escalate, forward, reopen, retire, request_secret
 catalog   = tool_search
 memory    = remember, recall, forget, nap, zoom, history_search
 skills    = skill, and every skill.<name> of [skills] paths
@@ -1047,8 +1121,9 @@ artifacts = put_artifact, get_artifact, list_artifacts
 web       = web_search
 ```
 
-`directory` and `workspaces` exist as folders and are not in `fs.read`.
-`preset` is CLI-only
+`directory`, `workspaces`, `project`, `server_project`, `project_dispatch`, and
+`ssh_key` exist as folders and are in no group: list them explicitly in an
+agent's `tools`. `preset` is CLI-only
 and `config = false`. A group name in an agent's `tools` list expands to
 those names at ceiling mount. A name is a tool or a group, never both:
 discovery skips, and logs, a tool named as a group.

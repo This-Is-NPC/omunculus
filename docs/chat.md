@@ -26,8 +26,11 @@ From the top:
 - the workspace navigation sections: **Project Chat**, **Approvals** (carrying
   a live badge with the count of pending requests waiting on you across
   projects), **Artifacts**, **Scheduled Jobs**, and **Analytics**;
+- a pinned **Central** home-base concierge card above `PROJECTS` whenever the
+  `central` project is registered, showing its live attention/connection mark
+  and matching the sidebar search box while remaining outside the grouped list;
 - `PROJECTS` with its count, the search box filtering projects by name as you
-  type (`/` focuses it), and the projects in attention groups;
+  type (`/` focuses it), and the other projects in attention groups;
 - **Settings**, which opens the 8-section Settings workbench, beside the info
   button for the read-only PROJECT SETUP summary;
 - who you are, and whether the server answers.
@@ -66,9 +69,10 @@ at its right. Only what waits for you has the accent:
 | the server does not answer | `server not reachable` | dash, dimmed |
 
 The project open is a filled row. Folded, the strip shows compact workspace
-section icons, each project as its first two letters with the same mark at a
-corner, and the buttons to unfold, start a project, search (which unfolds the
-sidebar), and open Settings.
+section icons, the pinned `central` mark at the top when present, each other
+project as its first two letters with the same mark at a corner, and the
+buttons to unfold, start a project, search (which unfolds the sidebar), and
+open Settings.
 
 What you looked at is kept by the server, not by the app: a read mark per
 principal and conversation ([read marks](clients.md#read-marks)). Picking a
@@ -146,7 +150,13 @@ In the chat:
   topic (the sidebar's and the panel's rule), is drawn lighter than a work
   item.
 - A question or a review a work made is a card in the thread at its time. You
-  answer it there; once answered it folds to one line with your answer.
+  answer it there; once answered it folds to one line with your answer. A
+  pending `secret_input` request from `request_secret` opens the masked
+  `SecretPromptDialog` modal (showing the `$<NAME>` and `ONE-SHOT · RAM ONLY` /
+  TTL badges, a masked `TextInput.Password` entry, and an optional **PICK FROM
+  OMAPASS** selector when `omapass` accounts are available), submitting the
+  secret directly to `POST /v1/projects/{id}/requests/{request_id}/secret` or
+  denying it so secrets never enter plaintext chat history.
 - While an agent works, a live line at the end of the thread, over the
   composer, says who, from the agent you talk to down to the one at work, for
   how long, and what it does. It is absent while that agent's own words stream
@@ -277,7 +287,12 @@ cross-project and project workbenches:
   requests waiting on you. Filter chips narrow by `Pending`, `Approved`,
   `Denied`, or `All`. Master cards list each item on the left; the right pane
   puts **Approve** and **Deny** (with optional rationale) first, alongside a
-  `BranchFlowStrip` and work change/conflict previews.
+  `BranchFlowStrip` and work change/conflict previews. Pending `secret_input`
+  requests replace the standard rationale controls with a masked
+  `TextInput.Password` input (with show/hide toggle, `$<NAME>` and RAM-only
+  badges, **PROVIDE SECRET**, and **DENY**) posting directly to
+  `POST /v1/projects/{id}/requests/{request_id}/secret` without entering chat
+  history.
 - **Artifacts Workbench** (`ArtifactsWorkbench`): aggregates versioned
   artifacts across all readable projects. The left master list provides text
   search, `All` / `Saved` / `Temp` retention chips, and a project filter. The
@@ -368,5 +383,8 @@ from `TREE` switches straight to its full-screen Work Item View.
 
 The app keeps no read state of its own in a file: the read marks are the
 server's, per principal. What reaches the server is what you send, answer,
-register through NEW PROJECT, and the read marks it sets. Agent images live in
-Quickshell's cache, not in the project.
+register through NEW PROJECT, and the read marks it sets. Ephemeral secrets
+entered in `SecretPromptDialog` or Approvals are cleared from the input field
+immediately on submit or close and sent directly to the server's in-memory
+store, never written to disk or chat history. Agent images live in Quickshell's
+cache, not in the project.
