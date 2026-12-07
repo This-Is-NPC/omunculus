@@ -238,7 +238,7 @@ Also called by a chain.
 omunculus login <provider> [--key <key>] [--redirect_url <redirect_url>]
 ```
 
-Stores a credential for an [auth.&lt;id&gt;] provider in the JSON file [auth] store names (mode 0600). An api_key provider takes key, or reads it from stdin after the prompt api key: ; an oauth-code provider opens a localhost callback, with PKCE when the provider asks for it; a tool provider dispatches its login tool instead. A provider the TOML does not declare is unknown auth provider: &lt;id&gt;.
+Stores a credential for an [auth.&lt;id&gt;] provider in the JSON file [auth] store names (mode 0600). An api_key provider takes key, or reads it from stdin after the prompt api key: ; an oauth-code provider opens a localhost callback, with PKCE when the provider asks for it; an oauth-device provider prints the verification URI and user code and polls until authorized; a tool provider dispatches its login tool instead. A provider the TOML does not declare is unknown auth provider: &lt;id&gt;.
 
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |

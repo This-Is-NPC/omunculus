@@ -3,7 +3,7 @@ defmodule Omunculus.Tools.Login do
   Builtin `login` CLI tool: writes a provider's credential to `[auth] store`.
   """
 
-  alias Omunculus.{Auth, Config, Harness, Project}
+  alias Omunculus.{Auth, Config, Errors, Harness, Project}
   alias Omunculus.Execution.Policy
   alias Omunculus.Tool.Catalog
   alias Omunculus.Tools.{Args, Out}
@@ -43,6 +43,9 @@ defmodule Omunculus.Tools.Login do
       {:ok, %{kind: "oauth-code"} = provider} ->
         oauth_login(config, provider_id, provider, args)
 
+      {:ok, %{kind: "oauth-device"}} ->
+        oauth_device_login(config, provider_id)
+
       {:ok, %{kind: "tool", login: login_name}} ->
         tool_login(config, project, provider_id, login_name)
 
@@ -77,6 +80,32 @@ defmodule Omunculus.Tools.Login do
     else
       {:error, reason} -> Out.fail(inspect(reason))
     end
+  end
+
+  defp oauth_device_login(config, provider_id) do
+    with :ok <- ensure_store(config),
+         {:ok, session} <- Auth.start_device(config, provider_id),
+         :ok <- IO.puts(device_prompt(session)),
+         {:ok, _record} <- Auth.poll_device(config, provider_id, session) do
+      Out.ok(Out.logged_in(provider_id))
+    else
+      {:error, reason} -> Out.fail(Errors.format(reason))
+    end
+  end
+
+  defp device_prompt(%{
+         verification_uri: uri,
+         verification_uri_complete: complete,
+         user_code: code
+       }) do
+    lines = ["Open #{uri} and enter code: #{code}"]
+
+    lines =
+      if is_binary(complete) and complete != "",
+        do: lines ++ ["Or open: #{complete}"],
+        else: lines
+
+    Enum.join(lines, "\n")
   end
 
   defp tool_login(config, project, provider_id, login_name) do
