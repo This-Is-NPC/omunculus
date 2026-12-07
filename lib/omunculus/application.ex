@@ -12,7 +12,8 @@ defmodule Omunculus.Application do
       {DynamicSupervisor, strategy: :one_for_one, name: Omunculus.Execution.Limiter.Supervisor},
       {DynamicSupervisor, strategy: :one_for_one, name: Omunculus.Execution.ProcessSupervisor},
       {Registry, keys: :unique, name: Omunculus.Tool.Resident.Registry},
-      {DynamicSupervisor, strategy: :one_for_one, name: Omunculus.Tool.Resident.Supervisor}
+      {DynamicSupervisor, strategy: :one_for_one, name: Omunculus.Tool.Resident.Supervisor},
+      Omunculus.EphemeralSecrets
     ]
 
     Supervisor.start_link(children, strategy: :one_for_one, name: Omunculus.Supervisor)

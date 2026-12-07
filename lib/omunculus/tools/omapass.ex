@@ -25,7 +25,58 @@ defmodule Omunculus.Tools.Omapass do
     end
   end
 
+  @doc """
+  Resolves `account` from `omapass` outside the sandbox, trimming only trailing
+  line endings (`\\r\\n` / `\\n`) and preserving interior whitespace.
+  """
+  @spec resolve(String.t()) :: {:ok, String.t()} | {:error, term()}
+  def resolve(account) when is_binary(account) and account != "" do
+    case program() do
+      nil ->
+        {:error, {:omapass, :not_installed}}
+
+      prog ->
+        case System.cmd(prog, ["get", "--", account]) do
+          {output, 0} ->
+            secret = String.replace(output, ~r/(?:\r\n|\n)+\z/, "")
+
+            if secret == "" do
+              {:error, {:omapass, :empty}}
+            else
+              {:ok, secret}
+            end
+
+          {_output, status} ->
+            {:error, {:omapass, {:exit, status}}}
+        end
+    end
+  rescue
+    e in ErlangError ->
+      case e.original do
+        :enoent -> {:error, {:omapass, :not_installed}}
+        other -> {:error, {:omapass, {:exec, other}}}
+      end
+  end
+
+  def resolve(_account), do: {:error, {:omapass, :empty}}
+
   defp program do
+    case Application.fetch_env(:omunculus, :omapass_program) do
+      {:ok, nil} ->
+        detect_program()
+
+      {:ok, path} when is_binary(path) and path != "" ->
+        if File.regular?(path), do: path, else: nil
+
+      {:ok, _other} ->
+        nil
+
+      :error ->
+        detect_program()
+    end
+  end
+
+  defp detect_program do
     plugin = System.get_env("HOME") && Path.join(System.get_env("HOME"), @plugin)
     System.find_executable("omapass") || if(plugin && File.regular?(plugin), do: plugin)
   end

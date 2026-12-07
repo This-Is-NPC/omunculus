@@ -2,7 +2,7 @@ defmodule Omunculus.Auth do
   @moduledoc """
   Resolves a model's provider credential from `[auth]` and the JSON store
   at `[auth] store` (mode 0600). `api_key` reads the TOML `key` (`$VAR`,
-  `!cmd`, or literal); an empty key falls back to a stored login.
+  `omapass://account`, `!cmd`, or literal); an empty key falls back to a stored login.
   `oauth-code`, `oauth-device`, and `tool` read the store and refresh under
   a file lock.
   """
@@ -628,6 +628,10 @@ defmodule Omunculus.Auth do
       nil -> {:error, {:auth, :missing_env, var}}
       value -> {:ok, value}
     end
+  end
+
+  defp resolve_key("omapass://" <> account) do
+    Omunculus.Tools.Omapass.resolve(String.trim(account))
   end
 
   defp resolve_key("!" <> cmd) do
