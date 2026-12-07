@@ -73,6 +73,17 @@ defmodule Omunculus.Server do
         do: id
   end
 
+  @doc "The configured peer nodes of the server whose registry file is `stream_key`."
+  @spec nodes(String.t() | nil) :: [Config.node_entry()]
+  def nodes(stream_key) when is_binary(stream_key) do
+    case Config.load(stream_key) do
+      {:ok, %Config{nodes: nodes}} -> nodes
+      _ -> []
+    end
+  end
+
+  def nodes(_stream_key), do: []
+
   @doc """
   Starts the project `id` on the running server whose registry file is
   `stream_key`, then writes it into that file. The project must load with
@@ -129,7 +140,9 @@ defmodule Omunculus.Server do
       {:ok,
        [
          {Bandit,
-          plug: {Endpoint, auth: auth, stream_key: stream_key}, ip: http.host, port: http.port}
+          plug: {Endpoint, auth: auth, stream_key: stream_key, nodes: config.nodes},
+          ip: http.host,
+          port: http.port}
        ]}
     end
   end

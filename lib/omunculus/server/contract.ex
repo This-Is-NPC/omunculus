@@ -28,11 +28,17 @@ defmodule Omunculus.Server.Contract do
     versions
     |> Omunculus.Artifacts.group()
     |> Enum.map(fn artifact ->
-      Map.update!(artifact, "versions", fn versions ->
-        Enum.map(
-          versions,
-          &Map.take(&1, ~w(conversation_id version media_type bytes sha256 note at by work_id))
-        )
+      latest = List.last(artifact["versions"])
+      retention = Omunculus.Artifacts.retention_of(latest || artifact)
+
+      artifact
+      |> Map.put("retention", retention)
+      |> Map.update!("versions", fn versions ->
+        Enum.map(versions, fn version ->
+          version
+          |> Map.take(~w(conversation_id version media_type bytes sha256 note at by work_id))
+          |> Map.put("retention", Omunculus.Artifacts.retention_of(version))
+        end)
       end)
     end)
   end
@@ -69,6 +75,208 @@ defmodule Omunculus.Server.Contract do
       run_id: delta.run_id,
       work_id: delta.work_id,
       text: delta.text
+    }
+  end
+
+  @doc "A transient project stream notification frame (e.g. `device_auth`, `budget_warning`)."
+  @spec stream_notice(String.t(), String.t(), map) :: map
+  def stream_notice(project_id, type, payload) when is_binary(type) and is_map(payload) do
+    %{
+      v: @version,
+      project: project_id,
+      type: type,
+      conversation_id: Map.get(payload, :conversation_id) || Map.get(payload, "conversation_id"),
+      at:
+        Map.get(payload, :at) || Map.get(payload, "at") ||
+          DateTime.utc_now() |> DateTime.to_iso8601(),
+      body: payload
+    }
+  end
+
+  @doc "Serializes a project's sandbox process resource summary."
+  @spec resources(map) :: map
+  def resources(summary) when is_map(summary) do
+    %{
+      active_processes: Map.get(summary, :active_processes, 0),
+      rss_bytes: Map.get(summary, :rss_bytes, 0),
+      peak_rss_bytes: Map.get(summary, :peak_rss_bytes, 0),
+      cpu_ms: Map.get(summary, :cpu_ms, 0),
+      runs:
+        summary
+        |> Map.get(:runs, [])
+        |> Enum.map(&resource_run/1)
+    }
+  end
+
+  defp resource_run(run) do
+    %{
+      run_id: Map.get(run, :run_id),
+      work_id: Map.get(run, :work_id),
+      os_pid: Map.get(run, :os_pid),
+      status: to_string(Map.get(run, :status, "completed")),
+      rss_bytes: Map.get(run, :rss_bytes, 0),
+      peak_rss_bytes: Map.get(run, :peak_rss_bytes, 0),
+      cpu_ms: Map.get(run, :cpu_ms, 0),
+      pids: Map.get(run, :pids, []),
+      started_at: Map.get(run, :started_at),
+      finished_at: Map.get(run, :finished_at)
+    }
+  end
+
+  @doc "Serializes a pure `git merge-tree` conflict report for a work branch."
+  @spec conflicts(map) :: map
+  def conflicts(report) when is_map(report) do
+    %{
+      work_id: report.work_id,
+      branch: report.branch,
+      base: report.base,
+      conflicted: report.conflicted,
+      files:
+        Enum.map(report.files, fn file ->
+          %{
+            path: file.path,
+            hunks:
+              Enum.map(file.hunks, fn hunk ->
+                %{
+                  index: hunk.index,
+                  current: hunk.current,
+                  incoming: hunk.incoming,
+                  raw: hunk.raw
+                }
+              end)
+          }
+        end)
+    }
+  end
+
+  @doc "Serializes a batch worktree merge result."
+  @spec merge_batch(map) :: map
+  def merge_batch(result) when is_map(result) do
+    %{
+      merged: Map.get(result, :merged, []),
+      conflicts:
+        Enum.map(Map.get(result, :conflicts, []), fn item ->
+          %{work_id: item.work_id, paths: item.paths}
+        end),
+      errors:
+        Enum.map(Map.get(result, :errors, []), fn item ->
+          %{work_id: item.work_id, reason: to_string(item.reason)}
+        end)
+    }
+  end
+
+  @doc "Serializes configured peer nodes with raw tokens and env var names redacted."
+  @spec nodes([map]) :: [map]
+  def nodes(list) when is_list(list) do
+    Enum.map(list, fn node ->
+      url = Map.get(node, :url)
+      socket = Map.get(node, :socket)
+      token = Map.get(node, :token)
+      token_env = Map.get(node, :token_env)
+
+      %{
+        id: Map.fetch!(node, :id),
+        kind: if(is_binary(url) and url != "", do: "http", else: "socket"),
+        url: url,
+        socket: socket,
+        auth_configured:
+          (is_binary(token) and token != "") or (is_binary(token_env) and token_env != "")
+      }
+    end)
+  end
+
+  @doc "Serializes an OAuth 2.0 Device Authorization session without leaking `device_code`."
+  @spec device_auth(map) :: map
+  def device_auth(session) when is_map(session) do
+    %{
+      provider: Map.get(session, :provider) || Map.get(session, "provider"),
+      user_code: Map.get(session, :user_code) || Map.get(session, "user_code"),
+      verification_uri:
+        Map.get(session, :verification_uri) || Map.get(session, "verification_uri"),
+      verification_uri_complete:
+        Map.get(session, :verification_uri_complete) ||
+          Map.get(session, "verification_uri_complete"),
+      interval: Map.get(session, :interval) || Map.get(session, "interval"),
+      expires_in: Map.get(session, :expires_in) || Map.get(session, "expires_in")
+    }
+  end
+
+  @doc "Serializes cross-project analytics aggregation."
+  @spec analytics(map) :: map
+  def analytics(report) when is_map(report) do
+    totals = Map.get(report, :totals, %{})
+
+    %{
+      totals: %{
+        spend_usd: Map.get(totals, :spend_usd, 0.0),
+        input_tokens: Map.get(totals, :input_tokens, 0),
+        output_tokens: Map.get(totals, :output_tokens, 0),
+        cache_read_tokens: Map.get(totals, :cache_read_tokens, 0),
+        runs: Map.get(totals, :runs, 0),
+        works: Map.get(totals, :works, 0),
+        done_works: Map.get(totals, :done_works, 0),
+        artifacts: Map.get(totals, :artifacts, 0),
+        saved_artifacts: Map.get(totals, :saved_artifacts, 0),
+        temp_artifacts: Map.get(totals, :temp_artifacts, 0),
+        commits: Map.get(totals, :commits, 0),
+        lines_added: Map.get(totals, :lines_added, 0),
+        lines_removed: Map.get(totals, :lines_removed, 0)
+      },
+      top_agents:
+        Enum.map(Map.get(report, :top_agents, []), fn item ->
+          %{
+            agent: item.agent,
+            project_id: item.project_id,
+            model: item.model,
+            runs: item.runs,
+            works: item.works,
+            spend_usd: item.spend_usd,
+            tokens: item.tokens
+          }
+        end),
+      top_projects:
+        Enum.map(Map.get(report, :top_projects, []), fn item ->
+          %{
+            project_id: item.project_id,
+            runs: item.runs,
+            works: item.works,
+            spend_usd: item.spend_usd,
+            artifacts: item.artifacts,
+            rss_bytes: item.rss_bytes,
+            peak_rss_bytes: item.peak_rss_bytes,
+            cpu_ms: item.cpu_ms
+          }
+        end),
+      top_models:
+        Enum.map(Map.get(report, :top_models, []), fn item ->
+          %{
+            model: item.model,
+            provider: item.provider,
+            calls: item.calls,
+            tokens: item.tokens,
+            cache_hit_pct: item.cache_hit_pct,
+            spend_usd: item.spend_usd
+          }
+        end),
+      daily:
+        Enum.map(Map.get(report, :daily, []), fn item ->
+          %{
+            date: item.date,
+            runs: item.runs,
+            works: item.works,
+            spend_usd: item.spend_usd
+          }
+        end),
+      resources:
+        Enum.map(Map.get(report, :resources, []), fn item ->
+          %{
+            project_id: item.project_id,
+            active_processes: item.active_processes,
+            rss_bytes: item.rss_bytes,
+            peak_rss_bytes: item.peak_rss_bytes,
+            cpu_ms: item.cpu_ms
+          }
+        end)
     }
   end
 
@@ -251,10 +459,12 @@ defmodule Omunculus.Server.Contract do
 
   defp origin(_), do: nil
 
-  defp body(body) do
+  defp body(body) when is_binary(body) do
     case Jason.decode(body) do
       {:ok, decoded} -> decoded
       _ -> body
     end
   end
+
+  defp body(body), do: body
 end

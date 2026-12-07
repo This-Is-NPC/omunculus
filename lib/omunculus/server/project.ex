@@ -7,9 +7,27 @@ defmodule Omunculus.Server.Project do
   """
 
   use GenServer
+  require Logger
 
-  alias Omunculus.{Artifacts, Attachments, Config, Cycle, Operations, Project, Run, Store}
+  alias Omunculus.{
+    Artifacts,
+    Attachments,
+    Auth,
+    Config,
+    ConversationRoot,
+    Cycle,
+    Errors,
+    Operations,
+    Project,
+    Run,
+    Store,
+    Worktree
+  }
+
+  alias Omunculus.Execution.Resources
   alias Omunculus.Store.Access
+
+  @gc_interval_ms 3_600_000
 
   def start_link({id, config_path, global_limits}) do
     GenServer.start_link(__MODULE__, {id, config_path, global_limits}, name: via(id))
@@ -236,6 +254,96 @@ defmodule Omunculus.Server.Project do
     end
   end
 
+  @doc "Stops an active run in `id`'s cycle after verifying `principal` may stop it."
+  def stop_run(id, principal, run_id) do
+    Operations.stop_run(project(id), run_id, principal)
+  end
+
+  @doc "Live and recent sandbox process resource usage for `id`, for a principal who sees the project."
+  def resources(id, principal) do
+    project = project(id)
+
+    case Access.visible?(project, principal) do
+      {:ok, true} -> {:ok, Resources.project_summary(id)}
+      {:ok, false} -> {:error, :forbidden}
+      error -> error
+    end
+  end
+
+  @doc "Inspects potential merge conflicts for `work_id` without modifying the working tree."
+  def inspect_conflicts(id, principal, work_id) do
+    project = project(id)
+
+    with {:ok, work} <- fetch_work(project, work_id),
+         :ok <- Access.check(project, principal, "conversation.read", work.conversation_id),
+         {:ok, config} <- Config.load(project.config_path) do
+      root = workspace_root(config, work)
+      Worktree.inspect_conflicts(root, work_id)
+    end
+  end
+
+  @doc "Resolves merge conflicts for `work_id` (or aborts) after enforcing write/manage capability."
+  def resolve_conflict(id, principal, work_id, resolutions, opts \\ []) do
+    project = project(id)
+
+    with {:ok, work} <- fetch_work(project, work_id),
+         :ok <- check_write_capability(project, principal, work.conversation_id),
+         {:ok, config} <- Config.load(project.config_path) do
+      root = workspace_root(config, work)
+      Worktree.resolve_conflict(root, work_id, resolutions, opts)
+    end
+  end
+
+  @doc "Sequentially merges `work_ids` into their workspace root after enforcing write/manage capability."
+  def merge_batch(id, principal, work_ids, opts \\ []) when is_list(work_ids) do
+    project = project(id)
+
+    with {:ok, config} <- Config.load(project.config_path),
+         {:ok, works} <- fetch_and_authorize_works(project, principal, work_ids) do
+      grouped =
+        works
+        |> Enum.reduce([], fn work, acc ->
+          root = workspace_root(config, work)
+
+          case acc do
+            [{^root, ids} | rest] -> [{root, ids ++ [work.id]} | rest]
+            _ -> [{root, [work.id]} | acc]
+          end
+        end)
+        |> Enum.reverse()
+
+      combined =
+        Enum.reduce(grouped, %{merged: [], conflicts: [], errors: []}, fn {root, ids}, acc ->
+          {:ok, part} = Worktree.merge_batch(root, ids, opts)
+
+          %{
+            merged: acc.merged ++ part.merged,
+            conflicts: acc.conflicts ++ part.conflicts,
+            errors: acc.errors ++ part.errors
+          }
+        end)
+
+      {:ok, combined}
+    end
+  end
+
+  @doc """
+  Starts an OAuth 2.0 Device Authorization flow for `provider_id` (requiring
+  `project.manage_config` or `:local`), spawns a background poll task that
+  publishes `{:device_auth, ...}` to store subscribers on completion, and
+  returns the device session metadata.
+  """
+  def start_device_auth(id, principal, provider_id, opts \\ []) do
+    project = project(id)
+
+    with :ok <- check_manage_config_or_local(project, principal),
+         {:ok, config} <- Config.load(project.config_path),
+         {:ok, session} <- Auth.start_device(config, provider_id, opts) do
+      spawn_device_poll(project, config, provider_id, session, opts)
+      {:ok, Map.put(session, :provider, provider_id)}
+    end
+  end
+
   defp via(id), do: {:via, Registry, {Omunculus.Server.Registry, id}}
 
   @doc "The project the process of `id` opened, which it keeps as its registry value."
@@ -254,10 +362,145 @@ defmodule Omunculus.Server.Project do
          project = %{project | cycle: cycle},
          :ok <- Run.recover(project) do
       {_project, _nil} = Registry.update_value(Omunculus.Server.Registry, id, fn _ -> project end)
+      maybe_schedule_gc(config)
       {:ok, project}
     else
       {:error, reason} -> {:stop, reason}
     end
+  end
+
+  @impl true
+  def handle_info(:gc_artifacts, project) do
+    run_artifact_gc(project)
+    {:noreply, project}
+  end
+
+  def handle_info(_message, project), do: {:noreply, project}
+
+  defp maybe_schedule_gc(%{store: %{temp_ttl_days: ttl}})
+       when is_integer(ttl) and ttl > 0 do
+    Process.send_after(self(), :gc_artifacts, @gc_interval_ms)
+  end
+
+  defp maybe_schedule_gc(_config), do: :ok
+
+  defp run_artifact_gc(project) do
+    case Config.load(project.config_path) do
+      {:ok, %{store: %{temp_ttl_days: ttl}} = config} when is_integer(ttl) and ttl > 0 ->
+        case Artifacts.GC.sweep(project.conn, config) do
+          {:ok, _summary} ->
+            :ok
+
+          {:error, reason} ->
+            Logger.warning(
+              "artifact GC sweep failed for #{project.config_path}: #{inspect(reason)}"
+            )
+        end
+
+        Process.send_after(self(), :gc_artifacts, @gc_interval_ms)
+
+      {:ok, _config} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "artifact GC skipped; config load failed for #{project.config_path}: #{inspect(reason)}"
+        )
+
+        Process.send_after(self(), :gc_artifacts, @gc_interval_ms)
+    end
+  rescue
+    exception ->
+      Logger.warning(
+        "artifact GC crashed for #{project.config_path}: #{Exception.message(exception)}"
+      )
+
+      Process.send_after(self(), :gc_artifacts, @gc_interval_ms)
+  catch
+    kind, reason ->
+      Logger.warning("artifact GC exited for #{project.config_path}: #{inspect({kind, reason})}")
+      Process.send_after(self(), :gc_artifacts, @gc_interval_ms)
+  end
+
+  defp fetch_work(project, work_id) do
+    case Store.view(project.conn, "work", work_id) do
+      {:ok, nil} -> {:error, :not_found}
+      {:ok, work} -> {:ok, work}
+      error -> error
+    end
+  end
+
+  defp fetch_and_authorize_works(project, principal, work_ids) do
+    Enum.reduce_while(work_ids, {:ok, []}, fn work_id, {:ok, acc} ->
+      with {:ok, work} <- fetch_work(project, work_id),
+           :ok <- check_write_capability(project, principal, work.conversation_id) do
+        {:cont, {:ok, acc ++ [work]}}
+      else
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp check_write_capability(project, principal, nil) do
+    Access.check(project, principal, "project.manage_config", nil)
+  end
+
+  defp check_write_capability(project, principal, conversation_id) do
+    ["conversation.send", "conversation.manage", "project.manage_config"]
+    |> Enum.reduce_while({:error, :forbidden}, fn capability, _acc ->
+      case Access.check(project, principal, capability, conversation_id) do
+        :ok -> {:halt, :ok}
+        {:error, :forbidden} -> {:cont, {:error, :forbidden}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp check_manage_config_or_local(_project, %{issuer: "local"}), do: :ok
+
+  defp check_manage_config_or_local(project, principal) do
+    Access.check(project, principal, "project.manage_config")
+  end
+
+  defp workspace_root(config, work) do
+    name = Config.effective_workspace(config, work)
+    base = Config.workspace_root(config, name) || config.root
+
+    if config.conversations && work && work.conversation_id do
+      ConversationRoot.root(config, base, work.conversation_id)
+    else
+      base
+    end
+  end
+
+  defp spawn_device_poll(project, config, provider_id, session, opts) do
+    Task.start(fn ->
+      payload =
+        case Auth.poll_device(config, provider_id, session, opts) do
+          {:ok, _record} ->
+            %{
+              provider: provider_id,
+              status: "authorized",
+              user_code: session.user_code
+            }
+
+          {:error, reason} ->
+            %{
+              provider: provider_id,
+              status: "failed",
+              user_code: session.user_code,
+              error: Errors.format(reason)
+            }
+        end
+
+      try do
+        Store.publish(project.conn, {:device_auth, payload})
+      rescue
+        _ -> :ok
+      catch
+        :exit, _ -> :ok
+      end
+    end)
   end
 
   @doc "Whether a project config holds the `[access]` table the server needs."

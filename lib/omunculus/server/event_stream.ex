@@ -43,6 +43,25 @@ defmodule Omunculus.Server.EventStream do
       else: {:ok, state}
   end
 
+  def handle_info({:store, _owner, {:device_auth, payload}}, state) when is_map(payload) do
+    frame = Jason.encode!(Contract.stream_notice(state.project, "device_auth", payload))
+    {:push, {:text, frame}, state}
+  end
+
+  def handle_info({:store, _owner, {:budget_warning, payload}}, state) when is_map(payload) do
+    conv_id = Map.get(payload, :conversation_id) || Map.get(payload, "conversation_id")
+
+    if is_nil(conv_id) or conv_id in state.readable do
+      frame = Jason.encode!(Contract.stream_notice(state.project, "budget_warning", payload))
+      {:push, {:text, frame}, state}
+    else
+      {:ok, state}
+    end
+  end
+
+  # Unknown store announcements are ignored so new event types never drop live streams.
+  def handle_info({:store, _owner, _other}, state), do: {:ok, state}
+
   # Reading again after a keepalive also notices a revoked membership: it
   # closes a conversation's stream and leaves the project's without it.
   def handle_info(:keepalive, state) do
@@ -64,7 +83,7 @@ defmodule Omunculus.Server.EventStream do
 
       {:ok, readable, events} ->
         send(self(), :read)
-        frames = Enum.map(events, &{:text, Jason.encode!(Contract.event(state.project, &1))})
+        frames = Enum.flat_map(events, &encode_event_frame(state.project, &1))
         {:push, frames, %{state | cursor: List.last(events).sequence, readable: readable}}
 
       {:error, reason} when reason in [:forbidden, :not_found] ->
@@ -82,6 +101,12 @@ defmodule Omunculus.Server.EventStream do
     with {:ok, events} <-
            Project.events(state.project, state.principal, state.conversation_id, state.cursor),
          do: {:ok, [state.conversation_id], events}
+  end
+
+  defp encode_event_frame(project, event) do
+    [{:text, Jason.encode!(Contract.event(project, event))}]
+  rescue
+    _ -> []
   end
 
   defp drain_announcements do
