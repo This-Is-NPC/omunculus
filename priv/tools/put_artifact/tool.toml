@@ -34,5 +34,10 @@ type = "integer"
 [parameters.properties.note]
 type = "string"
 
+[parameters.properties.retention]
+type = "string"
+enum = ["saved", "temp"]
+description = "Retention policy: \"saved\" (default) keeps the artifact as a permanent deliverable; \"temp\" marks it to be auto-purged after [store].temp_ttl_days."
+
 [views.artifacts]
 source = "artifacts"

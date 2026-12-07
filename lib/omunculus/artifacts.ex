@@ -2,36 +2,87 @@ defmodule Omunculus.Artifacts do
   @moduledoc """
   The documents agents make and hand on: typed, versioned, immutable
   records of a conversation (`docs/design.md §10`). A version is described
-  by `%{"name", "kind", "version", "media_type", "bytes", "sha256"}` and an
-  optional `"note"`, which the `artifact` event that carries it holds. Its
-  content, text or bytes (an image, a PDF), is kept by
-  `Omunculus.Attachments`, the one backend: a backend is what `put/5` and
-  `read/2` use to keep content and give it back.
+  by `%{"name", "kind", "version", "media_type", "bytes", "sha256"}` with
+  optional `"note"` and `"retention"` (`"saved"` or `"temp"`, defaulting
+  to `"saved"` when omitted), which the `artifact` event that carries it
+  holds. Its content, text or bytes (an image, a PDF), is kept by
+  `Omunculus.Attachments`, the one backend: a backend is what `put/5`,
+  `put/6`, and `read/2` use to keep content and give it back.
   """
 
   alias Omunculus.Attachments
 
+  @retentions ~w(saved temp)
+
+  @type retention :: String.t()
   @type version :: %{String.t() => term}
 
+  @doc "The supported artifact retention policies."
+  @spec retentions() :: [retention]
+  def retentions, do: @retentions
+
+  @doc "Whether `value` is a supported artifact retention policy (`\"saved\"` or `\"temp\"`)."
+  @spec valid_retention?(term) :: boolean
+  def valid_retention?(value), do: value in @retentions
+
+  @doc "Validates an optional retention value (`nil`, `\"saved\"`, or `\"temp\"`)."
+  @spec validate_retention(term) :: :ok | {:error, {:artifact, {:invalid, :retention}}}
+  def validate_retention(nil), do: :ok
+  def validate_retention(value) when value in @retentions, do: :ok
+  def validate_retention(_invalid), do: {:error, {:artifact, {:invalid, :retention}}}
+
+  @doc """
+  The effective retention policy of an artifact record or retention value
+  (`"saved"` or `"temp"`). Missing or `nil` retention (including older events)
+  defaults to `"saved"` so deliverables are never accidentally swept.
+  """
+  @spec retention_of(map | String.t() | nil) :: retention
+  def retention_of(%{"retention" => retention}) when retention in @retentions, do: retention
+  def retention_of(%{retention: retention}) when retention in @retentions, do: retention
+  def retention_of(retention) when retention in @retentions, do: retention
+  def retention_of(_record), do: "saved"
+
+  @doc "Puts a validated optional `\"retention\"` onto `record`, leaving it unchanged when `nil`."
+  @spec put_retention(map, retention | nil) :: map
+  def put_retention(record, retention) when retention in @retentions,
+    do: Map.put(record, "retention", retention)
+
+  def put_retention(record, nil), do: record
+
   @doc "Keeps `content` for a version of `name`, as the backend describes it."
-  @spec put(Attachments.store(), String.t(), term, term, binary) ::
+  @spec put(Attachments.store(), String.t(), term, term, binary, keyword) ::
           {:ok, Attachments.meta()} | {:error, {:artifact | :attachment, term}}
-  def put(store, name, kind, media_type, content) do
-    with :ok <- valid_kind(kind), do: Attachments.put(store, name, media_type, content)
+  def put(store, name, kind, media_type, content, opts \\ []) do
+    retention = Keyword.get(opts, :retention)
+
+    with :ok <- valid_kind(kind),
+         :ok <- validate_retention(retention),
+         {:ok, meta} <- Attachments.put(store, name, media_type, content) do
+      {:ok, put_retention(meta, retention)}
+    end
   end
 
   @doc """
   Whether the next version of `name` may be written among `versions`: a
   kind that is a lowercase word and the name's own, a name, media type and
-  size the backend accepts, and, when `base` is given, that it is still
-  the number of the name's latest version (0 for none).
+  size the backend accepts, a valid optional retention, and, when `base` is
+  given, that it is still the number of the name's latest version (0 for none).
   """
-  @spec check(Attachments.store(), [version], term, term, term, non_neg_integer, term) ::
-          :ok | {:error, {:artifact | :attachment, term}}
-  def check(store, versions, name, kind, media_type, size, base) do
+  @spec check(
+          Attachments.store(),
+          [version],
+          term,
+          term,
+          term,
+          non_neg_integer,
+          term,
+          term
+        ) :: :ok | {:error, {:artifact | :attachment, term}}
+  def check(store, versions, name, kind, media_type, size, base, retention \\ nil) do
     current = Enum.count(versions, &(&1["name"] == name))
 
     with :ok <- valid_kind(kind),
+         :ok <- validate_retention(retention),
          :ok <- Attachments.validate(store, name, media_type, size),
          :ok <- same_kind(name, kind, versions) do
       if is_nil(base) or base == current,
@@ -106,16 +157,20 @@ defmodule Omunculus.Artifacts do
 
   @doc """
   The latest version of `name` when it already holds `content` of
-  `media_type` (the same SHA-256 and media type), else nil. Such a write
-  makes no new version. The kind is the name's own, which `check/7` keeps.
+  `media_type` (the same SHA-256 and media type, and matching `retention`
+  when given), else nil. Such a write makes no new version. The kind is
+  the name's own, which `check/8` keeps.
   """
-  @spec unchanged([version], String.t(), term, binary) :: version | nil
-  def unchanged(versions, name, media_type, content) do
+  @spec unchanged([version], String.t(), term, binary, retention | nil) :: version | nil
+  def unchanged(versions, name, media_type, content, retention \\ nil) do
     sha256 = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
 
     case find(versions, name, nil) do
-      %{"sha256" => ^sha256, "media_type" => ^media_type} = latest -> latest
-      _other -> nil
+      %{"sha256" => ^sha256, "media_type" => ^media_type} = latest ->
+        if is_nil(retention) or retention_of(latest) == retention, do: latest, else: nil
+
+      _other ->
+        nil
     end
   end
 

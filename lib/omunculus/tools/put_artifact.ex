@@ -3,10 +3,13 @@ defmodule Omunculus.Tools.PutArtifact do
   Builtin `put_artifact` tool: writes the next version of an artifact of
   the run's conversation (`docs/design.md §10`). The content is `data`, a
   JSON object kept as `application/json`, `content` text of a
-  `media_type`, or `base64` bytes of one (an image, a PDF). With `base`, the number of the version it builds on (0 for
-  none), the write is refused when another version came since. The store
-  keeps it and numbers the version, unless the content equals the latest
-  version's, which then stands.
+  `media_type`, or `base64` bytes of one (an image, a PDF). With `base`,
+  the number of the version it builds on (0 for none), the write is
+  refused when another version came since. Optional `retention` (`"saved"`
+  or `"temp"`) marks permanent deliverables vs temporary artifacts
+  auto-purged after `[store].temp_ttl_days`. The store keeps it and
+  numbers the version, unless the content equals the latest version's,
+  which then stands.
   """
 
   alias Omunculus.{Artifacts, Attachments, Config}
@@ -19,6 +22,7 @@ defmodule Omunculus.Tools.PutArtifact do
     with nil <- Args.missing(args, ~w(name kind)),
          {:ok, media_type, content} <- content(args),
          {:ok, base} <- base(args),
+         {:ok, retention} <- retention(args),
          {:ok, config} <- Config.load(config_path),
          :ok <-
            Artifacts.check(
@@ -28,15 +32,17 @@ defmodule Omunculus.Tools.PutArtifact do
              args["kind"],
              media_type,
              byte_size(content),
-             base
+             base,
+             retention
            ) do
       body =
         %{"name" => args["name"], "kind" => args["kind"], "media_type" => media_type}
         |> Map.merge(Artifacts.payload(content))
         |> Args.put_present("note", args)
         |> then(&if base, do: Map.put(&1, "base", base), else: &1)
+        |> Artifacts.put_retention(retention)
 
-      case Artifacts.unchanged(versions, args["name"], media_type, content) do
+      case Artifacts.unchanged(versions, args["name"], media_type, content, retention) do
         %{"version" => version} ->
           Out.ok("#{args["name"]} version #{version} already holds this content", [])
 
@@ -57,6 +63,16 @@ defmodule Omunculus.Tools.PutArtifact do
   defp base(%{"base" => base}) when is_integer(base) and base >= 0, do: {:ok, base}
   defp base(%{"base" => _invalid}), do: {:error, "base must be a version number, or 0"}
   defp base(_args), do: {:ok, nil}
+
+  defp retention(%{"retention" => nil}), do: {:ok, nil}
+
+  defp retention(%{"retention" => value}) do
+    if Artifacts.valid_retention?(value),
+      do: {:ok, value},
+      else: {:error, "retention must be saved or temp"}
+  end
+
+  defp retention(_args), do: {:ok, nil}
 
   defp content(%{"data" => data} = args) when is_map(data) do
     if Map.has_key?(args, "content") or Map.has_key?(args, "media_type"),
