@@ -57,10 +57,13 @@ defmodule Omunculus.Run do
   to `max_retries` runs per message).
   """
 
+  require Logger
+
   alias Omunculus.{
     Ceiling,
     Config,
     Cycle,
+    Errors,
     Harness,
     Mcp,
     Media,
@@ -68,10 +71,13 @@ defmodule Omunculus.Run do
     Prompt,
     Secrets,
     Store,
+    Usage,
     Worktree
   }
 
   alias Omunculus.Execution.{Limiter, Policy}
+  alias Omunculus.Model.Retry
+  alias Omunculus.Store.{Events, Query}
   alias Omunculus.Tool.{Catalog, Overrides}
   alias Omunculus.Tools.{Out, ToolSearch}
 
@@ -202,6 +208,52 @@ defmodule Omunculus.Run do
   defp acquire_global(nil), do: {:ok, nil}
   defp acquire_global(limits), do: Limiter.acquire(limits, self(), :run)
 
+  @doc "Total USD spend recorded in `conn` for the UTC month of `now`."
+  @spec monthly_spend(Omunculus.Store.Connection.t(), Config.t(), DateTime.t()) ::
+          {:ok, float} | {:error, term}
+  def monthly_spend(conn, config, now \\ DateTime.utc_now())
+
+  def monthly_spend(conn, %Config{} = config, %DateTime{} = now) do
+    month =
+      Integer.to_string(now.year) <>
+        "-" <> String.pad_leading(Integer.to_string(now.month), 2, "0")
+
+    with {:ok, rows} <-
+           Query.all(
+             conn,
+             """
+             SELECT runs.agent AS agent, events.body AS body
+             FROM events
+             LEFT JOIN runs ON runs.id = events.run_id
+             WHERE events.type = 'model' AND substr(events.at, 1, 7) = ?
+             """,
+             [month]
+           ) do
+      {:ok, Enum.reduce(rows, 0.0, fn row, acc -> acc + reply_usd(row, config) end)}
+    end
+  end
+
+  defp reply_usd(row, config) do
+    reply = Usage.reply(row.body)
+    sum = Usage.sum([reply])
+
+    key =
+      cond do
+        is_binary(row.agent) -> Config.model_key(config, row.agent, reply)
+        is_map_key(config.models, reply["model_key"]) -> reply["model_key"]
+        true -> nil
+      end
+
+    price = if key && Map.has_key?(config.models, key), do: Config.price(config, key)
+
+    if price do
+      priced = Usage.spend(sum, price)
+      if priced > 0.0, do: priced, else: sum.cost * 1.0
+    else
+      sum.cost * 1.0
+    end
+  end
+
   defp start(
          project,
          config,
@@ -218,7 +270,8 @@ defmodule Omunculus.Run do
          {:ok, config} <-
            Config.for_workspace(config, Config.effective_workspace(config, work)),
          {:ok, {name, text, depth, stage}} <- resolve_agent(config, project.conn, work, agent),
-         {:ok, model} <- Config.model_fun(config, name),
+         primary_model = config.agents[name].model,
+         {:ok, initial_model} <- preload_model(config, primary_model),
          {:ok, message} <- fetch_prompt(project.conn, message_prompt_id),
          {:ok, grants} <- Store.grants(project.conn, work),
          conversation_id =
@@ -290,39 +343,84 @@ defmodule Omunculus.Run do
              inbox_id: Map.get(opening, :inbox_id),
              cause_id: Map.get(opening, :cause_id),
              tools: names
-           }),
-         prepared = Harness.prepared(run.id, config, catalog),
-         {:ok, run, assembled} <-
-           invoke_assemble(
-             project,
-             run,
-             assemble_name,
-             assemble_args(config, name, text, Map.get(opening, :inbox_id)),
-             message_prompt_id,
-             Map.get(opening, :inbox_id),
-             execution,
-             prepared
-           ),
-         cursor = :atomics.new(1, []),
-         context = context_watch(Config.handoff_tokens(config, name), agent, work),
-         call =
-           build_call(project, run, names, declared, config, prepared, execution, cursor, context) do
-      run_model(
-        project,
-        %{
-          run: run,
-          config: config,
-          prepared: prepared,
-          execution: execution,
-          cursor: cursor,
-          context: context
-        },
-        if(agent, do: nil, else: work),
-        assembled,
-        tools,
-        call,
-        model
-      )
+           }) do
+      Cycle.register_run(project, run.id, self())
+
+      try do
+        prepared = Harness.prepared(run.id, config, catalog)
+
+        with {:ok, run, assembled} <-
+               invoke_assemble(
+                 project,
+                 run,
+                 assemble_name,
+                 assemble_args(config, name, text, Map.get(opening, :inbox_id)),
+                 message_prompt_id,
+                 Map.get(opening, :inbox_id),
+                 execution,
+                 prepared
+               ) do
+          cursor = :atomics.new(1, [])
+          context = context_watch(Config.handoff_tokens(config, name), agent, work)
+
+          call =
+            build_call(
+              project,
+              run,
+              names,
+              declared,
+              config,
+              prepared,
+              execution,
+              cursor,
+              context
+            )
+
+          run_model(
+            project,
+            %{
+              run: run,
+              config: config,
+              prepared: prepared,
+              execution: execution,
+              cursor: cursor,
+              context: context
+            },
+            if(agent, do: nil, else: work),
+            assembled,
+            tools,
+            call,
+            initial_model
+          )
+        end
+      after
+        Cycle.unregister_run(project, run.id)
+      end
+    end
+  end
+
+  defp preload_model(%Config{budget: nil} = config, primary_model) do
+    resolve_model_chain(config, [primary_model | Config.fallbacks(config, primary_model)])
+  end
+
+  defp preload_model(%Config{}, primary_model), do: {:ok, {:deferred, primary_model}}
+
+  defp resolve_model_chain(config, [name | rest]) do
+    case Config.model(config, name) do
+      {:ok, model_fun} ->
+        {:ok, {name, model_fun, rest}}
+
+      {:error, reason} ->
+        if rest != [] and Retry.fallback_eligible?(reason) do
+          Logger.warning(
+            "model #{name} unavailable (#{Out.model_failed(reason)}); " <>
+              "trying fallback #{hd(rest)}"
+          )
+
+          resolve_model_chain(config, rest)
+        else
+          {:error, reason}
+        end
     end
   end
 
@@ -670,11 +768,11 @@ defmodule Omunculus.Run do
 
   # A reply is recorded with the config key of the model that made it, next
   # to the provider's own id in `model`: the key is what the prices hang on.
-  defp record_model(project, state, text) do
+  defp record_model(project, state, model_name, text) do
     body =
       cond do
         is_binary(text) -> text
-        is_map(text) -> text |> Map.put("model_key", agent_model(state)) |> Jason.encode!()
+        is_map(text) -> text |> Map.put("model_key", model_name) |> Jason.encode!()
         true -> Jason.encode!(text)
       end
 
@@ -682,8 +780,6 @@ defmodule Omunculus.Run do
          {:ok, _hooks} <- Harness.react(project, [event], [], state.execution, state.prepared),
          do: watch_context(state, text)
   end
-
-  defp agent_model(%{config: config, run: run}), do: config.agents[run.agent].model
 
   defp publish_delta(project, run, text) do
     Store.publish(
@@ -727,7 +823,7 @@ defmodule Omunculus.Run do
   # A model that fails or crashes stops the run as one that stopped by
   # itself, its `end-run` saying why; a failure of the harness after a
   # call does not, since the call's actions are already applied.
-  defp run_model(project, state, work, assembled, tools, call, model) do
+  defp run_model(project, state, work, assembled, tools, call, initial_model) do
     %{run: run, execution: execution} = state
     run_id = run.id
 
@@ -736,16 +832,9 @@ defmodule Omunculus.Run do
         {:ok, events} = Store.replay(project.conn, {:run, run.id})
         start = Enum.filter(events, &(&1.type == "start-run"))
 
-        with {:ok, _hooks} <- Harness.react(project, start, [], execution, state.prepared) do
-          model.(
-            assembled,
-            tools,
-            call,
-            &record_model(project, state, &1),
-            &publish_delta(project, run, &1),
-            execution
-          )
-          |> model_failed()
+        with {:ok, _hooks} <- Harness.react(project, start, [], execution, state.prepared),
+             {:ok, model_chain} <- prepare_model_chain(project, state, initial_model) do
+          invoke_model_chain(project, state, model_chain, assembled, tools, call)
         end
       rescue
         exception -> {:model_failed, {:model_crashed, exception}}
@@ -775,10 +864,143 @@ defmodule Omunculus.Run do
     end
   end
 
-  defp model_failed({:error, reason}), do: {:model_failed, reason}
-  defp model_failed(result), do: result
+  defp prepare_model_chain(project, state, {:deferred, primary_model}) do
+    enforce_budget(project, state, primary_model)
+  end
+
+  defp prepare_model_chain(_project, _state, model_chain), do: {:ok, model_chain}
+
+  defp enforce_budget(project, %{config: %{budget: budget} = config} = state, primary_model) do
+    with {:ok, spent} <- monthly_spend(project.conn, config) do
+      limit = budget.limit_usd
+
+      cond do
+        spent >= limit ->
+          case budget do
+            %{on_exceed: "fallback_local", fallback_model: fallback_model}
+            when is_binary(fallback_model) ->
+              Logger.warning(
+                "monthly budget exceeded ($#{format_usd(spent)} / $#{format_usd(limit)}); " <>
+                  "switching run #{state.run.id} from #{primary_model} to #{fallback_model}"
+              )
+
+              resolve_or_model_failed(config, [
+                fallback_model | Config.fallbacks(config, fallback_model)
+              ])
+
+            _block ->
+              {:error, {:budget_exceeded, %{spent_usd: spent, limit_usd: limit}}}
+          end
+
+        is_number(budget.warn_pct) and spent >= limit * budget.warn_pct / 100 ->
+          emit_budget_warning(project, state, spent, limit, budget.warn_pct)
+
+          resolve_or_model_failed(config, [
+            primary_model | Config.fallbacks(config, primary_model)
+          ])
+
+        true ->
+          resolve_or_model_failed(config, [
+            primary_model | Config.fallbacks(config, primary_model)
+          ])
+      end
+    end
+  end
+
+  defp resolve_or_model_failed(config, candidates) do
+    case resolve_model_chain(config, candidates) do
+      {:ok, chain} -> {:ok, chain}
+      {:error, reason} -> {:model_failed, reason}
+    end
+  end
+
+  defp emit_budget_warning(project, state, spent, limit, warn_pct) do
+    Logger.warning(
+      "monthly budget warning on run #{state.run.id}: " <>
+        "spent $#{format_usd(spent)} of $#{format_usd(limit)} limit (#{warn_pct}% threshold)"
+    )
+
+    _ =
+      Events.append(project.conn, %{
+        type: "budget_warning",
+        actor_kind: "harness",
+        run_id: state.run.id,
+        body:
+          Jason.encode!(%{
+            "spent_usd" => spent,
+            "limit_usd" => limit,
+            "warn_pct" => warn_pct
+          })
+      })
+
+    :ok
+  end
+
+  defp invoke_model_chain(
+         project,
+         state,
+         {model_name, model_fun, fallbacks},
+         assembled,
+         tools,
+         call
+       ) do
+    %{run: run, execution: execution} = state
+
+    case model_fun.(
+           assembled,
+           tools,
+           call,
+           &record_model(project, state, model_name, &1),
+           &publish_delta(project, run, &1),
+           execution
+         ) do
+      {:error, reason} ->
+        if fallbacks != [] and Retry.fallback_eligible?(reason) do
+          Logger.warning(
+            "model #{model_name} failed on run #{run.id} (#{Out.model_failed(reason)}); " <>
+              "trying fallback #{hd(fallbacks)}"
+          )
+
+          try_fallbacks(project, state, fallbacks, assembled, tools, call, reason)
+        else
+          {:model_failed, reason}
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp try_fallbacks(_project, _state, [], _assembled, _tools, _call, last_error),
+    do: {:model_failed, last_error}
+
+  defp try_fallbacks(project, state, [next | rest], assembled, tools, call, _last_error) do
+    case Config.model(state.config, next) do
+      {:ok, model_fun} ->
+        invoke_model_chain(project, state, {next, model_fun, rest}, assembled, tools, call)
+
+      {:error, reason} ->
+        if rest != [] and Retry.fallback_eligible?(reason) do
+          Logger.warning(
+            "fallback model #{next} unavailable on run #{state.run.id} " <>
+              "(#{Out.model_failed(reason)}); trying fallback #{hd(rest)}"
+          )
+
+          try_fallbacks(project, state, rest, assembled, tools, call, reason)
+        else
+          {:model_failed, reason}
+        end
+    end
+  end
+
+  defp format_usd(amount) when amount > 0 and amount < 0.01,
+    do: :erlang.float_to_binary(amount * 1.0, decimals: 4)
+
+  defp format_usd(amount),
+    do: :erlang.float_to_binary(amount * 1.0, decimals: 2)
 
   defp failure({:model_failed, reason}), do: Out.model_failed(reason)
+  defp failure({:error, {:budget_exceeded, _} = reason}), do: Errors.format(reason)
   defp failure(_result), do: nil
 
   defp follow_up(project, state, work, stopped?) do

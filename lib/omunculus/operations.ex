@@ -4,7 +4,7 @@ defmodule Omunculus.Operations do
   local callers and the HTTP server.
   """
 
-  alias Omunculus.{Config, Harness, Store}
+  alias Omunculus.{Config, Cycle, Harness, Store}
   alias Omunculus.Store.Access
   alias Omunculus.Tools.Record
 
@@ -107,6 +107,24 @@ defmodule Omunculus.Operations do
   defp output(%{output: output}), do: {:error, {:tool_failed, output}}
 
   @doc """
+  Stops an active run in `project`'s cycle after verifying `principal` has
+  access to the run's conversation or project.
+  """
+  @spec stop_run(Omunculus.Project.t(), String.t(), :local | Access.principal()) ::
+          :ok | {:error, term}
+  def stop_run(project, run_id, principal \\ :local)
+
+  def stop_run(project, run_id, principal) when is_binary(run_id) and run_id != "" do
+    resolved = if principal == :local, do: local_principal(), else: principal
+
+    with :ok <- authorize_stop_run(project, run_id, resolved) do
+      Cycle.stop_run(project.cycle, run_id)
+    end
+  end
+
+  def stop_run(_project, _run_id, _principal), do: {:error, :not_running}
+
+  @doc """
   Seeds the first project administrator; only the owner of the project
   config may, and only while the project has no member.
   """
@@ -115,6 +133,57 @@ defmodule Omunculus.Operations do
     if File.stat!(project.config_path).uid == File.stat!("/proc/self").uid,
       do: Access.bootstrap(project, target),
       else: {:error, :not_project_owner}
+  end
+
+  defp authorize_stop_run(%{conn: nil}, _run_id, %{issuer: "local"}), do: :ok
+  defp authorize_stop_run(%{conn: nil}, _run_id, _principal), do: {:error, :forbidden}
+
+  defp authorize_stop_run(project, run_id, principal) do
+    with {:ok, config} <- Config.load(project.config_path) do
+      case config.access do
+        nil ->
+          if principal.issuer == "local", do: :ok, else: {:error, :forbidden}
+
+        access ->
+          authorize_stop_run_access(project, access, run_id, principal)
+      end
+    end
+  end
+
+  defp authorize_stop_run_access(project, access, run_id, principal) do
+    case Access.conversation_for(project, :run, run_id) do
+      {:ok, conversation_id} when is_binary(conversation_id) ->
+        check_any_capability(
+          project.conn,
+          access,
+          principal,
+          conversation_id,
+          ["conversation.send", "conversation.manage", "project.manage_config"]
+        )
+
+      {:ok, nil} ->
+        Access.check(project.conn, access, principal, "project.manage_config", nil)
+
+      {:error, :not_found} ->
+        case Access.check(project.conn, access, principal, "project.manage_config", nil) do
+          :ok -> :ok
+          {:error, :forbidden} -> {:error, :not_found}
+          error -> error
+        end
+
+      error ->
+        error
+    end
+  end
+
+  defp check_any_capability(conn, access, principal, conversation_id, capabilities) do
+    Enum.reduce_while(capabilities, {:error, :forbidden}, fn capability, _acc ->
+      case Access.check(conn, access, principal, capability, conversation_id) do
+        :ok -> {:halt, :ok}
+        {:error, :forbidden} -> {:cont, {:error, :forbidden}}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   defp authorize(%{conn: nil}, _name, _args, _actor, _principal),
