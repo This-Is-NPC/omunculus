@@ -13,7 +13,8 @@ defmodule Omunculus.Config.Toml do
   def encode(map), do: render(map, [])
 
   defp render(map, path) do
-    {tables, scalars} = Enum.split_with(map, fn {_key, value} -> is_map(value) end)
+    entries = Enum.reject(map, fn {_key, value} -> is_nil(value) end)
+    {tables, scalars} = Enum.split_with(entries, fn {_key, value} -> is_map(value) end)
 
     scalar_lines =
       scalars
@@ -56,12 +57,13 @@ defmodule Omunculus.Config.Toml do
   defp format_value(value) when is_integer(value), do: Integer.to_string(value)
   defp format_value(value) when is_float(value), do: to_string(value)
   defp format_value(value) when is_map(value), do: format_inline_table(value)
+  defp format_value([]), do: "[]"
 
   defp format_value(value) when is_list(value) do
     if Enum.all?(value, &is_map/1) do
       "[ " <> Enum.map_join(value, ", ", &format_inline_table/1) <> " ]"
     else
-      "[" <> Enum.map_join(value, ", ", &format_value/1) <> "]"
+      "[" <> Enum.map_join(value, ", ", &format_inline_value/1) <> "]"
     end
   end
 
@@ -75,12 +77,38 @@ defmodule Omunculus.Config.Toml do
     end)
   end
 
-  defp format_inline_table(map) do
-    fields =
-      map
-      |> Enum.sort_by(fn {key, _value} -> key end)
-      |> Enum.map_join(", ", fn {key, value} -> "#{format_key(key)} = #{format_value(value)}" end)
+  defp format_inline_value(value) when is_binary(value), do: Jason.encode!(value)
+  defp format_inline_value(value) when is_boolean(value), do: to_string(value)
+  defp format_inline_value(value) when is_integer(value), do: Integer.to_string(value)
+  defp format_inline_value(value) when is_float(value), do: to_string(value)
+  defp format_inline_value(value) when is_map(value), do: format_inline_table(value)
+  defp format_inline_value([]), do: "[]"
 
-    "{ " <> fields <> " }"
+  defp format_inline_value(value) when is_list(value) do
+    if Enum.all?(value, &is_map/1) do
+      "[ " <> Enum.map_join(value, ", ", &format_inline_table/1) <> " ]"
+    else
+      "[" <> Enum.map_join(value, ", ", &format_inline_value/1) <> "]"
+    end
+  end
+
+  defp format_inline_table(map) do
+    entries =
+      map
+      |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+      |> Enum.sort_by(fn {key, _value} -> key end)
+
+    case entries do
+      [] ->
+        "{}"
+
+      _ ->
+        fields =
+          Enum.map_join(entries, ", ", fn {key, value} ->
+            "#{format_key(key)} = #{format_inline_value(value)}"
+          end)
+
+        "{ " <> fields <> " }"
+    end
   end
 end

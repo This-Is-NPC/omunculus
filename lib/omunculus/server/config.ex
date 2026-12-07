@@ -5,8 +5,16 @@ defmodule Omunculus.Server.Config do
   with the `[auth]` token verifier.
   """
 
-  @enforce_keys [:limits, :max_connections, :projects, :http, :auth]
+  @enforce_keys [:limits, :max_connections, :projects, :http, :auth, :nodes]
   defstruct @enforce_keys
+
+  @type node_entry :: %{
+          id: String.t(),
+          url: String.t() | nil,
+          socket: String.t() | nil,
+          token_env: String.t() | nil,
+          token: String.t() | nil
+        }
 
   @type t :: %__MODULE__{
           limits: map,
@@ -20,7 +28,8 @@ defmodule Omunculus.Server.Config do
               algorithm: String.t(),
               public_key: String.t()
             }
-            | nil
+            | nil,
+          nodes: [node_entry]
         }
 
   @spec load(String.t()) :: {:ok, %__MODULE__{}} | {:error, term}
@@ -29,11 +38,13 @@ defmodule Omunculus.Server.Config do
 
     with true <- File.regular?(path) || {:error, {:server, :missing, path}},
          {:ok, data} <- Toml.decode_file(path),
-         :ok <- keys(data, ~w(server auth projects)),
+         :ok <- keys(data, ~w(server auth projects nodes)),
          {:ok, server} <- server(data["server"]),
          {:ok, auth} <- auth(data["auth"], server.http, dir),
-         {:ok, projects} <- projects(data["projects"], dir) do
-      {:ok, struct!(__MODULE__, Map.merge(server, %{auth: auth, projects: projects}))}
+         {:ok, projects} <- projects(data["projects"], dir),
+         {:ok, nodes} <- nodes(data["nodes"], dir) do
+      {:ok,
+       struct!(__MODULE__, Map.merge(server, %{auth: auth, projects: projects, nodes: nodes}))}
     end
   end
 
@@ -114,6 +125,89 @@ defmodule Omunculus.Server.Config do
 
   defp projects(data, _dir) when data in [nil, %{}], do: {:ok, %{}}
   defp projects(_, _), do: {:error, {:server, :invalid_table}}
+
+  defp nodes(nil, _dir), do: {:ok, []}
+  defp nodes([], _dir), do: {:ok, []}
+
+  defp nodes(list, dir) when is_list(list) do
+    list
+    |> Enum.reduce_while({:ok, [], MapSet.new()}, fn entry, {:ok, acc, seen} ->
+      case parse_node(entry, dir) do
+        {:ok, %{id: id} = node} ->
+          if MapSet.member?(seen, id) do
+            {:halt, {:error, {:server, :duplicate_node, id}}}
+          else
+            {:cont, {:ok, [node | acc], MapSet.put(seen, id)}}
+          end
+
+        {:error, _reason} = error ->
+          {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, acc, _seen} -> {:ok, Enum.reverse(acc)}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp nodes(_, _dir), do: {:error, {:server, :invalid_nodes}}
+
+  defp parse_node(entry, dir) when is_map(entry) do
+    id = Map.get(entry, "id")
+
+    with :ok <- keys(entry, ~w(id url socket token_env token)),
+         true <- is_binary(id) and id != "",
+         {:ok, url, socket} <- node_endpoint(entry, dir),
+         {:ok, token_env, token} <- node_token(entry) do
+      {:ok, %{id: id, url: url, socket: socket, token_env: token_env, token: token}}
+    else
+      _ -> {:error, {:server, :invalid_node, id}}
+    end
+  end
+
+  defp parse_node(_entry, _dir), do: {:error, {:server, :invalid_node, nil}}
+
+  defp node_endpoint(entry, dir) do
+    case {Map.fetch(entry, "url"), Map.fetch(entry, "socket")} do
+      {{:ok, url}, :error} ->
+        if http_url?(url), do: {:ok, url, nil}, else: :error
+
+      {:error, {:ok, socket}} when is_binary(socket) and socket != "" ->
+        {:ok, nil, Path.expand(socket, dir)}
+
+      _ ->
+        :error
+    end
+  end
+
+  defp node_token(entry) do
+    case {Map.fetch(entry, "token_env"), Map.fetch(entry, "token")} do
+      {:error, :error} ->
+        {:ok, nil, nil}
+
+      {{:ok, var}, :error} when is_binary(var) ->
+        if var =~ ~r/^[A-Za-z_][A-Za-z0-9_]*$/, do: {:ok, var, nil}, else: :error
+
+      {:error, {:ok, token}} when is_binary(token) and token != "" ->
+        {:ok, nil, token}
+
+      _ ->
+        :error
+    end
+  end
+
+  defp http_url?(url) when is_binary(url) do
+    case URI.parse(url) do
+      %URI{scheme: scheme, host: host}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        true
+
+      _ ->
+        false
+    end
+  end
+
+  defp http_url?(_url), do: false
 
   defp keys(data, allowed) when is_map(data) do
     case Map.keys(data) -- allowed do

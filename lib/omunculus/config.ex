@@ -84,6 +84,9 @@ defmodule Omunculus.Config do
     :access,
     :jobs,
     :secrets,
+    :budget,
+    :worktree,
+    :nodes,
     :data
   ]
   defstruct @enforce_keys
@@ -95,6 +98,7 @@ defmodule Omunculus.Config do
           image: String.t() | nil,
           model: String.t(),
           assemble: String.t() | nil,
+          node: String.t() | nil,
           ceiling: Layer.t()
         }
   @type price :: %{
@@ -103,13 +107,39 @@ defmodule Omunculus.Config do
           cache_write: number,
           cache_read: number
         }
-  @type model :: %{api: String.t(), module: module, input: map}
+  @type budget :: %{
+          limit_usd: number,
+          warn_pct: number | nil,
+          on_exceed: String.t(),
+          fallback_model: String.t() | nil
+        }
+  @type worktree :: %{
+          prefix: String.t() | nil,
+          setup_hook: String.t() | nil,
+          port_start: 1024..65_535 | nil,
+          port_end: 1024..65_535 | nil
+        }
+  @type node_spec :: %{
+          url: String.t() | nil,
+          node: String.t() | nil,
+          token_env: String.t() | nil,
+          auth: String.t() | nil
+        }
+  @type model :: %{
+          api: String.t(),
+          module: module,
+          input: map,
+          handoff_tokens: pos_integer | nil,
+          price: price | nil,
+          fallback: [String.t()]
+        }
   @type step :: %{name: String.t(), agent: String.t(), ceiling: Layer.t()}
   @type workspace :: %{
           root: String.t(),
           client: String.t() | nil,
           summary: String.t() | nil,
           config: String.t() | nil,
+          node: String.t() | nil,
           ceiling: Layer.t(),
           overlay: map,
           resolved: t() | nil
@@ -142,7 +172,8 @@ defmodule Omunculus.Config do
           read: [String.t()],
           write: [String.t()],
           variables: %{String.t() => String.t()},
-          sandbox: sandbox
+          node: String.t() | nil,
+          sandbox: sandbox | nil
         }
 
   @type t :: %__MODULE__{
@@ -183,12 +214,16 @@ defmodule Omunculus.Config do
             path: String.t(),
             changes: String.t() | nil,
             attachments: String.t() | nil,
-            attachment_bytes: pos_integer | nil
+            attachment_bytes: pos_integer | nil,
+            temp_ttl_days: pos_integer | nil
           },
           auth: %{store: String.t() | nil, providers: %{String.t() => map}},
           access: map | nil,
           jobs: Omunculus.Jobs.Policy.t() | nil,
           secrets: %{String.t() => %{String.t() => String.t()}},
+          budget: budget | nil,
+          worktree: worktree | nil,
+          nodes: %{String.t() => node_spec},
           data: map
         }
 
@@ -210,14 +245,14 @@ defmodule Omunculus.Config do
     queue_timeout_ms
     resources
   )
-  @execution_optional_keys ~w(host deny_read read write variables max_resident)
+  @execution_optional_keys ~w(host deny_read read write variables max_resident node)
   @known_execution_resources ~w(sandbox.write sandbox.network)
   @sandbox_keys ~w(script command runner exec)
   @mcp_server_keys ~w(name command protocol_version secrets)
   @workspace_overlay_keys ~w(execution models agents workflows tools policy mcp auth)
   @workspace_file_keys ~w(policy agents workflows mcp execution project tools models auth)
-  @policy_extra_keys ~w(depth workflows workspace assemble max_retries max_reopens reply_before_done last_run_output_bytes tool_output_bytes conversation_bytes memory_bytes media_bytes send_catalog session_ttl_ms session_max_bytes default_agent report_required)
-  @agent_extra_keys ~w(depth text workflow_only model assemble image)
+  @policy_extra_keys ~w(depth workflows workspace assemble max_retries max_reopens reply_before_done last_run_output_bytes tool_output_bytes conversation_bytes memory_bytes media_bytes send_catalog session_ttl_ms session_max_bytes default_agent report_required budget)
+  @agent_extra_keys ~w(depth text workflow_only model assemble image node)
   # The files an agent's image may be.
   @image_extensions ~w(.png .jpg .jpeg .webp .gif)
   @http_model_keys ~w(api url model timeout_ms temperature headers body provider stream retries code_mode media_types)
@@ -316,6 +351,11 @@ defmodule Omunculus.Config do
   @spec price(t, String.t()) :: price | nil
   def price(%__MODULE__{} = config, name),
     do: config.models |> Map.fetch!(name) |> Map.get(:price)
+
+  @doc "The fallback model names of the model `name`, in order."
+  @spec fallbacks(t, String.t()) :: [String.t()]
+  def fallbacks(%__MODULE__{} = config, name),
+    do: config.models |> Map.fetch!(name) |> Map.get(:fallback, [])
 
   @doc "The adapter fun of the model `name`, with its provider's credential."
   @spec model(t, String.t()) :: {:ok, fun} | {:error, term}
@@ -777,7 +817,9 @@ defmodule Omunculus.Config do
              "interceptors",
              "secrets",
              "settings",
-             "skills"
+             "skills",
+             "worktree",
+             "nodes"
            ] do
       [key | _] ->
         {:error, {:unknown_key, key}}
@@ -790,12 +832,17 @@ defmodule Omunculus.Config do
                parse_project(Map.get(data, "project"), config_dir),
              {:ok, execution} <- parse_execution(Map.get(data, "execution"), config_dir),
              {:ok, auth} <- parse_auth(Map.get(data, "auth"), config_dir),
+             {:ok, nodes} <- parse_nodes(Map.get(data, "nodes"), auth),
+             :ok <- validate_execution_node(execution, nodes),
              {:ok, access} <- parse_access(Map.get(data, "access")),
              {:ok, jobs} <- Omunculus.Jobs.Policy.parse(Map.get(data, "jobs")),
              {:ok, models} <- parse_models(Map.get(data, "models"), auth, config_dir),
              {:ok, store} <- parse_store(Map.get(data, "store"), config_dir),
-             {:ok, workspaces} <- parse_workspaces(Map.get(data, "workspaces", %{}), root),
-             {:ok, agents} <- parse_agents(Map.get(data, "agents", %{}), models, config_dir),
+             {:ok, worktree} <- parse_worktree(Map.get(data, "worktree")),
+             {:ok, workspaces} <-
+               parse_workspaces(Map.get(data, "workspaces", %{}), root, nodes),
+             {:ok, agents} <-
+               parse_agents(Map.get(data, "agents", %{}), models, config_dir, nodes),
              {:ok, workflows, isolated} <-
                parse_workflows(Map.get(data, "workflows", %{}), agents),
              {:ok, policy, depths, policy_workflows, policy_workspace, depth_workflows, assemble,
@@ -803,6 +850,7 @@ defmodule Omunculus.Config do
               tool_output_bytes, conversation_bytes, send_catalog,
               session} <-
                parse_policy(Map.get(data, "policy", %{}), workflows, workspaces),
+             {:ok, budget} <- fetch_budget(Map.get(data, "policy", %{}), models),
              {:ok, accounts} <- Omunculus.Accounts.parse(Map.get(data, "accounts"), agents),
              {:ok, interceptors} <-
                Omunculus.Interceptors.parse(
@@ -864,6 +912,9 @@ defmodule Omunculus.Config do
               access: access,
               jobs: jobs,
               secrets: secrets,
+              budget: budget,
+              worktree: worktree,
+              nodes: nodes,
               data: data
             }
 
@@ -976,7 +1027,7 @@ defmodule Omunculus.Config do
   defp parse_store(nil, _config_dir), do: {:error, {:store, :missing}}
 
   defp parse_store(data, config_dir) when is_map(data) do
-    case Map.keys(data) -- ["path", "changes", "attachments", "attachment_bytes"] do
+    case Map.keys(data) -- ["path", "changes", "attachments", "attachment_bytes", "temp_ttl_days"] do
       [key | _] ->
         {:error, {:store, {:unknown_key, key}}}
 
@@ -984,7 +1035,8 @@ defmodule Omunculus.Config do
         with {:ok, path} <- store_path(data, "path", config_dir),
              {:ok, changes} <- store_path(data, "changes", config_dir),
              {:ok, attachments} <- store_path(data, "attachments", config_dir),
-             {:ok, attachment_bytes} <- attachment_bytes(data, attachments) do
+             {:ok, attachment_bytes} <- attachment_bytes(data, attachments),
+             {:ok, temp_ttl_days} <- store_temp_ttl_days(data) do
           if is_nil(path),
             do: {:error, {:store, {:invalid, :path}}},
             else:
@@ -993,13 +1045,22 @@ defmodule Omunculus.Config do
                  path: path,
                  changes: changes,
                  attachments: attachments,
-                 attachment_bytes: attachment_bytes
+                 attachment_bytes: attachment_bytes,
+                 temp_ttl_days: temp_ttl_days
                }}
         end
     end
   end
 
   defp parse_store(_data, _config_dir), do: {:error, {:store, {:invalid, :table}}}
+
+  defp store_temp_ttl_days(data) do
+    case Map.fetch(data, "temp_ttl_days") do
+      :error -> {:ok, nil}
+      {:ok, days} when is_integer(days) and days > 0 -> {:ok, days}
+      _invalid -> {:error, {:store, {:invalid, :temp_ttl_days}}}
+    end
+  end
 
   # `attachment_bytes`, the most a file attached to a conversation may hold,
   # comes with `attachments` and only with it.
@@ -1148,7 +1209,8 @@ defmodule Omunculus.Config do
              {:ok, read} <- execution_paths(rest, "read"),
              {:ok, write} <- execution_paths(rest, "write"),
              {:ok, variables} <- execution_variables(rest),
-             {:ok, sandbox} <- parse_sandbox(sandbox_data, config_dir) do
+             {:ok, node} <- execution_node(rest),
+             {:ok, sandbox} <- parse_execution_sandbox(backend, sandbox_data, config_dir) do
           {:ok,
            %{
              backend: backend,
@@ -1166,6 +1228,7 @@ defmodule Omunculus.Config do
              read: read,
              write: write,
              variables: variables,
+             node: node,
              sandbox: sandbox
            }}
         end
@@ -1173,6 +1236,27 @@ defmodule Omunculus.Config do
   end
 
   defp parse_execution(_data, _config_dir), do: {:error, {:execution, {:invalid, :table}}}
+
+  defp parse_execution_sandbox("remote", nil, _config_dir), do: {:ok, nil}
+
+  defp parse_execution_sandbox(_backend, sandbox_data, config_dir),
+    do: parse_sandbox(sandbox_data, config_dir)
+
+  defp execution_node(data) do
+    case Map.fetch(data, "node") do
+      :error -> {:ok, nil}
+      {:ok, name} when is_binary(name) and name != "" -> {:ok, name}
+      _invalid -> {:error, {:execution, {:invalid, :node}}}
+    end
+  end
+
+  defp validate_execution_node(%{node: nil}, _nodes), do: :ok
+
+  defp validate_execution_node(%{node: name}, nodes) do
+    if Map.has_key?(nodes, name),
+      do: :ok,
+      else: {:error, {:execution, {:unknown_node, name}}}
+  end
 
   defp parse_sandbox(nil, _config_dir), do: {:error, {:execution, {:sandbox, :missing}}}
 
@@ -1228,6 +1312,7 @@ defmodule Omunculus.Config do
   end
 
   defp execution_backend(%{"backend" => "bubblewrap"}), do: {:ok, "bubblewrap"}
+  defp execution_backend(%{"backend" => "remote"}), do: {:ok, "remote"}
   defp execution_backend(_data), do: {:error, {:execution, {:invalid, :backend}}}
 
   defp execution_runtimes(%{"runtimes" => [_ | _] = runtimes}) do
@@ -1567,6 +1652,276 @@ defmodule Omunculus.Config do
     end
   end
 
+  defp fetch_budget(policy_data, models) when is_map(policy_data) do
+    case Map.get(policy_data, "budget") do
+      nil -> {:ok, nil}
+      data when is_map(data) -> parse_budget(data, models)
+      _invalid -> {:error, {:policy, {:invalid, :budget}}}
+    end
+  end
+
+  defp fetch_budget(_policy_data, _models), do: {:ok, nil}
+
+  defp parse_budget(data, models) do
+    case Map.keys(data) -- ~w(limit_usd warn_pct on_exceed fallback_model) do
+      [key | _] ->
+        {:error, {:policy, {:budget, {:unknown_key, key}}}}
+
+      [] ->
+        with {:ok, limit_usd} <- budget_limit_usd(data),
+             {:ok, warn_pct} <- budget_warn_pct(data),
+             {:ok, on_exceed} <- budget_on_exceed(data),
+             {:ok, fallback_model} <- budget_fallback_model(data, on_exceed, models) do
+          {:ok,
+           %{
+             limit_usd: limit_usd,
+             warn_pct: warn_pct,
+             on_exceed: on_exceed,
+             fallback_model: fallback_model
+           }}
+        end
+    end
+  end
+
+  defp budget_limit_usd(%{"limit_usd" => limit}) when is_number(limit) and limit > 0,
+    do: {:ok, limit}
+
+  defp budget_limit_usd(_data), do: {:error, {:policy, {:budget, {:invalid, :limit_usd}}}}
+
+  defp budget_warn_pct(data) do
+    case Map.fetch(data, "warn_pct") do
+      :error -> {:ok, nil}
+      {:ok, pct} when is_number(pct) and pct >= 1 and pct <= 100 -> {:ok, pct}
+      _invalid -> {:error, {:policy, {:budget, {:invalid, :warn_pct}}}}
+    end
+  end
+
+  defp budget_on_exceed(%{"on_exceed" => action}) when action in ~w(block fallback_local),
+    do: {:ok, action}
+
+  defp budget_on_exceed(_data), do: {:error, {:policy, {:budget, {:invalid, :on_exceed}}}}
+
+  defp budget_fallback_model(data, "block", _models) do
+    case Map.fetch(data, "fallback_model") do
+      :error -> {:ok, nil}
+      _present -> {:error, {:policy, {:budget, {:invalid, :fallback_model}}}}
+    end
+  end
+
+  defp budget_fallback_model(data, "fallback_local", models) do
+    case Map.fetch(data, "fallback_model") do
+      :error ->
+        {:ok, nil}
+
+      {:ok, name} when is_binary(name) and name != "" ->
+        if Map.has_key?(models, name),
+          do: {:ok, name},
+          else: {:error, {:policy, {:budget, {:unknown_model, name}}}}
+
+      _invalid ->
+        {:error, {:policy, {:budget, {:invalid, :fallback_model}}}}
+    end
+  end
+
+  defp parse_worktree(nil), do: {:ok, nil}
+
+  defp parse_worktree(data) when is_map(data) do
+    case Map.keys(data) -- ~w(prefix setup_hook port_start port_end) do
+      [key | _] ->
+        {:error, {:worktree, {:unknown_key, key}}}
+
+      [] ->
+        with {:ok, prefix} <- worktree_prefix(data),
+             {:ok, setup_hook} <- worktree_setup_hook(data),
+             {:ok, port_start, port_end} <- worktree_ports(data) do
+          {:ok,
+           %{
+             prefix: prefix,
+             setup_hook: setup_hook,
+             port_start: port_start,
+             port_end: port_end
+           }}
+        end
+    end
+  end
+
+  defp parse_worktree(_data), do: {:error, {:worktree, {:invalid, :table}}}
+
+  defp worktree_prefix(data) do
+    case Map.fetch(data, "prefix") do
+      :error -> {:ok, nil}
+      {:ok, prefix} when is_binary(prefix) and prefix != "" -> {:ok, prefix}
+      _invalid -> {:error, {:worktree, {:invalid, :prefix}}}
+    end
+  end
+
+  defp worktree_setup_hook(data) do
+    case Map.fetch(data, "setup_hook") do
+      :error ->
+        {:ok, nil}
+
+      {:ok, path} when is_binary(path) and path != "" ->
+        inside = Path.expand(path, "/workspace")
+
+        if not String.starts_with?(path, "~") and Path.type(path) == :relative and
+             inside != "/workspace" and Omunculus.Path.within?("/workspace", inside),
+           do: {:ok, path},
+           else: {:error, {:worktree, {:invalid, :setup_hook}}}
+
+      _invalid ->
+        {:error, {:worktree, {:invalid, :setup_hook}}}
+    end
+  end
+
+  defp worktree_ports(data) do
+    case {Map.fetch(data, "port_start"), Map.fetch(data, "port_end")} do
+      {:error, :error} ->
+        {:ok, nil, nil}
+
+      {{:ok, port_start}, {:ok, port_end}} ->
+        cond do
+          not (is_integer(port_start) and port_start in 1024..65_535) ->
+            {:error, {:worktree, {:invalid, :port_start}}}
+
+          not (is_integer(port_end) and port_end in 1024..65_535 and port_end >= port_start) ->
+            {:error, {:worktree, {:invalid, :port_end}}}
+
+          true ->
+            {:ok, port_start, port_end}
+        end
+
+      {{:ok, port_start}, :error} ->
+        if is_integer(port_start) and port_start in 1024..65_535,
+          do: {:error, {:worktree, {:invalid, :port_end}}},
+          else: {:error, {:worktree, {:invalid, :port_start}}}
+
+      {:error, {:ok, port_end}} ->
+        if is_integer(port_end) and port_end in 1024..65_535,
+          do: {:error, {:worktree, {:invalid, :port_start}}},
+          else: {:error, {:worktree, {:invalid, :port_end}}}
+    end
+  end
+
+  defp parse_nodes(nil, _auth), do: {:ok, %{}}
+
+  defp parse_nodes(data, auth) when is_map(data) do
+    Enum.reduce_while(data, {:ok, %{}}, fn {name, spec}, {:ok, acc} ->
+      case parse_node(name, spec, auth) do
+        {:ok, parsed} -> {:cont, {:ok, Map.put(acc, name, parsed)}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp parse_nodes(_data, _auth), do: {:error, {:nodes, {:invalid, :table}}}
+
+  defp parse_node(name, data, auth) when is_map(data) do
+    case Map.keys(data) -- ~w(url node token_env auth) do
+      [key | _] ->
+        {:error, {:nodes, name, {:unknown_key, key}}}
+
+      [] ->
+        with {:ok, url, node} <- parse_node_endpoint(data),
+             {:ok, token_env, auth_provider} <- parse_node_auth(data, auth) do
+          {:ok, %{url: url, node: node, token_env: token_env, auth: auth_provider}}
+        else
+          {:error, reason} -> {:error, {:nodes, name, reason}}
+        end
+    end
+  end
+
+  defp parse_node(name, _data, _auth), do: {:error, {:nodes, name, {:invalid, :table}}}
+
+  defp parse_node_endpoint(data) do
+    case {Map.fetch(data, "url"), Map.fetch(data, "node")} do
+      {{:ok, url}, :error} ->
+        if http_url?(url),
+          do: {:ok, url, nil},
+          else: {:error, {:invalid, :url}}
+
+      {:error, {:ok, node}} ->
+        case parse_beam_node(node) do
+          {:ok, parsed} -> {:ok, nil, parsed}
+          :error -> {:error, {:invalid, :node}}
+        end
+
+      {{:ok, _url}, {:ok, _node}} ->
+        {:error, {:invalid, :endpoint}}
+
+      {:error, :error} ->
+        {:error, {:invalid, :endpoint}}
+    end
+  end
+
+  defp parse_beam_node(node) when is_atom(node) and node not in [nil, true, false],
+    do: parse_beam_node(Atom.to_string(node))
+
+  defp parse_beam_node(node) when is_binary(node) do
+    case String.split(node, "@") do
+      [left, right] when left != "" and right != "" ->
+        if String.contains?(node, [" ", "\t", "\n", "\r"]),
+          do: :error,
+          else: {:ok, node}
+
+      _ ->
+        :error
+    end
+  end
+
+  defp parse_beam_node(_node), do: :error
+
+  defp http_url?(url) when is_binary(url) do
+    case URI.parse(url) do
+      %URI{scheme: scheme, host: host}
+      when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+        true
+
+      _ ->
+        false
+    end
+  end
+
+  defp http_url?(_url), do: false
+
+  defp parse_node_auth(data, auth) do
+    case {Map.fetch(data, "token_env"), Map.fetch(data, "auth")} do
+      {:error, :error} ->
+        {:ok, nil, nil}
+
+      {{:ok, var}, :error} ->
+        if environment_name?(var),
+          do: {:ok, var, nil},
+          else: {:error, {:invalid, :token_env}}
+
+      {:error, {:ok, provider}} ->
+        if is_binary(provider) and provider != "" do
+          with :ok <- validate_model_provider(provider, auth) do
+            {:ok, nil, provider}
+          end
+        else
+          {:error, {:invalid, :auth}}
+        end
+
+      {{:ok, _var}, {:ok, _provider}} ->
+        {:error, {:invalid, :auth}}
+    end
+  end
+
+  defp fetch_node_ref(data, nodes) do
+    case Map.fetch(data, "node") do
+      :error ->
+        {:ok, nil}
+
+      {:ok, name} when is_binary(name) and name != "" ->
+        if Map.has_key?(nodes, name),
+          do: {:ok, name},
+          else: {:error, {:unknown_node, name}}
+
+      _invalid ->
+        {:error, {:invalid, :node}}
+    end
+  end
+
   defp fetch_workflows(nil, _workflows), do: {:ok, []}
 
   defp fetch_workflows(names, workflows) when is_list(names) do
@@ -1641,19 +1996,19 @@ defmodule Omunculus.Config do
 
   defp depth_workflow_names(_value, _workflows), do: {:ok, nil}
 
-  defp parse_workspaces(data, project_dir) when is_map(data) do
+  defp parse_workspaces(data, project_dir, nodes) when is_map(data) do
     Enum.reduce_while(data, {:ok, %{}}, fn {name, value}, {:ok, acc} ->
-      case parse_workspace(value, project_dir) do
+      case parse_workspace(value, project_dir, nodes) do
         {:ok, workspace} -> {:cont, {:ok, Map.put(acc, name, workspace)}}
         {:error, reason} -> {:halt, {:error, {:workspace, name, reason}}}
       end
     end)
   end
 
-  defp parse_workspace(data, project_dir) when is_map(data) do
+  defp parse_workspace(data, project_dir, nodes) when is_map(data) do
     {overlays, rest} = Map.split(data, @workspace_overlay_keys)
 
-    case Map.keys(rest) -- ["root", "client", "summary", "config" | @layer_keys] do
+    case Map.keys(rest) -- ["root", "client", "summary", "config", "node" | @layer_keys] do
       [key | _] ->
         {:error, {:unknown_key, key}}
 
@@ -1662,8 +2017,9 @@ defmodule Omunculus.Config do
              {:ok, client} <- optional_text(rest, "client"),
              {:ok, summary} <- optional_text(rest, "summary"),
              {:ok, config} <- fetch_workspace_config_path(rest),
+             {:ok, node} <- fetch_node_ref(rest, nodes),
              {:ok, ceiling} <-
-               parse_layer(Map.drop(rest, ["root", "client", "summary", "config"]), nil),
+               parse_layer(Map.drop(rest, ["root", "client", "summary", "config", "node"]), nil),
              {:ok, overlay} <- parse_workspace_overlay(overlays) do
           {:ok,
            %{
@@ -1671,6 +2027,7 @@ defmodule Omunculus.Config do
              client: client,
              summary: summary,
              config: config,
+             node: node,
              ceiling: ceiling,
              overlay: overlay,
              resolved: nil
@@ -1679,7 +2036,7 @@ defmodule Omunculus.Config do
     end
   end
 
-  defp parse_workspace(_data, _project_dir), do: {:error, {:invalid, :table}}
+  defp parse_workspace(_data, _project_dir, _nodes), do: {:error, {:invalid, :table}}
 
   defp optional_text(data, key) do
     case Map.fetch(data, key) do
@@ -2101,6 +2458,7 @@ defmodule Omunculus.Config do
     case Map.get(data, "kind") do
       "api_key" -> parse_api_key_provider(id, data)
       "oauth-code" -> parse_oauth_provider(id, data)
+      "oauth-device" -> parse_oauth_device_provider(id, data)
       "tool" -> parse_tool_provider(id, data)
       kind when is_binary(kind) -> {:error, {:auth, id, {:unknown_kind, kind}}}
       nil -> {:error, {:auth, id, {:invalid, :kind}}}
@@ -2163,6 +2521,32 @@ defmodule Omunculus.Config do
            }}
         else
           {:error, {:auth, ^id, _} = reason} -> {:error, reason}
+          {:error, reason} -> {:error, {:auth, id, reason}}
+        end
+    end
+  end
+
+  defp parse_oauth_device_provider(id, data) do
+    case Map.keys(data) -- ~w(kind device_url token_url client_id scope audience) do
+      [key | _] ->
+        {:error, {:auth, id, {:unknown_key, key}}}
+
+      [] ->
+        with {:ok, device_url} <- auth_string(data, "device_url"),
+             {:ok, token_url} <- auth_string(data, "token_url"),
+             {:ok, client_id} <- auth_string(data, "client_id"),
+             {:ok, scope} <- auth_optional_string(data, "scope"),
+             {:ok, audience} <- auth_optional_string(data, "audience") do
+          {:ok,
+           %{
+             kind: "oauth-device",
+             device_url: device_url,
+             token_url: token_url,
+             client_id: client_id,
+             scope: scope,
+             audience: audience
+           }}
+        else
           {:error, reason} -> {:error, {:auth, id, reason}}
         end
     end
@@ -2251,6 +2635,14 @@ defmodule Omunculus.Config do
     end
   end
 
+  defp auth_optional_string(data, key) do
+    case Map.fetch(data, key) do
+      :error -> {:ok, nil}
+      {:ok, value} when is_binary(value) and value != "" -> {:ok, value}
+      _ -> {:error, {:invalid, String.to_atom(key)}}
+    end
+  end
+
   defp auth_string_list(data, key) do
     case Map.get(data, key) do
       list when is_list(list) and list != [] ->
@@ -2300,20 +2692,59 @@ defmodule Omunculus.Config do
   defp parse_models(nil, _auth, _config_dir), do: {:error, {:models, :missing}}
 
   defp parse_models(data, auth, config_dir) when is_map(data) do
+    with {:ok, models} <- parse_model_entries(data, auth, config_dir),
+         :ok <- validate_model_fallbacks(models) do
+      {:ok, models}
+    end
+  end
+
+  defp parse_models(_data, _auth, _config_dir), do: {:error, {:models, :invalid}}
+
+  defp parse_model_entries(data, auth, config_dir) do
     Enum.reduce_while(data, {:ok, %{}}, fn {name, spec}, {:ok, acc} ->
       with {:ok, handoff_tokens, spec} <- model_handoff(name, spec),
            {:ok, price, spec} <- model_price(name, spec),
+           {:ok, fallback, spec} <- model_fallback(name, spec),
            {:ok, model} <- parse_model(name, spec, auth, config_dir) do
         {:cont,
          {:ok,
-          Map.put(acc, name, Map.merge(model, %{handoff_tokens: handoff_tokens, price: price}))}}
+          Map.put(
+            acc,
+            name,
+            Map.merge(model, %{handoff_tokens: handoff_tokens, price: price, fallback: fallback})
+          )}}
       else
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp parse_models(_data, _auth, _config_dir), do: {:error, {:models, :invalid}}
+  # `fallback` belongs to the run's model retry chain, not to the adapter.
+  defp model_fallback(name, %{"fallback" => list} = spec) when is_list(list) do
+    if Enum.all?(list, &(is_binary(&1) and &1 != "")),
+      do: {:ok, Enum.uniq(list), Map.delete(spec, "fallback")},
+      else: {:error, {:models, name, {:invalid, :fallback}}}
+  end
+
+  defp model_fallback(name, %{"fallback" => _invalid}),
+    do: {:error, {:models, name, {:invalid, :fallback}}}
+
+  defp model_fallback(_name, spec), do: {:ok, [], spec}
+
+  defp validate_model_fallbacks(models) do
+    Enum.reduce_while(models, :ok, fn {name, %{fallback: fallbacks}}, :ok ->
+      cond do
+        name in fallbacks ->
+          {:halt, {:error, {:models, name, {:self_fallback, name}}}}
+
+        unknown = Enum.find(fallbacks, &(not Map.has_key?(models, &1))) ->
+          {:halt, {:error, {:models, name, {:unknown_fallback, unknown}}}}
+
+        true ->
+          {:cont, :ok}
+      end
+    end)
+  end
 
   # `handoff_tokens` belongs to the run, not to the adapter: it is taken out
   # of the spec the adapter gets.
@@ -2591,16 +3022,16 @@ defmodule Omunculus.Config do
     end
   end
 
-  defp parse_agents(agents, models, config_dir) when is_map(agents) do
+  defp parse_agents(agents, models, config_dir, nodes) when is_map(agents) do
     Enum.reduce_while(agents, {:ok, %{}}, fn {name, data}, {:ok, acc} ->
-      case parse_agent(name, data, models, config_dir) do
+      case parse_agent(name, data, models, config_dir, nodes) do
         {:ok, agent} -> {:cont, {:ok, Map.put(acc, name, agent)}}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp parse_agent(name, data, models, config_dir) when is_map(data) do
+  defp parse_agent(name, data, models, config_dir, nodes) when is_map(data) do
     case Map.keys(data) -- (@agent_extra_keys ++ @layer_keys) do
       [key | _] ->
         {:error, {:agent, name, {:unknown_key, key}}}
@@ -2612,6 +3043,7 @@ defmodule Omunculus.Config do
              {:ok, model} <- fetch_model(data, models),
              {:ok, assemble} <- fetch_assemble(data["assemble"]),
              {:ok, image} <- fetch_image(data, config_dir),
+             {:ok, node} <- fetch_node_ref(data, nodes),
              {:ok, ceiling} <- parse_layer(Map.drop(data, @agent_extra_keys), nil) do
           {:ok,
            %{
@@ -2621,6 +3053,7 @@ defmodule Omunculus.Config do
              image: image,
              model: model,
              assemble: assemble,
+             node: node,
              ceiling: ceiling
            }}
         else
@@ -2629,7 +3062,7 @@ defmodule Omunculus.Config do
     end
   end
 
-  defp parse_agent(name, _data, _models, _config_dir),
+  defp parse_agent(name, _data, _models, _config_dir, _nodes),
     do: {:error, {:agent, name, {:invalid, :depth}}}
 
   # An agent's image: a picture file, relative to the config's directory.
