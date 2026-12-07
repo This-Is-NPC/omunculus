@@ -1,15 +1,27 @@
 name = "merge"
 kind = "tool"
 triggers = ["model"]
-description = "Merges the branch of a finished work below this run's, one that worked in a git worktree, into this run's workspace. A conflict is undone, nothing merges, and the conflicting paths come back as a failure. Needs sandbox.write."
+description = "Merges the worktree branch of a finished work below this run's into this run's workspace (mode = \"single\", default), merges several finished child works sequentially (mode = \"batch\", work_ids), or inspects potential conflicts without modifying the working tree (mode = \"inspect\", work_id). A conflict is undone so nothing is left half-merged. Single and batch modes need sandbox.write."
 tags = ["files", "git", "work"]
 module = "Omunculus.Tools.Merge"
 
 [parameters]
 type = "object"
-required = ["work_id"]
+
+[parameters.properties.mode]
+type = "string"
+enum = ["single", "batch", "inspect"]
+description = "Operation mode: \"single\" (default), \"batch\", or \"inspect\"."
 
 [parameters.properties.work_id]
+type = "string"
+description = "Finished child work id for \"single\" or \"inspect\" mode."
+
+[parameters.properties.work_ids]
+type = "array"
+description = "Ordered list of finished child work ids for \"batch\" mode."
+
+[parameters.properties.work_ids.items]
 type = "string"
 
 [views.own]
@@ -19,3 +31,8 @@ source = "works"
 source = "works"
 from = ["args.work_id"]
 within = "descendants"
+
+[views.children]
+source = "works"
+relation = "children"
+state = ["done"]
