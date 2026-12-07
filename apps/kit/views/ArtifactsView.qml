@@ -199,10 +199,13 @@ FocusScope {
       spacing: Theme.space.tight
       Chip { tonal: true; text: "BY WORK"; checked: view.by === "work"; tip: "each work with the files it made"; onClicked: view.by = "work" }
       Chip { tonal: true; text: "BY NAME"; checked: view.by === "name"; tip: "each file with its versions"; onClicked: view.by = "name" }
-      Item { Layout.fillWidth: true }
       Label {
-        visible: view.items.length > 0
-        text: view.items.length + (view.items.length === 1 ? " artifact" : " artifacts") + Theme.type.meta.separator + view.versions.length + "v"
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        horizontalAlignment: Text.AlignRight
+        text: view.items.length > 0
+          ? (view.items.length + (view.items.length === 1 ? " artifact" : " artifacts") + Theme.type.meta.separator + view.versions.length + "v")
+          : ""
         color: Theme.faint
         font.pixelSize: Theme.type.header.size
         font.letterSpacing: Theme.type.header.tracking
@@ -215,6 +218,7 @@ FocusScope {
       visible: view.activeEntry !== null && view.activeEntry.version !== undefined
       Layout.fillWidth: true
       implicitHeight: headerStrip.implicitHeight + Theme.space.gap * 2
+      clip: true
       radius: Theme.radius.card
       color: Theme.surface
       border.color: Theme.rim
@@ -224,9 +228,11 @@ FocusScope {
         anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
         spacing: Theme.space.tight
 
-        RowLayout {
+        GridLayout {
           Layout.fillWidth: true
-          spacing: Theme.space.gap
+          columns: view.width < 460 ? 1 : 2
+          columnSpacing: Theme.space.gap
+          rowSpacing: Theme.space.tight
 
           ColumnLayout {
             Layout.fillWidth: true
@@ -270,6 +276,7 @@ FocusScope {
 
             Label {
               Layout.fillWidth: true
+              Layout.minimumWidth: 0
               text: view.activeEntry && view.activeEntry.version
                 ? [view.activeEntry.version.media_type || Artifacts.format(view.activeEntry.version.media_type), view.size(view.activeEntry.version.bytes), view.activeEntry.version.by || ""].filter(p => p !== "").join(Theme.type.meta.separator)
                 : ""
@@ -279,7 +286,9 @@ FocusScope {
             }
           }
 
-          RowLayout {
+          Flow {
+            Layout.fillWidth: view.width < 460
+            Layout.alignment: view.width < 460 ? Qt.AlignLeft : Qt.AlignVCenter
             spacing: Theme.space.tight
 
             TraceButton {
@@ -323,6 +332,7 @@ FocusScope {
               spacing: Theme.space.tight
               Label {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: view.comparePair
                   ? ("DIFF SUMMARY" + Theme.type.meta.separator + "v" + view.comparePair.older.version + " ↔ v" + view.comparePair.newer.version)
                   : ""
@@ -339,9 +349,11 @@ FocusScope {
               }
             }
 
-            RowLayout {
+            GridLayout {
               Layout.fillWidth: true
-              spacing: Theme.space.gap
+              columns: view.width < 460 ? 1 : 2
+              columnSpacing: Theme.space.gap
+              rowSpacing: Theme.space.gap
 
               Repeater {
                 model: view.comparePair ? [view.comparePair.older, view.comparePair.newer] : []
@@ -350,7 +362,9 @@ FocusScope {
                   required property var modelData
                   readonly property string sidePolicy: modelData.retention === "temp" ? "temp" : "saved"
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   implicitHeight: sideCol.implicitHeight + Theme.space.gap * 2
+                  clip: true
                   radius: Theme.radius.ctrl
                   color: Theme.surface
                   border.color: Theme.line
@@ -386,6 +400,7 @@ FocusScope {
 
                     Label {
                       Layout.fillWidth: true
+                      Layout.minimumWidth: 0
                       text: [view.size(sideCard.modelData.bytes), sideCard.modelData.by || "unknown", Time.clock(sideCard.modelData.at, Date.now())].join(Theme.type.meta.separator)
                       color: Theme.dim
                       font.pixelSize: Theme.type.header.size
@@ -394,6 +409,7 @@ FocusScope {
 
                     Label {
                       Layout.fillWidth: true
+                      Layout.minimumWidth: 0
                       visible: String(sideCard.modelData.sha256 || "") !== ""
                       text: "sha256 " + String(sideCard.modelData.sha256 || "").slice(0, 12)
                       color: Theme.faint
@@ -438,7 +454,7 @@ FocusScope {
         readonly property color policyTone: view.retentionColor(policy)
 
         width: list.width
-        height: work ? lineage.implicitHeight : (list.stacked ? stack.implicitHeight : Theme.size.rule) + Theme.space.row
+        height: work ? lineage.implicitHeight : (list.stacked ? stack.implicitHeight + Theme.space.tight * 2 : Theme.size.rule + Theme.space.row)
 
         Rectangle {
           anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
@@ -563,6 +579,7 @@ FocusScope {
           }
           Label {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             text: item.modelData.version
               ? ["v" + item.modelData.version.version, Artifacts.format(item.modelData.version.media_type), view.size(item.modelData.version.bytes), Time.clock(item.modelData.version.at, Date.now())].join(Theme.type.meta.separator)
               : ""

@@ -156,7 +156,7 @@ FocusScope {
     spacing: Theme.space.block
 
     // Top row: segmented By Work / By Agent toggle + total spend readout.
-    RowLayout {
+    Flow {
       Layout.fillWidth: true
       spacing: Theme.space.gap
 
@@ -219,8 +219,6 @@ FocusScope {
         }
       }
 
-      Item { Layout.fillWidth: true }
-
       Rectangle {
         visible: view.priced
         implicitWidth: totalLabel.implicitWidth + Theme.space.inset * 2
@@ -257,6 +255,7 @@ FocusScope {
       visible: view.modelLedger.length > 0 || view.unpricedNotes.length > 0
       Layout.fillWidth: true
       implicitHeight: ledgerBody.implicitHeight + Theme.space.gap * 2
+      clip: true
       radius: Theme.radius.card
       color: Theme.surface
       border.color: Theme.rim
@@ -273,11 +272,14 @@ FocusScope {
           spacing: Theme.space.tight
 
           Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             text: "MODEL COST LEDGER"
             color: Theme.dim
             font.bold: true
             font.pixelSize: Theme.type.header.size
             font.letterSpacing: Theme.type.section.tracking
+            elide: Text.ElideRight
           }
 
           Label {
@@ -285,8 +287,6 @@ FocusScope {
             color: Theme.faint
             font.pixelSize: Theme.type.header.size
           }
-
-          Item { Layout.fillWidth: true }
 
           Chip {
             tonal: true
@@ -319,7 +319,9 @@ FocusScope {
           visible: view.ledgerExpanded && view.modelLedger.length > 0
           Layout.fillWidth: true
           Layout.preferredHeight: Math.min(ledgerRows.implicitHeight, Theme.size.cardTall)
+          contentWidth: width
           contentHeight: ledgerRows.implicitHeight
+          flickableDirection: Flickable.VerticalFlick
 
           Column {
             id: ledgerRows
@@ -405,6 +407,7 @@ FocusScope {
 
                   Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: ["cache " + mrow.modelData.cachePct + "%", view.app.tokens(mrow.modelData.tokens) + " tok", mrow.modelData.calls > 0 ? mrow.modelData.calls + (mrow.modelData.calls === 1 ? " call" : " calls") : ""].filter(s => s !== "").join(Theme.type.meta.separator)
                     color: Theme.dim
                     font.pixelSize: Theme.type.header.size
@@ -503,7 +506,7 @@ FocusScope {
           readonly property color tone: view.app.toneOf(modelData.agent)
 
           width: workList.width
-          height: (workList.stacked ? stack.implicitHeight : Theme.size.rule) + Theme.space.row
+          height: workList.stacked ? stack.implicitHeight + Theme.space.tight * 2 : Theme.size.rule + Theme.space.row
 
           Rectangle {
             anchors.fill: parent

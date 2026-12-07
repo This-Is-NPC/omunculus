@@ -254,6 +254,7 @@ ColumnLayout {
   FilePicker {
     id: files
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     visible: paths.length > 0 && !composer.noting
   }
 
@@ -262,8 +263,10 @@ ColumnLayout {
     id: completionPopover
     objectName: "completionPopover"
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     visible: composer.completionsOpen
     implicitHeight: completionColumn.implicitHeight + Theme.space.row * 2
+    clip: true
     color: Theme.background
     border.width: 1
     border.color: Theme.line
@@ -287,6 +290,7 @@ ColumnLayout {
           readonly property bool active: index === composer.completionIndex || rowPointer.containsMouse
           Layout.fillWidth: true
           implicitHeight: Theme.size.controlDense
+          clip: true
           color: active ? Theme.highlight : "transparent"
 
           RowLayout {
@@ -329,14 +333,19 @@ ColumnLayout {
   // While `/job` is typed Enter opens the form of a job, and sends nothing.
   Caption {
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
     visible: !composer.noting && text !== ""
     text: Jobs.commandHint(entry.text)
     color: Theme.primary
+    elide: Text.ElideRight
   }
 
   InputFrame {
     Layout.fillWidth: true
+    Layout.minimumWidth: 0
+    Layout.minimumHeight: Theme.size.control
     implicitHeight: row.implicitHeight
+    clip: true
     color: Theme.highlight
     focused: entry.focused
 
@@ -344,8 +353,13 @@ ColumnLayout {
     // centred on a box of one line.
     RowLayout {
       id: row
-      anchors { left: parent.left; right: parent.right; leftMargin: Theme.space.inset; rightMargin: Theme.space.trail }
-      spacing: Theme.space.gap
+      anchors {
+        left: parent.left
+        right: parent.right
+        leftMargin: composer.compact ? Theme.space.gap : Theme.space.inset
+        rightMargin: Theme.space.trail
+      }
+      spacing: composer.compact ? Theme.space.tight : Theme.space.gap
       Icon {
         Layout.alignment: Qt.AlignTop
         Layout.topMargin: (Theme.size.control - Theme.type.input.chevron) / 2
@@ -356,7 +370,9 @@ ColumnLayout {
       TextArea {
         id: entry
         Layout.fillWidth: true
+        Layout.minimumWidth: 0
         framed: false
+        maxLines: composer.compact ? 5 : 8
         sending: composer.sending
         placeholderText: composer.noting ? "a note for its agents, without a run" : composer.effectiveWork === "" ? composer.addressee ? "say to " + composer.addressee + " what you need" : "say what you need" : "write to " + (composer.addressee || "this work")
         onSubmitted: {

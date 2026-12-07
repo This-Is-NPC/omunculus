@@ -419,6 +419,7 @@ C.Popup {
 
             width: resultsList.width
             height: itemSubtitle.length > 0 ? Theme.size.row : Theme.size.control
+            clip: true
             radius: Theme.radius.ctrl
             color: selected ? Theme.active : (hovered ? Theme.surface : "transparent")
             border.color: selected ? Theme.rimStrong : "transparent"
@@ -458,10 +459,12 @@ C.Popup {
 
               ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 spacing: Theme.space.row
 
                 Label {
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: row.itemTitle
                   color: row.selected ? Theme.foreground : Theme.foreground
                   font.pixelSize: Theme.type.body.size
@@ -472,6 +475,7 @@ C.Popup {
                 Label {
                   visible: row.itemSubtitle.length > 0
                   Layout.fillWidth: true
+                  Layout.minimumWidth: 0
                   text: row.itemSubtitle
                   color: Theme.dim
                   font.pixelSize: Theme.type.log.size
@@ -480,7 +484,7 @@ C.Popup {
               }
 
               Label {
-                visible: palette.activeGroup === "" && row.itemGroup.length > 0
+                visible: palette.activeGroup === "" && row.itemGroup.length > 0 && palette.width >= 440
                 text: row.itemGroup.toUpperCase()
                 color: Theme.faint
                 font.pixelSize: Theme.type.header.size
@@ -539,7 +543,15 @@ C.Popup {
 
         Label {
           visible: palette.filteredItems.length === 0
-          anchors.centerIn: parent
+          anchors {
+            left: parent.left
+            right: parent.right
+            verticalCenter: parent.verticalCenter
+            leftMargin: Theme.space.inset
+            rightMargin: Theme.space.inset
+          }
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.WordWrap
           text: palette.emptyText
           color: Theme.dim
           font.pixelSize: Theme.type.body.size
@@ -567,6 +579,7 @@ C.Popup {
 
           Label {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             elide: Text.ElideRight
             text: palette.groups.length > 1
               ? "↑↓ MOVE  ·  ↵ SELECT  ·  TAB GROUP  ·  ESC CLOSE"
