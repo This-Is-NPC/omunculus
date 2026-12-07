@@ -67,7 +67,24 @@ Item {
     // A diamond with a way through: a choice between options.
     diamond: "M8 2l6 6-6 6-6-6z M5.5 8h5 M8.5 6l2 2-2 2",
     // A shield with a tick: a capability granted.
-    shield: "M8 2l5 2v3.5c0 3-2 5-5 6.5-3-1.5-5-3.5-5-6.5v-3.5z M5.8 8l1.7 1.7 2.8-3.4"
+    shield: "M8 2l5 2v3.5c0 3-2 5-5 6.5-3-1.5-5-3.5-5-6.5v-3.5z M5.8 8l1.7 1.7 2.8-3.4",
+    // Architectural geometric additions.
+    "git-branch": "M3 3.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M3 12.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M10 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0 M4.5 5v6 M11.5 6c0 2.5-2 3.5-7 3.5",
+    analytics: "M2.5 13.5h11 M4.5 11v-2 M8 11v-7.5 M11.5 11v-4.5",
+    approvals: "M3 3h10v10h-10z M5.5 8.2l1.8 1.8 3.5-4",
+    artifacts: "M8 2l5.5 3v6l-5.5 3-5.5-3v-6z M8 8v6 M8 8l5.5-3 M8 8l-5.5-3",
+    jobs: "M3 4.5h2v2h-2z M7.5 5.5h5.5 M3 9.5h2v2h-2z M7.5 10.5h5.5",
+    workflow: "M2.5 6.5h3v3h-3z M10.5 3h3v3h-3z M10.5 10h3v3h-3z M5.5 8h2.5 M8 4.5v7 M8 4.5h2.5 M8 11.5h2.5",
+    tools: "M5 4.5l-2.5 3.5 2.5 3.5 M11 4.5l2.5 3.5-2.5 3.5 M9 3.5l-2 9",
+    server: "M2.5 2.5h11v4.5h-11z M2.5 9h11v4.5h-11z M5 4.75h0.01 M5 11.25h0.01 M8.5 4.75h3 M8.5 11.25h3",
+    cpu: "M4.5 4.5h7v7h-7z M6.5 6.5h3v3h-3z M6.5 2v2.5 M9.5 2v2.5 M6.5 11.5v2.5 M9.5 11.5v2.5 M2 6.5h2.5 M2 9.5h2.5 M11.5 6.5h2.5 M11.5 9.5h2.5",
+    users: "M4 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M2.5 13v-0.5a3.5 3.5 0 0 1 7 0v0.5 M10.5 3.2a2 2 0 0 1 0 3.6 M11.5 9.3a3.5 3.5 0 0 1 2 3.2v0.5",
+    stop: "M4 4h8v8h-8z",
+    external: "M9.5 2.5h4v4 M13.5 2.5l-6 6 M11.5 9v4.5h-9v-9h4.5",
+    download: "M8 2.5v8 M4.5 7l3.5 3.5 3.5-3.5 M3 13.5h10",
+    compare: "M3 5.5h10 M10.5 3l2.5 2.5-2.5 2.5 M13 10.5h-10 M5.5 8l-2.5 2.5 2.5 2.5",
+    settings: "M2.5 4h11 M5.5 2.5v3 M2.5 8h11 M10.5 6.5v3 M2.5 12h11 M6.5 10.5v3",
+    conflict: "M8 2l6 6-6 6-6-6z M8 5.5v3 M8 10.5v0.01"
   })
 
   implicitWidth: size

@@ -42,7 +42,7 @@ Rectangle {
   // chip's implicit width never depends on its own.
   width: Math.min(implicitWidth, maximumWidth)
   activeFocusOnTab: !off
-  radius: tonal ? Theme.space.row : 0
+  radius: tonal ? Theme.radius.tag : Theme.radius.ctrl
   color: tonal
     ? (checked ? Qt.alpha(Theme.foreground, 0.10) : (hovered ? Qt.alpha(Theme.foreground, 0.05) : "transparent"))
     : (checked ? Qt.alpha(accent, 0.12) : (hovered ? Qt.alpha(accent, 0.05) : "transparent"))
@@ -76,6 +76,7 @@ Rectangle {
       visible: chip.swatch.a > 0
       width: 6
       height: 6
+      radius: 1
       color: chip.swatch
     }
     Icon {
@@ -100,9 +101,9 @@ Rectangle {
 
   Rectangle {
     visible: !chip.tonal
-    anchors { left: parent.left; bottom: parent.bottom }
+    anchors { left: parent.left; leftMargin: chip.radius; bottom: parent.bottom }
     height: 1
-    width: chip.hovered || chip.checked ? parent.width : 0
+    width: chip.hovered || chip.checked ? Math.max(0, parent.width - chip.radius * 2) : 0
     color: chip.accent
     Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
   }
