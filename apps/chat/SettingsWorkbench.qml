@@ -1027,7 +1027,7 @@ Rectangle {
 
             Label {
               anchors { left: parent.left; right: parent.right; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap; verticalCenter: parent.verticalCenter }
-              text: "WORKBENCH · 8/8"
+              text: "SECTIONS"
               color: Theme.faint
               font.pixelSize: Theme.type.header.size
               font.letterSpacing: Theme.type.section.tracking
@@ -1040,7 +1040,6 @@ Rectangle {
             delegate: Rectangle {
               id: navRow
               required property var modelData
-              required property int index
               readonly property bool active: root.section === modelData.key
 
               Layout.fillWidth: true
@@ -1069,12 +1068,6 @@ Rectangle {
                   font.bold: navRow.active
                   font.pixelSize: Theme.type.log.size
                   elide: Text.ElideRight
-                }
-                Label {
-                  Layout.alignment: Qt.AlignVCenter
-                  text: String(navRow.index + 1)
-                  color: navRow.active ? Theme.primary : Theme.faint
-                  font.pixelSize: Theme.type.header.size
                 }
               }
 
