@@ -24,8 +24,7 @@ defmodule Omunculus.WorktreeAdvancedTest do
     repo
   end
 
-  defp setup_project(worktree_toml \\ "") do
-    files = %{"a.txt" => "line1\norig\nline3\n"}
+  defp setup_project(worktree_toml, files \\ %{"a.txt" => "line1\norig\nline3\n"}) do
     dir = Fixtures.tmp_dir()
     repo = init_repo(dir, files)
 
