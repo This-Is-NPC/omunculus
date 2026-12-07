@@ -344,6 +344,53 @@ defmodule Omunculus.Server.Project do
     end
   end
 
+  @doc """
+  Stores an ephemeral secret in memory for a pending `secret_input` request
+  without ever persisting or logging the secret value, then answers the request
+  through the normal `reply` command path.
+  """
+  def provide_secret(id, principal, request_id, params, command_id \\ nil) do
+    project = project(id)
+
+    with {:ok, conversation_id} <- Access.conversation_for(project, :request, request_id),
+         :ok <- Access.check(project, principal, "conversation.reply", conversation_id),
+         {:ok, request} <- fetch_request(project, request_id),
+         :ok <- ensure_request_pending(request),
+         {:ok, secret_spec} <- fetch_secret_input(project, request),
+         {:ok, value} <- resolve_secret_value(params) do
+      scope_key = {Path.expand(project.config_path), request.work_id || request.conversation_id}
+
+      :ok =
+        Omunculus.EphemeralSecrets.put(scope_key, secret_spec.name, value,
+          ttl_ms: secret_spec.ttl_seconds * 1000,
+          one_shot: secret_spec.one_shot
+        )
+
+      reply_body =
+        "Ephemeral secret provided in memory as $#{secret_spec.name} (never persisted or shown to the model)."
+
+      reply_args =
+        %{"request_id" => request_id, "body" => reply_body}
+        |> maybe_put_provide_option(request)
+
+      effective_command_id =
+        if is_binary(command_id) and command_id != "",
+          do: command_id,
+          else: Omunculus.Id.new()
+
+      with {:ok, _accepted} <-
+             command(id, "reply", reply_args, principal, conversation_id, effective_command_id) do
+        {:ok,
+         %{
+           ok: true,
+           request_id: request_id,
+           secret_name: secret_spec.name,
+           one_shot: secret_spec.one_shot
+         }}
+      end
+    end
+  end
+
   defp via(id), do: {:via, Registry, {Omunculus.Server.Registry, id}}
 
   @doc "The project the process of `id` opened, which it keeps as its registry value."
@@ -429,6 +476,94 @@ defmodule Omunculus.Server.Project do
       error -> error
     end
   end
+
+  defp fetch_request(project, request_id) do
+    case Store.view(project.conn, "request", request_id) do
+      {:ok, nil} -> {:error, :not_found}
+      {:ok, request} -> {:ok, request}
+      error -> error
+    end
+  end
+
+  defp ensure_request_pending(%{status: "pending"}), do: :ok
+  defp ensure_request_pending(%{status: "escalated"}), do: {:error, {:reply, :escalated}}
+  defp ensure_request_pending(_request), do: {:error, {:reply, :closed}}
+
+  defp fetch_secret_input(project, %{event_id: event_id}) when is_binary(event_id) do
+    case Store.view(project.conn, "event", event_id) do
+      {:ok, %{body: body}} when is_binary(body) ->
+        case Jason.decode(body) do
+          {:ok, %{"secret_input" => %{"name" => name} = spec}}
+          when is_binary(name) and name != "" ->
+            ttl_seconds =
+              case Map.get(spec, "ttl_seconds") do
+                n when is_integer(n) and n > 0 -> n
+                _ -> 300
+              end
+
+            one_shot =
+              case Map.get(spec, "one_shot") do
+                b when is_boolean(b) -> b
+                _ -> true
+              end
+
+            {:ok, %{name: name, ttl_seconds: ttl_seconds, one_shot: one_shot}}
+
+          _ ->
+            {:error, :invalid}
+        end
+
+      _ ->
+        {:error, :invalid}
+    end
+  end
+
+  defp fetch_secret_input(_project, _request), do: {:error, :invalid}
+
+  defp resolve_secret_value(params) when is_map(params) do
+    value =
+      case Map.get(params, "value") do
+        v when is_binary(v) and v != "" -> v
+        _ -> nil
+      end
+
+    account =
+      case Map.get(params, "omapass_account") do
+        a when is_binary(a) and a != "" -> a
+        _ -> nil
+      end
+
+    case {value, account} do
+      {v, nil} when is_binary(v) ->
+        {:ok, v}
+
+      {nil, acct} when is_binary(acct) ->
+        case Omunculus.Tools.Omapass.resolve(acct) do
+          {:ok, resolved} when is_binary(resolved) and resolved != "" ->
+            {:ok, resolved}
+
+          {:ok, _empty} ->
+            {:error, {:tool_failed, "omapass returned an empty secret"}}
+
+          {:error, reason} ->
+            {:error, {:tool_failed, "omapass secret resolution failed: #{inspect(reason)}"}}
+        end
+
+      _ ->
+        {:error, :invalid}
+    end
+  end
+
+  defp resolve_secret_value(_params), do: {:error, :invalid}
+
+  defp maybe_put_provide_option(args, %{options: options}) when is_binary(options) do
+    case Jason.decode(options) do
+      {:ok, %{"provide" => _}} -> Map.put(args, "option", "provide")
+      _ -> args
+    end
+  end
+
+  defp maybe_put_provide_option(args, _request), do: args
 
   defp fetch_and_authorize_works(project, principal, work_ids) do
     Enum.reduce_while(work_ids, {:ok, []}, fn work_id, {:ok, acc} ->

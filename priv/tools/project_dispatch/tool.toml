@@ -1,0 +1,47 @@
+name = "project_dispatch"
+kind = "tool"
+triggers = ["model", "cli"]
+description = "Routes prompts from a central agent to depth-0 agents of other registered projects while preserving store, sandbox, and memory isolation. Refuses self-dispatch to the caller's own project. action send delivers a message to the target project (local or remote node) and optionally waits up to 15000ms. action status returns a bounded summary of runs, works, pending requests, and the latest assistant reply."
+tags = ["server", "project", "dispatch"]
+module = "Omunculus.Tools.ProjectDispatch"
+
+[parameters]
+type = "object"
+required = ["action", "project"]
+
+[parameters.properties.action]
+type = "string"
+enum = ["send", "status"]
+description = "Operation to perform: send or status."
+
+[parameters.properties.project]
+type = "string"
+description = "Target registered project id."
+
+[parameters.properties.message]
+type = "string"
+description = "send: prompt text to deliver to the target project's depth-0 agent."
+
+[parameters.properties.conversation_id]
+type = "string"
+description = "Optional target conversation id; when omitted, reuses the primary conversation or creates one on send."
+
+[parameters.properties.node]
+type = "string"
+description = "Optional remote peer node id from server.toml [[nodes]]."
+
+[parameters.properties.subject]
+type = "string"
+description = "send: optional one-line subject for the message."
+
+[parameters.properties.agent]
+type = "string"
+description = "send: optional target depth-0 agent name (defaults to the target project's default_agent)."
+
+[parameters.properties.wait_ms]
+type = "integer"
+description = "send: optional bounded wait in milliseconds (0..15000, default 0) for run completion."
+
+[parameters.properties.server_config]
+type = "string"
+description = "Optional path to server.toml; defaults to OMUNCULUS_SERVER_CONFIG or $XDG_CONFIG_HOME/omunculus/server.toml."
