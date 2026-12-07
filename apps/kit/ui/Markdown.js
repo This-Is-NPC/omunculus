@@ -36,10 +36,10 @@ const breakable = address => address.replace(/([\/.\-_?=&])(?!\/)/g, "$1\u200b")
 
 const escapeHtml = part => part.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
-// `value` with each web or e-mail address it links or holds bare as an
-// anchor in `ink`, which Markdown would draw in the system's colour, and
-// every one of them, in order. An inline code span gets the background
-// `tint`; code is never linked. A name with an @ that is no address
+// `value` with each web, internal (`omunculus://`), or e-mail address it links
+// or holds bare as an anchor in `ink`, which Markdown would draw in the system's
+// colour, and every one of them, in order. An inline code span gets the
+// background `tint`; code is never linked. A name with an @ that is no address
 // ("node@22.23.3") has its @ escaped, so Markdown links it no more than we do.
 function linked(value, ink, tint) {
   const links = []
@@ -47,7 +47,7 @@ function linked(value, ink, tint) {
     links.push(url)
     return "<a href=\"" + escapeHtml(url) + "\" style=\"color:" + ink + "\">" + label + "</a>"
   }
-  const text = String(value || "").replace(/(```[\s\S]*?(?:```|$))|`([^`\n]*)`|<(https?:\/\/[^>\s]+)>|\[([^\]\n]*)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>`"'\[\]]+)|([A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z][A-Za-z0-9-]*)*\.[A-Za-z]{2,})(?![\w.-]*\d)|(\w[\w.%+-]*@[^\s<>`()"'\[\]]+)/gi,
+  const text = String(value || "").replace(/(```[\s\S]*?(?:```|$))|`([^`\n]*)`|<((?:https?|omunculus):\/\/[^>\s]+)>|\[([^\]\n]*)\]\(((?:https?|omunculus):\/\/[^)\s]+)\)|((?:https?|omunculus):\/\/[^\s<>`"'\[\]]+)|([A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z][A-Za-z0-9-]*)*\.[A-Za-z]{2,})(?![\w.-]*\d)|(\w[\w.%+-]*@[^\s<>`()"'\[\]]+)/gi,
     (match, fence, code, auto, label, target, bare, mail, at) => {
       if (fence)
         return match

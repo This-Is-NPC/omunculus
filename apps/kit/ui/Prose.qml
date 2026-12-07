@@ -5,13 +5,15 @@ import "Markdown.js" as Markdown
 
 // Prose is what an agent wrote, shown as Markdown as it was written: each
 // line break kept, and a line after a list that is no item of it a paragraph
-// of its own. Its web addresses are links in the accent: a bare address
-// becomes one, the pointer turns over one and its address shows beside it,
-// and choosing one opens it in the desktop's browser; the address shows under
-// the pointer's line, inside the window, and not at all on a narrow window. With links, it is a
-// stop of the keyboard: Left and Right pick one, Enter or Space opens it.
-// Only http and https addresses open. An image shows as its alt text, never
-// loaded. Plain, it is the text as it was written, with no marks and no links.
+// of its own. Its web and internal (`omunculus://`) addresses are links in the
+// accent: a bare address becomes one, the pointer turns over one and its
+// address shows beside it, and choosing one opens web or mailto links in the
+// desktop's handler or routes `omunculus://` links inside the app via DeepLink;
+// the address shows under the pointer's line, inside the window, and not at all
+// on a narrow window. With links, it is a stop of the keyboard: Left and Right
+// pick one, Enter or Space opens it. Only http, https, mailto, and omunculus
+// addresses open. An image shows as its alt text, never loaded. Plain, it is
+// the text as it was written, with no marks and no links.
 Label {
   id: prose
 
@@ -59,7 +61,9 @@ Label {
   }
 
   function open(link) {
-    if (/^(https?:\/\/|mailto:)/i.test(link))
+    if (/^omunculus:\/\//i.test(link))
+      DeepLink.open(link)
+    else if (/^(https?:\/\/|mailto:)/i.test(link))
       Quickshell.execDetached(["xdg-open", link])
   }
 

@@ -58,6 +58,8 @@ Singleton {
   property string conflictWorkId: ""
   // Request id to highlight when jumping to ApprovalsView from the palette.
   property string pendingApprovalId: ""
+  // Pending deep-link target for SettingsWorkbench: { section, subFilter, item, action }.
+  property var pendingSettingsTarget: null
   // Project id -> true when the user dismissed OnboardingView for that empty project.
   property var onboardingDismissed: ({})
   // Ordered list of pinned project IDs persisted per XDG_STATE_HOME.
@@ -164,6 +166,208 @@ Singleton {
     const endpoint = (placeObj && placeObj.socket) || socket || connection.socket
     if (endpoint !== "" && targetProject !== "" && targetWork !== "")
       conflictsClientItem.inspect(endpoint, targetProject, targetWork)
+  }
+
+  Connections {
+    target: DeepLink
+    function onActivated(url) { root.openDeepLink(url) }
+  }
+
+  function decodeDeepLinkPart(part) {
+    try {
+      return decodeURIComponent(String(part || ""))
+    } catch (e) {
+      return String(part || "")
+    }
+  }
+
+  function hasProject(id) {
+    const pid = String(id || "")
+    if (pid === "")
+      return false
+    return entries.some(each => each.id === pid) || listing.boardProjects.some(each => each.id === pid)
+  }
+
+  function buildSettingsTarget(rest) {
+    if (!rest || rest.length === 0)
+      return { valid: true, target: null }
+    const aliases = {
+      secrets: { section: "tools", subFilter: "secrets" },
+      mcp: { section: "tools", subFilter: "mcp" },
+      skills: { section: "tools", subFilter: "skills" },
+      auth: { section: "providers", subFilter: "" }
+    }
+    const validSections = ["workflows", "tools", "providers", "nodes", "projects", "models", "agents", "policy"]
+    const rawFirst = String(rest[0] || "").toLowerCase()
+    let section = rawFirst
+    let tail = rest.slice(1)
+
+    if (aliases[rawFirst]) {
+      const mapped = aliases[rawFirst]
+      section = mapped.section
+      if (mapped.subFilter !== "")
+        tail = [mapped.subFilter].concat(tail)
+    }
+
+    if (validSections.indexOf(section) < 0)
+      return { valid: false, target: null }
+
+    if (section === "tools") {
+      if (tail.length === 0)
+        return { valid: true, target: { section: "tools", subFilter: "", item: "", action: "" } }
+      const first = String(tail[0] || "")
+      const firstLower = first.toLowerCase()
+      if (firstLower === "new")
+        return { valid: true, target: { section: "tools", subFilter: "", item: "", action: "new" } }
+      if (firstLower === "all" || firstLower === "secrets" || firstLower === "mcp" || firstLower === "skills") {
+        const next = tail.length >= 2 ? String(tail[1] || "") : ""
+        if (next === "")
+          return { valid: true, target: { section: "tools", subFilter: firstLower, item: "", action: "" } }
+        if (next.toLowerCase() === "new")
+          return { valid: true, target: { section: "tools", subFilter: firstLower, item: "", action: "new" } }
+        return { valid: true, target: { section: "tools", subFilter: firstLower, item: next, action: "" } }
+      }
+      return { valid: true, target: { section: "tools", subFilter: "all", item: first, action: "" } }
+    }
+
+    if (tail.length === 0)
+      return { valid: true, target: { section: section, subFilter: "", item: "", action: "" } }
+    const second = String(tail[0] || "")
+    if (second.toLowerCase() === "new")
+      return { valid: true, target: { section: section, subFilter: "", item: "", action: "new" } }
+    return { valid: true, target: { section: section, subFilter: "", item: second, action: "" } }
+  }
+
+  function openSettingsSegments(rest) {
+    const parsed = buildSettingsTarget(rest)
+    if (!parsed.valid)
+      return false
+    pendingSettingsTarget = parsed.target
+    navigate("settings")
+    return true
+  }
+
+  // Routes an internal `omunculus://` URL to the matching project, section,
+  // work, conflict, approval, or Settings item. Returns true when handled.
+  function openDeepLink(rawUrl) {
+    const text = String(rawUrl || "").trim()
+    if (!/^omunculus:\/\//i.test(text))
+      return false
+    let rest = text.replace(/^omunculus:\/\//i, "")
+    const hashIdx = rest.indexOf("#")
+    if (hashIdx >= 0)
+      rest = rest.slice(0, hashIdx)
+    const qIdx = rest.indexOf("?")
+    const pathPart = qIdx >= 0 ? rest.slice(0, qIdx) : rest
+    const queryPart = qIdx >= 0 ? rest.slice(qIdx + 1) : ""
+
+    const params = {}
+    if (queryPart !== "") {
+      const pairs = queryPart.split("&")
+      for (let i = 0; i < pairs.length; i++) {
+        const pair = pairs[i]
+        if (pair === "")
+          continue
+        const eq = pair.indexOf("=")
+        const key = decodeDeepLinkPart(eq >= 0 ? pair.slice(0, eq) : pair)
+        const val = eq >= 0 ? decodeDeepLinkPart(pair.slice(eq + 1)) : ""
+        if (key !== "")
+          params[key] = val
+      }
+    }
+
+    const segments = pathPart.split("/").filter(part => part !== "").map(decodeDeepLinkPart)
+    if (segments.length === 0)
+      return false
+
+    const head = String(segments[0] || "").toLowerCase()
+
+    if (head === "projects") {
+      if (segments.length < 2)
+        return false
+      const pid = String(segments[1] || "")
+      if (!hasProject(pid))
+        return false
+      if (project !== pid)
+        pick(pid)
+      const sub = segments.length >= 3 ? String(segments[2] || "").toLowerCase() : "chat"
+      if (sub === "chat") {
+        navigate("chat")
+        return true
+      }
+      if (sub === "settings")
+        return openSettingsSegments(segments.slice(3))
+      if (sub === "approvals") {
+        if (segments.length >= 4 && segments[3] !== "")
+          pendingApprovalId = segments[3]
+        navigate("approvals")
+        return true
+      }
+      if (sub === "artifacts" || sub === "jobs") {
+        navigate(sub)
+        return true
+      }
+      if (sub === "analytics") {
+        analyticsClientItem.projectFilter = pid
+        navigate("analytics")
+        return true
+      }
+      if (sub === "conflicts") {
+        if (segments.length < 4 || segments[3] === "")
+          return false
+        openConflicts(segments[3], pid)
+        return true
+      }
+      if (sub === "works") {
+        if (segments.length < 4 || segments[3] === "")
+          return false
+        navigate("chat")
+        openWorkView(segments[3])
+        return true
+      }
+      return false
+    }
+
+    const queryProject = String(params.project || "").trim()
+    if (queryProject !== "" && hasProject(queryProject) && project !== queryProject)
+      pick(queryProject)
+
+    if (head === "settings")
+      return openSettingsSegments(segments.slice(1))
+    if (head === "chat") {
+      navigate("chat")
+      return true
+    }
+    if (head === "approvals") {
+      if (segments.length >= 2 && segments[1] !== "")
+        pendingApprovalId = segments[1]
+      navigate("approvals")
+      return true
+    }
+    if (head === "artifacts" || head === "jobs") {
+      navigate(head)
+      return true
+    }
+    if (head === "analytics") {
+      if (queryProject !== "")
+        analyticsClientItem.projectFilter = queryProject
+      navigate("analytics")
+      return true
+    }
+    if (head === "conflicts") {
+      if (segments.length < 2 || segments[1] === "")
+        return false
+      openConflicts(segments[1], project)
+      return true
+    }
+    if (head === "works") {
+      if (segments.length < 2 || segments[1] === "")
+        return false
+      navigate("chat")
+      openWorkView(segments[1])
+      return true
+    }
+    return false
   }
 
   // Who the window acts as, and whether the server answers.

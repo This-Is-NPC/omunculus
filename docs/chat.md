@@ -141,7 +141,9 @@ In the chat:
 - What you and the agent you talk to said are bubbles; the notes its team left
   are quoted cards apart from them. A day marker stands before the first line
   of each day, and the chat opens on a mark that says when it started. The
-  thread is the kit's `ThreadView`, the same code as the console's chat.
+  thread is the kit's `ThreadView`, the same code as the console's chat. Web
+  and `mailto:` links open in the desktop handler, while internal
+  `omunculus://` links navigate directly inside the app.
 - Each work the team took on is a line of the hierarchy under its words: the
   agent it was handed to, its state, and the works it handed down, at any
   depth. The chevron folds what it handed down; the arrow opens its own thread
@@ -330,6 +332,30 @@ cross-project and project workbenches:
   model probe tests), **Agents**, and **Policy** (*Execution & Retries*,
   *Budget Guardrails*, *Worktree Isolation*, and *Artifact Store*
   `temp_ttl_days`).
+
+## Internal deep links
+
+Markdown prose in the thread links `omunculus://` addresses alongside web links
+(as Markdown links, angle-bracket auto-links, or bare URLs). Activating an
+`omunculus://` link routes inside the app via `DeepLink` and
+`Omunculus.openDeepLink` instead of launching an external browser.
+
+Any settings or top-level route accepts an optional `?project=<id>` query
+parameter to switch to that registered project first (and filter Analytics when
+opening `omunculus://analytics`).
+
+| Route | Destination |
+| --- | --- |
+| `omunculus://projects/<id>` · `omunculus://projects/<id>/chat` | Switch to project `<id>` and open Project Chat |
+| `omunculus://projects/<id>/settings[/<section>[/<sub-or-item>[/<item>]]]` | Switch to project `<id>` and open Settings at the given section, item, or `new` form |
+| `omunculus://projects/<id>/approvals[/<request_id>]` | Switch to project `<id>` and open Approvals (highlighting `<request_id>` when given) |
+| `omunculus://projects/<id>/artifacts` · `.../jobs` · `.../analytics` | Switch to project `<id>` and open Artifacts, Scheduled Jobs, or Analytics filtered to `<id>` |
+| `omunculus://projects/<id>/works/<work_id>` | Switch to project `<id>` and open `<work_id>` in the Work Item View |
+| `omunculus://projects/<id>/conflicts/<work_id>` | Open `<work_id>` in Conflict Resolver for project `<id>` |
+| `omunculus://settings[/<section>[/<item-or-new>]]` | Open Settings for the active project (`workflows`, `tools`, `providers`, `nodes`, `projects`, `models`, `agents`, `policy`; aliases `secrets`, `mcp`, `skills`, `auth`) |
+| `omunculus://settings/tools/<subFilter>[/<item-or-new>]` | Open Tools, MCP & Skills filtered to `secrets`, `mcp`, `skills`, or `all`, selecting `<item>` or opening a `new` form |
+| `omunculus://chat` · `omunculus://approvals[/<request_id>]` · `omunculus://artifacts` · `omunculus://jobs` · `omunculus://analytics` | Top-level workspace section shortcuts for the active project (or `?project=<id>`) |
+| `omunculus://works/<work_id>` · `omunculus://conflicts/<work_id>` | Open `<work_id>` in Work Item View or Conflict Resolver for the active project (or `?project=<id>`) |
 
 ## PROJECT SETUP
 
