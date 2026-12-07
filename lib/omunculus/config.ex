@@ -2460,6 +2460,7 @@ defmodule Omunculus.Config do
       "oauth-code" -> parse_oauth_provider(id, data)
       "oauth-device" -> parse_oauth_device_provider(id, data)
       "tool" -> parse_tool_provider(id, data)
+      "none" -> parse_none_provider(id, data)
       kind when is_binary(kind) -> {:error, {:auth, id, {:unknown_kind, kind}}}
       nil -> {:error, {:auth, id, {:invalid, :kind}}}
       _ -> {:error, {:auth, id, {:invalid, :kind}}}
@@ -2468,19 +2469,38 @@ defmodule Omunculus.Config do
 
   defp parse_auth_provider(id, _data), do: {:error, {:auth, id, {:invalid, :table}}}
 
-  defp parse_api_key_provider(id, data) do
-    case Map.keys(data) -- ~w(kind key) do
+  defp parse_none_provider(id, data) do
+    case Map.keys(data) -- ~w(kind url) do
       [key | _] ->
         {:error, {:auth, id, {:unknown_key, key}}}
 
       [] ->
-        case Map.get(data, "key") do
-          key when is_binary(key) ->
-            {:ok, %{kind: "api_key", key: key}}
-
-          _ ->
-            {:error, {:auth, id, {:invalid, :key}}}
+        case auth_optional_string(data, "url") do
+          {:ok, url} -> {:ok, %{kind: "none"} |> Maps.maybe_put(:url, url)}
+          {:error, reason} -> {:error, {:auth, id, reason}}
         end
+    end
+  end
+
+  defp parse_api_key_provider(id, data) do
+    case Map.keys(data) -- ~w(kind key url) do
+      [key | _] ->
+        {:error, {:auth, id, {:unknown_key, key}}}
+
+      [] ->
+        with {:ok, key} <- auth_api_key(data),
+             {:ok, url} <- auth_optional_string(data, "url") do
+          {:ok, %{kind: "api_key", key: key} |> Maps.maybe_put(:url, url)}
+        else
+          {:error, reason} -> {:error, {:auth, id, reason}}
+        end
+    end
+  end
+
+  defp auth_api_key(data) do
+    case Map.get(data, "key") do
+      key when is_binary(key) -> {:ok, key}
+      _ -> {:error, {:invalid, :key}}
     end
   end
 
@@ -2489,7 +2509,7 @@ defmodule Omunculus.Config do
     {credential_raw, rest} = Map.pop(rest, "credential")
     {authorize_params, rest} = Map.pop(rest, "authorize_params", %{})
     {refresh_raw, rest} = Map.pop(rest, "refresh")
-    required = ~w(kind authorize_url token_url client_id scopes pkce)
+    required = ~w(kind authorize_url token_url client_id scopes pkce url)
 
     case Map.keys(rest) -- required do
       [key | _] ->
@@ -2501,6 +2521,7 @@ defmodule Omunculus.Config do
              {:ok, client_id} <- auth_string(rest, "client_id"),
              {:ok, scopes} <- auth_string_list(rest, "scopes"),
              {:ok, pkce} <- auth_bool(rest, "pkce"),
+             {:ok, url} <- auth_optional_string(rest, "url"),
              {:ok, callback} <- parse_auth_callback(id, callback_raw),
              {:ok, credential} <- parse_auth_credential(id, credential_raw),
              {:ok, authorize_params} <- auth_params_map(authorize_params),
@@ -2518,7 +2539,8 @@ defmodule Omunculus.Config do
              credential: credential,
              authorize_params: authorize_params,
              refresh: refresh
-           }}
+           }
+           |> Maps.maybe_put(:url, url)}
         else
           {:error, {:auth, ^id, _} = reason} -> {:error, reason}
           {:error, reason} -> {:error, {:auth, id, reason}}
@@ -2527,7 +2549,7 @@ defmodule Omunculus.Config do
   end
 
   defp parse_oauth_device_provider(id, data) do
-    case Map.keys(data) -- ~w(kind device_url token_url client_id scope audience) do
+    case Map.keys(data) -- ~w(kind device_url token_url client_id scope audience url) do
       [key | _] ->
         {:error, {:auth, id, {:unknown_key, key}}}
 
@@ -2536,7 +2558,8 @@ defmodule Omunculus.Config do
              {:ok, token_url} <- auth_string(data, "token_url"),
              {:ok, client_id} <- auth_string(data, "client_id"),
              {:ok, scope} <- auth_optional_string(data, "scope"),
-             {:ok, audience} <- auth_optional_string(data, "audience") do
+             {:ok, audience} <- auth_optional_string(data, "audience"),
+             {:ok, url} <- auth_optional_string(data, "url") do
           {:ok,
            %{
              kind: "oauth-device",
@@ -2545,7 +2568,8 @@ defmodule Omunculus.Config do
              client_id: client_id,
              scope: scope,
              audience: audience
-           }}
+           }
+           |> Maps.maybe_put(:url, url)}
         else
           {:error, reason} -> {:error, {:auth, id, reason}}
         end
@@ -2553,14 +2577,15 @@ defmodule Omunculus.Config do
   end
 
   defp parse_tool_provider(id, data) do
-    case Map.keys(data) -- ~w(kind login refresh) do
+    case Map.keys(data) -- ~w(kind login refresh url) do
       [key | _] ->
         {:error, {:auth, id, {:unknown_key, key}}}
 
       [] ->
         with {:ok, login} <- auth_string(data, "login"),
-             {:ok, refresh} <- auth_string(data, "refresh") do
-          {:ok, %{kind: "tool", login: login, refresh: refresh}}
+             {:ok, refresh} <- auth_string(data, "refresh"),
+             {:ok, url} <- auth_optional_string(data, "url") do
+          {:ok, %{kind: "tool", login: login, refresh: refresh} |> Maps.maybe_put(:url, url)}
         else
           {:error, reason} -> {:error, {:auth, id, reason}}
         end
@@ -2808,7 +2833,9 @@ defmodule Omunculus.Config do
         {:error, {:models, name, {:unknown_key, key}}}
 
       [] ->
-        with {:ok, url} <- model_string(data, "url"),
+        with {:ok, provider} <- model_optional_string(data, "provider"),
+             :ok <- validate_model_provider(provider, auth),
+             {:ok, url} <- model_url(data, provider, auth),
              {:ok, model} <- model_string(data, "model"),
              {:ok, timeout_ms} <- model_timeout(data),
              {:ok, temperature} <- model_temperature(data),
@@ -2819,9 +2846,7 @@ defmodule Omunculus.Config do
              {:ok, code_mode} <- model_boolean(data, "code_mode"),
              {:ok, retries} <- model_retries(data),
              {:ok, media_types} <- model_media_types(data),
-             {:ok, prompt_cache_key} <- model_optional_string(data, "prompt_cache_key"),
-             {:ok, provider} <- model_optional_string(data, "provider"),
-             :ok <- validate_model_provider(provider, auth) do
+             {:ok, prompt_cache_key} <- model_optional_string(data, "prompt_cache_key") do
           input =
             %{
               "api" => api,
@@ -2913,6 +2938,22 @@ defmodule Omunculus.Config do
            }}
         else
           {:error, reason} -> {:error, {:models, name, reason}}
+        end
+    end
+  end
+
+  defp model_url(data, provider, auth) do
+    case Map.fetch(data, "url") do
+      {:ok, value} when is_binary(value) and value != "" ->
+        {:ok, value}
+
+      {:ok, _invalid} ->
+        {:error, {:invalid, :url}}
+
+      :error ->
+        case provider && get_in(auth, [:providers, provider, :url]) do
+          url when is_binary(url) and url != "" -> {:ok, url}
+          _ -> {:error, {:invalid, :url}}
         end
     end
   end

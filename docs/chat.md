@@ -326,9 +326,11 @@ cross-project and project workbenches:
   4-column layout (`Sections | Master List | Detail Editor | Inspector`,
   collapsing cleanly on narrow viewports) editing the project config directly
   via `/v1/projects/{id}/config`. The eight sections are **Workflows**,
-  **Tools, MCP & Skills**, **Providers & Auth** (including `SecretPicker` for
-  omapass/auth references and live OAuth 2.0 Device Authorization initiation),
-  **Nodes** (with peer node connection tests), **Projects**, **Models** (with
+  **Tools, MCP & Skills**, **Providers & Auth** (with each provider's base
+  endpoint `url`, `none` keyless mode, `SecretPicker` for omapass/auth
+  references, and live OAuth 2.0 Device Authorization initiation), **Nodes**
+  (with peer node connection tests), **Projects**, **Models** (inheriting the
+  selected provider's endpoint `url` with an optional per-model override and
   model probe tests), **Agents**, and **Policy** (*Execution & Retries*,
   *Budget Guardrails*, *Worktree Isolation*, and *Artifact Store*
   `temp_ttl_days`).
