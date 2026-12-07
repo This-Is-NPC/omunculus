@@ -3,7 +3,9 @@ defmodule Omunculus.Execution.Process do
 
   use GenServer
 
-  alias Omunculus.Execution.{Command, Limiter, Policy}
+  alias Omunculus.Execution.{Command, Limiter, Policy, Resources}
+
+  @sample_interval_ms 1_000
 
   @spec start(Command.t(), Policy.t(), pid, reference, module, reference, Limiter.class()) ::
           {:ok, pid} | {:error, term}
@@ -57,6 +59,8 @@ defmodule Omunculus.Execution.Process do
     Process.flag(:trap_exit, true)
 
     with {:ok, handle} <- backend.start(command, policy, self(), ref) do
+      resource_key = register_resources(handle, policy, ref)
+
       {:ok,
        %{
          backend: backend,
@@ -67,6 +71,8 @@ defmodule Omunculus.Execution.Process do
          owner: owner,
          owner_monitor: Process.monitor(owner),
          ref: ref,
+         resource_key: resource_key,
+         sample_timer: schedule_sample(resource_key),
          output_bytes: 0,
          terminal_error: nil,
          exit_status: nil,
@@ -144,11 +150,21 @@ defmodule Omunculus.Execution.Process do
     finish(%{state | stderr_closed: true})
   end
 
+  def handle_info(:sample_resources, %{released: false, resource_key: key} = state)
+      when not is_nil(key) do
+    _ = Resources.sample(key)
+    {:noreply, %{state | sample_timer: schedule_sample(key)}}
+  end
+
+  def handle_info(:sample_resources, state), do: {:noreply, %{state | sample_timer: nil}}
+
   def handle_info(_message, state), do: {:noreply, state}
 
   @impl true
   def terminate(_reason, state) do
     if is_map(state) and not state.released do
+      cancel_timer(Map.get(state, :sample_timer))
+      unregister_resources(Map.get(state, :resource_key))
       state.backend.stop(state.handle, :owner_stopped)
       state.backend.cleanup(state.handle)
       Limiter.release(state.limits, state.lease, state.class)
@@ -170,6 +186,7 @@ defmodule Omunculus.Execution.Process do
   end
 
   defp stop_execution(%{terminal_error: nil} = state, reason) do
+    if state.resource_key, do: Resources.sample(state.resource_key)
     :ok = state.backend.stop(state.handle, reason)
     send(state.owner, {:execution, state.ref, {:error, reason}})
     %{state | terminal_error: reason}
@@ -184,6 +201,8 @@ defmodule Omunculus.Execution.Process do
   # Cleaned up before the owner hears it ended, so what the owner looks at
   # next is as the command left it.
   defp finish(state) do
+    cancel_timer(state.sample_timer)
+    unregister_resources(state.resource_key)
     state.backend.cleanup(state.handle)
     Limiter.release(state.limits, state.lease, state.class)
 
@@ -191,7 +210,7 @@ defmodule Omunculus.Execution.Process do
       send(state.owner, {:execution, state.ref, {:exit, state.exit_status}})
     end
 
-    {:stop, :normal, %{state | released: true}}
+    {:stop, :normal, %{state | released: true, sample_timer: nil, resource_key: nil}}
   end
 
   defp await_stderr(%{stderr_closed: true} = state), do: finish(state)
@@ -213,4 +232,55 @@ defmodule Omunculus.Execution.Process do
   defp exit_status(:normal), do: 0
   defp exit_status({:exit_status, status}) when is_integer(status), do: status
   defp exit_status(_reason), do: 1
+
+  defp register_resources(handle, policy, ref) do
+    case handle_os_pid(handle) do
+      pid when is_integer(pid) and pid > 0 ->
+        Resources.register(ref, pid, resource_meta(policy))
+        ref
+
+      _ ->
+        nil
+    end
+  end
+
+  defp unregister_resources(nil), do: :ok
+  defp unregister_resources(key), do: Resources.unregister(key)
+
+  defp schedule_sample(nil), do: nil
+
+  defp schedule_sample(_key),
+    do: Process.send_after(self(), :sample_resources, @sample_interval_ms)
+
+  defp cancel_timer(nil), do: :ok
+
+  defp cancel_timer(timer) do
+    _ = Process.cancel_timer(timer)
+    :ok
+  end
+
+  defp handle_os_pid(%{os_pid: pid}) when is_integer(pid) and pid > 0, do: pid
+
+  defp handle_os_pid(%{port: port}) when is_port(port) do
+    case Port.info(port, :os_pid) do
+      {:os_pid, pid} when is_integer(pid) and pid > 0 -> pid
+      _ -> nil
+    end
+  rescue
+    ArgumentError -> nil
+  end
+
+  defp handle_os_pid(_handle), do: nil
+
+  defp resource_meta(policy) do
+    %{
+      project_id:
+        Map.get(policy.limits, :project_id) ||
+          Map.get(policy.limits, :scope) ||
+          policy.workspace.name ||
+          policy.workspace.root,
+      run_id: Map.get(policy.limits, :run_id),
+      work_id: Map.get(policy.limits, :work_id)
+    }
+  end
 end

@@ -492,3 +492,19 @@ omunculus version
 Prints the version of the running omunculus. It runs without a config.
 
 Runs without a project config.
+
+### `omunculus web_search`
+
+```text
+omunculus web_search <query> [--endpoint <endpoint>] [--limit <limit>]
+```
+
+Searches the web for a query and returns formatted titles, URLs, and snippets. Requires sandbox.network in a run.
+
+Also called by a model.
+
+| Argument | Type | Required | Description |
+| --- | --- | --- | --- |
+| `query` | string | yes | The search query. |
+| `endpoint` | string | no | Optional HTTP or HTTPS search endpoint URL overriding the configured default. |
+| `limit` | integer | no | Maximum number of results to return (1 to 10, default 5). |
