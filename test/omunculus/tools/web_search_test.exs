@@ -106,11 +106,10 @@ defmodule Omunculus.Tools.WebSearchTest do
   end
 
   setup do
-    {:ok, server} =
-      Bandit.start_link(plug: Stub, port: 0, ip: :loopback, startup_log: false)
+    server =
+      start_supervised!({Bandit, plug: Stub, port: 0, ip: :loopback, startup_log: false})
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    on_exit(fn -> if Process.alive?(server), do: Supervisor.stop(server) end)
 
     %{base_url: "http://127.0.0.1:#{port}"}
   end

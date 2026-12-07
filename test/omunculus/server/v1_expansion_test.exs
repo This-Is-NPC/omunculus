@@ -234,17 +234,11 @@ defmodule Omunculus.Server.V1ExpansionTest do
     test "stop run, project resources, nodes redaction, and device auth work with RBAC" do
       device_port = free_port()
 
-      {:ok, stub} =
-        Bandit.start_link(
-          plug: DeviceStubPlug,
-          ip: {127, 0, 0, 1},
-          port: device_port,
-          startup_log: false
+      _stub =
+        start_supervised!(
+          {Bandit,
+           plug: DeviceStubPlug, ip: {127, 0, 0, 1}, port: device_port, startup_log: false}
         )
-
-      on_exit(fn ->
-        if Process.alive?(stub), do: Supervisor.stop(stub)
-      end)
 
       dir = Fixtures.tmp_dir()
       Fixtures.install_default(dir)
@@ -302,7 +296,14 @@ defmodule Omunculus.Server.V1ExpansionTest do
       """)
 
       server = start_server!(server_path)
-      on_exit(fn -> if Process.alive?(server), do: Supervisor.stop(server) end)
+
+      on_exit(fn ->
+        try do
+          if Process.alive?(server), do: Supervisor.stop(server)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
 
       admin_h = auth(token(private_key, "admin"))
       viewer_h = auth(token(private_key, "viewer"))
@@ -525,7 +526,14 @@ defmodule Omunculus.Server.V1ExpansionTest do
       """)
 
       server = start_server!(server_path)
-      on_exit(fn -> if Process.alive?(server), do: Supervisor.stop(server) end)
+
+      on_exit(fn ->
+        try do
+          if Process.alive?(server), do: Supervisor.stop(server)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
 
       admin_h = auth(token(private_key, "admin"))
       reader_h = auth(token(private_key, "reader"))
@@ -903,7 +911,14 @@ defmodule Omunculus.Server.V1ExpansionTest do
       """)
 
       server = start_server!(server_path)
-      on_exit(fn -> if Process.alive?(server), do: Supervisor.stop(server) end)
+
+      on_exit(fn ->
+        try do
+          if Process.alive?(server), do: Supervisor.stop(server)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
 
       admin_h = auth(token(private_key, "admin"))
       reader_h = auth(token(private_key, "reader"))
@@ -1044,6 +1059,7 @@ defmodule Omunculus.Server.V1ExpansionTest do
         [store]
         path = ".omunculus/store.sqlite3"
         attachments = #{Jason.encode!(attachments_dir)}
+        attachment_bytes = 1048576
         temp_ttl_days = 1
         """ <> "\n" <> @access
       )
@@ -1088,7 +1104,14 @@ defmodule Omunculus.Server.V1ExpansionTest do
       """)
 
       server = start_server!(server_path)
-      on_exit(fn -> if Process.alive?(server), do: Supervisor.stop(server) end)
+
+      on_exit(fn ->
+        try do
+          if Process.alive?(server), do: Supervisor.stop(server)
+        catch
+          :exit, _ -> :ok
+        end
+      end)
 
       [{pid, _project}] = Registry.lookup(Omunculus.Server.Registry, "gcproj")
       send(pid, :gc_artifacts)

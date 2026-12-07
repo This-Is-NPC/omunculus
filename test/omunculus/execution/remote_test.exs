@@ -108,12 +108,13 @@ defmodule Omunculus.Execution.RemoteTest do
     {:ok, notify} = Agent.start_link(fn -> nil end)
     token = "test-remote-token"
 
-    {:ok, server} =
-      Bandit.start_link(
-        plug: {Stub, token: token, recorder: recorder, notify: notify},
-        port: 0,
-        ip: :loopback,
-        startup_log: false
+    server =
+      start_supervised!(
+        {Bandit,
+         plug: {Stub, token: token, recorder: recorder, notify: notify},
+         port: 0,
+         ip: :loopback,
+         startup_log: false}
       )
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
@@ -126,7 +127,6 @@ defmodule Omunculus.Execution.RemoteTest do
     System.put_env("OMUNCULUS_UNRELATED_HOST_SECRET", "do-not-leak-me")
 
     on_exit(fn ->
-      if Process.alive?(server), do: Supervisor.stop(server)
       if Process.alive?(recorder), do: Agent.stop(recorder)
       if Process.alive?(notify), do: Agent.stop(notify)
 
@@ -361,7 +361,8 @@ defmodule Omunculus.Execution.RemoteTest do
   describe "stop, interrupt, cleanup, and input lifecycle" do
     test "stops an in-flight HTTP execution cleanly without crashing caller and cleans up idempotently",
          %{base_url: base_url, token: token, notify: notify} do
-      Agent.update(notify, fn _ -> self() end)
+      test_pid = self()
+      Agent.update(notify, fn _ -> test_pid end)
       ref = make_ref()
       {:ok, command} = Command.new("/usr/bin/slow", ["2000"])
       policy = remote_policy(node: %{name: "slow_worker", url: base_url, token: token})
@@ -386,7 +387,8 @@ defmodule Omunculus.Execution.RemoteTest do
       token: token,
       notify: notify
     } do
-      Agent.update(notify, fn _ -> self() end)
+      test_pid = self()
+      Agent.update(notify, fn _ -> test_pid end)
       ref = make_ref()
       {:ok, slow_cmd} = Command.new("/usr/bin/slow", ["2000"])
 

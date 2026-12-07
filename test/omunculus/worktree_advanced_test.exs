@@ -7,7 +7,7 @@ defmodule Omunculus.WorktreeAdvancedTest do
   alias Omunculus.Tool.Manifest
   alias Omunculus.Tools.Merge
 
-  defp init_repo(dir, files \\ %{"a.txt" => "line1\norig\nline3\n"}) do
+  defp init_repo(dir, files) do
     repo = Path.join(dir, "repo")
     File.mkdir_p!(repo)
     git!(repo, ["init", "--quiet", "-b", "main"])
@@ -24,7 +24,8 @@ defmodule Omunculus.WorktreeAdvancedTest do
     repo
   end
 
-  defp setup_project(worktree_toml \\ "", files \\ %{"a.txt" => "line1\norig\nline3\n"}) do
+  defp setup_project(worktree_toml \\ "") do
+    files = %{"a.txt" => "line1\norig\nline3\n"}
     dir = Fixtures.tmp_dir()
     repo = init_repo(dir, files)
 
