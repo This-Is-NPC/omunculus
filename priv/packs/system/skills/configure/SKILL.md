@@ -69,3 +69,15 @@ their reply. Read the reply and change the proposal, or leave it.
 If the proposal is refused because the config would not load, read why,
 fix the value and propose again. If the person's answer applies a change
 the file has moved on from, propose it again against the file as it is.
+
+## Linking to Settings
+
+When referring the person to an item or creation form in Settings, include a
+clickable Markdown `omunculus://settings/...` link — for example
+`[Review auditor](omunculus://settings/agents/auditor)`,
+`[Add a model](omunculus://settings/models/new)`,
+`omunculus://settings/workflows/<name>`,
+`omunculus://settings/providers/<name>`,
+`omunculus://settings/tools/secrets/<tool>`, or
+`omunculus://settings/policy` (append `?project=<id>` when targeting another
+project).

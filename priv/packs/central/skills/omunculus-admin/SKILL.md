@@ -94,3 +94,28 @@ For `central`'s own config (and any project config you administer):
     broken bindings and proposes minimal cuts.
   - `refiner`: inspects `process` metrics and recent `runs` to fix recurring
     failures, loops, or manual routines.
+
+## 5. Internal UI Deep Links (`omunculus://`)
+
+Chat replies render Markdown links using the `omunculus://` scheme as in-app
+navigation controls (for example, `[Create an agent](omunculus://settings/agents/new)`).
+Prefer descriptive Markdown link text over bare URLs whenever directing the user
+to a configuration screen, item, creation form, or project view.
+
+- **Settings & creation forms** (append `?project=<id>` to switch projects first):
+  - `omunculus://settings/agents/new` and `omunculus://settings/agents/<name>`
+  - `omunculus://settings/providers/new` and `omunculus://settings/providers/<name>`
+  - `omunculus://settings/tools/secrets/new` and `omunculus://settings/tools/secrets/<name>`
+  - `omunculus://settings/tools/mcp/<name>` and `omunculus://settings/tools/skills/<name>`
+  - `omunculus://settings/models/new` and `omunculus://settings/models/<name>`
+  - `omunculus://settings/workflows/new` and `omunculus://settings/workflows/<name>`
+  - `omunculus://settings/nodes/new` and `omunculus://settings/nodes/<id>`
+  - `omunculus://settings/projects/<id>` and `omunculus://settings/policy`
+- **Project views & global workbenches:**
+  - `omunculus://projects/<id>/chat`
+  - `omunculus://projects/<id>/approvals` (or `/<request_id>`)
+  - `omunculus://projects/<id>/artifacts`
+  - `omunculus://projects/<id>/jobs`
+  - `omunculus://projects/<id>/works/<work_id>`
+  - `omunculus://projects/<id>/conflicts/<work_id>`
+  - `omunculus://analytics` (with optional `?project=<id>`)
