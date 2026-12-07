@@ -168,6 +168,8 @@ defmodule Omunculus.Auth do
     {:error, {:oauth_device, provider_id, :invalid_device_session}}
   end
 
+  defp resolve_credential(_config, _provider_id, %{kind: "none"}), do: {:ok, nil}
+
   defp resolve_credential(config, provider_id, %{kind: "api_key", key: key}) do
     case resolve_key(key) do
       {:ok, ""} -> stored_api_key(config, provider_id)

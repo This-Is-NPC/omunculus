@@ -536,7 +536,10 @@ body = { max_tokens = 32000 }
 
 `kind` is `api_key` (`key` = `$VAR`, `omapass://<account>`, `!cmd`, or a
 literal; empty falls through to a stored login), `oauth-code`, `oauth-device`,
-or `tool` (`login` / `refresh` names). An `omapass://<account>` key resolves
+`tool` (`login` / `refresh` names), or `none` (keyless local endpoints such as
+Ollama or vLLM). Any provider may also set an optional base `url`; HTTP models
+referencing that `provider` inherit its `url` automatically unless `[models.<name>]`
+specifies its own `url` override. An `omapass://<account>` key resolves
 natively outside the sandbox through `omapass` (the optional Omarchy keyring
 plugin, found on `PATH` or under
 `~/.config/omarchy/plugins/io.github.this-is-npc.omapass/bin/omapass`),

@@ -209,7 +209,9 @@ Rectangle {
         const kind = String(table.kind || "api_key")
         const isLit = literalKeys.includes(name)
         const hasKey = isLit || (typeof table.key === "string" && table.key !== "")
-        const sub = kind + (kind === "api_key" ? (hasKey ? " · bound" : " · login") : "")
+        const baseUrl = typeof table.url === "string" ? table.url.trim() : ""
+        const authPart = kind === "api_key" ? (hasKey ? "bound" : "login") : (kind === "none" ? "no auth" : kind)
+        const sub = [baseUrl !== "" ? baseUrl : kind, baseUrl !== "" ? authPart : (kind === "api_key" ? authPart : "")].filter(Boolean).join(" · ")
         if (match(name, sub))
           list.push({ key: name, title: name, subtitle: sub, badge: kind.toUpperCase(), tone: kind === "oauth-device" ? Theme.primary : Theme.secondary })
       }
@@ -1758,6 +1760,14 @@ Rectangle {
                   onEdited: text => root.draftName = text.trim()
                 }
 
+                Field {
+                  Layout.fillWidth: true
+                  label: "endpoint url"
+                  value: typeof root.draft.url === "string" ? root.draft.url : ""
+                  placeholder: "https://api.openai.com/v1 or http://127.0.0.1:11434/v1"
+                  onEdited: text => root.setDraftField("url", text.trim() === "" ? null : text.trim())
+                }
+
                 ColumnLayout {
                   Layout.fillWidth: true
                   spacing: Theme.space.tight
@@ -1766,7 +1776,7 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Theme.space.tight
                     Repeater {
-                      model: ["api_key", "oauth-device", "oauth-code", "tool"]
+                      model: ["api_key", "oauth-device", "oauth-code", "tool", "none"]
                       delegate: Chip {
                         required property string modelData
                         text: modelData.toUpperCase()
@@ -1775,6 +1785,15 @@ Rectangle {
                       }
                     }
                   }
+                }
+
+                Label {
+                  visible: root.draft.kind === "none"
+                  Layout.fillWidth: true
+                  wrapMode: Text.WordWrap
+                  text: "No credentials sent — ideal for local endpoints such as Ollama or vLLM."
+                  color: Theme.dim
+                  font.pixelSize: Theme.type.log.size
                 }
 
                 // API key binding via SecretPicker + direct ref
@@ -2005,9 +2024,24 @@ Rectangle {
                     sending: root.saving
                     enabled: root.draftName !== "" && !root.saving
                     onClicked: {
-                      const payload = root.clone(root.draft)
-                      if (typeof payload.key === "string")
-                        payload.key = payload.key.trim()
+                      const raw = root.clone(root.draft)
+                      const kind = String(raw.kind || "api_key")
+                      const payload = { kind: kind }
+                      if (typeof raw.url === "string" && raw.url.trim() !== "")
+                        payload.url = raw.url.trim()
+                      if (kind === "api_key") {
+                        payload.key = typeof raw.key === "string" ? raw.key.trim() : ""
+                      } else if (kind === "oauth-device") {
+                        for (const k of ["client_id", "device_url", "token_url", "scope", "audience"])
+                          if (typeof raw[k] === "string" && raw[k].trim() !== "") payload[k] = raw[k].trim()
+                      } else if (kind === "oauth-code") {
+                        for (const k of Object.keys(raw))
+                          if (k !== "kind" && k !== "key" && k !== "url" && raw[k] !== null && raw[k] !== undefined && raw[k] !== "")
+                            payload[k] = raw[k]
+                      } else if (kind === "tool") {
+                        for (const k of ["login", "refresh", "command"])
+                          if (typeof raw[k] === "string" && raw[k].trim() !== "") payload[k] = raw[k].trim()
+                      }
                       root.saveConfig("auth", root.draftName, payload, root.creatingNew ? null : root.originalName)
                     }
                   }
@@ -2378,15 +2412,21 @@ Rectangle {
                 }
 
                 RowLayout {
+                  id: modelEndpointRow
                   Layout.fillWidth: true
                   spacing: Theme.space.gap
+                  readonly property string providerUrl: {
+                    const provName = String(root.draft.provider || "")
+                    const prov = provName !== "" && doc.auth ? doc.auth[provName] : null
+                    return prov && typeof prov.url === "string" ? prov.url.trim() : ""
+                  }
                   Field {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
-                    label: "endpoint url"
+                    label: modelEndpointRow.providerUrl !== "" ? "endpoint url override (optional)" : "endpoint url"
                     value: String(root.draft.url || "")
-                    placeholder: "https://api.openai.com/v1/chat/completions"
-                    onEdited: text => root.setDraftField("url", text.trim())
+                    placeholder: modelEndpointRow.providerUrl !== "" ? ("inherits " + modelEndpointRow.providerUrl) : "https://api.openai.com/v1/chat/completions"
+                    onEdited: text => root.setDraftField("url", text.trim() === "" ? null : text.trim())
                   }
                   LabeledControl {
                     label: "streaming"

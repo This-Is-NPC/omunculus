@@ -351,6 +351,8 @@ defmodule Omunculus.Tools.Overview do
 
   # Where a provider's key comes from; never the key.
   defp source(nil), do: "not configured"
+  defp source(%{kind: "none"}), do: "no auth"
+  defp source(%{kind: "api_key", key: "omapass://" <> account}), do: "omapass · " <> account
   defp source(%{kind: "api_key", key: "$" <> variable}), do: "$" <> variable
 
   defp source(%{kind: "api_key", key: "!" <> command}) do
