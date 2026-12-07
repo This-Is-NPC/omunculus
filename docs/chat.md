@@ -1,12 +1,12 @@
 # The chat
 
-`apps/chat/` is your projects and a chat with each, a client of the server
-like the others, on the same kit. The sidebar's rows are projects, never
-conversations: you pick a project and talk to it in one of its chats. This
-page describes what the app does today: the sidebar, the header and the
-chats, the thread and the work it can focus, the panel and its tabs, and the
-project's read-only setup. Each screen in order of use is in
-[the screens](screens.md#the-chat).
+`apps/chat/` is the unified Omunculus workspace app on the shared kit: your
+projects and chats alongside cross-project Approvals, Artifacts Workbench,
+Scheduled Jobs, Analytics, Conflict Resolver, and the 8-section Settings
+workbench, with a global `Ctrl+K` Command Palette. The sidebar's project rows
+are projects, never conversations: you pick a project and talk to it in one of
+its chats. This page describes what the app does today; each screen in order of
+use is in [the screens](screens.md#the-chat).
 
 ## Requirements and launch
 
@@ -23,10 +23,13 @@ From the top:
 - the app's name, `+` (new project, opening the dialog that registers a
   project with the running server: its id and config path), and `<` (fold the
   sidebar to a compact strip, `Ctrl+B`);
-- the search, which filters the projects by name as you type (`/` focuses it);
-- the projects in groups, each with its count;
-- PROJECT SETUP, which opens the project's setup read-only; the
-  [studio](studio.md) is where it is edited;
+- the workspace navigation sections: **Project Chat**, **Approvals** (carrying
+  a live badge with the count of pending requests waiting on you across
+  projects), **Artifacts**, **Scheduled Jobs**, and **Analytics**;
+- `PROJECTS` with its count, the search box filtering projects by name as you
+  type (`/` focuses it), and the projects in attention groups;
+- **Settings**, which opens the 8-section Settings workbench, beside the info
+  button for the read-only PROJECT SETUP summary;
 - who you are, and whether the server answers.
 
 Notices from the app appear as toasts at the bottom right, and each can be
@@ -62,10 +65,10 @@ at its right. Only what waits for you has the accent:
 | never said anything | `nothing said yet` | none |
 | the server does not answer | `server not reachable` | dash, dimmed |
 
-The project open is a filled row. Folded, each project is its first two
-letters with the same mark at a corner; the strip also holds the buttons to
-unfold, to start a project, to search (which unfolds the sidebar) and to open
-the project's setup.
+The project open is a filled row. Folded, the strip shows compact workspace
+section icons, each project as its first two letters with the same mark at a
+corner, and the buttons to unfold, start a project, search (which unfolds the
+sidebar), and open Settings.
 
 What you looked at is kept by the server, not by the app: a read mark per
 principal and conversation ([read marks](clients.md#read-marks)). Picking a
@@ -79,11 +82,21 @@ seconds.
 ## The header and the chats
 
 Picking a project opens its primary chat in the main area: the oldest of its
-conversations. On desktop, the single-row header holds the project's name, the
-chat switcher and `+` to start another chat, the current status summary, the
-tonal view tabs (`CHAT`, `TREE`, `FILES`, `COST`, `JOBS`), and the `EXCHANGES`
-toggle. Active tabs use a plain tonal fill with no selection bars, keeping the
-accent reserved for what waits for you.
+conversations. On desktop, the single-row header adapts to the active section:
+
+- In **Project Chat**, it holds the project's name, the chat switcher and `+`
+  to start another chat, the current status summary, the tonal view tabs
+  (`CHAT`, `TREE`, `FILES`, `COST`, `JOBS`), the `EXCHANGES` toggle, and the
+  `Ctrl+K` Command Palette trigger. Active tabs use a plain tonal fill with no
+  selection bars, keeping the accent reserved for what waits for you.
+- In workspace sections (**Approvals Queue**, **Artifacts**, **Scheduled
+  Jobs**, **Analytics**, **Settings**, **Conflict Resolver**), it shows the
+  section's icon and title, an active-project chip that returns to that
+  project's chat, and the `Ctrl+K` trigger.
+
+Pressing `Ctrl+K` anywhere opens the **Command Palette**, a keyboard-driven
+modal overlay for jumping to workspace sections, projects, pending approvals,
+new chats, new projects, scheduled jobs, or starter prompts.
 
 A project may have several chats. Opening the project always lands on the
 primary one; the others are opt-in:
@@ -104,10 +117,19 @@ and the time is when it began.
 ## The thread
 
 The thread is the chat on screen read as history, newest at the bottom, in a
-column up to 600 px wide. A project with no chat yet shows one field under
-"What does <project> need?"; your first message makes the chat and goes to the
-project's default agent, or to the first agent you may talk to. You are never
-asked whom to write to.
+column up to 600 px wide. A project with no chat yet opens on the **Onboarding**
+view (`OnboardingView`): readiness checklist cards for the detected workspace,
+server and peer nodes, and configured agents/models; four clickable starter
+cards (`/delivery`, `/fix`, `Audit Codebase`, and `/job`); and a live composer
+pinned at the bottom so writing your first message creates the chat immediately
+and sends it to the project's default agent, or to the first agent you may talk
+to. You are never asked whom to write to.
+
+The composer supports `/workflow` and `/job` slash-command autocomplete,
+`@agent` mention autocomplete, file attachments, draft preservation if a send
+fails, and a **STOP** control while a run is actively streaming
+(`Conversation.stopRun`), which posts to
+`POST /v1/projects/{id}/runs/{run_id}/stop`.
 
 In the chat:
 
@@ -170,20 +192,26 @@ keyboard navigation never lands on one.
 The panel shows the tab the header toggles opened, with the tab's name and a
 close control above it (on a phone, the four tabs take the name's place).
 
-- **TREE** is a file-path work explorer: tonal filter pills (`ALL`, `NEEDS YOU`,
-  `WORKING`, `DONE`) and an inline `/ filter paths` search sit over the
-  project's works in `agent / title` hierarchy rows. DONE shows the latest
-  three, with SHOW ALL for the rest. Picking a work focuses it and shows a
-  selected-work bar (`OPEN ↵` on phone, `CLEAR`); picking it again lets go. The
-  fold of DONE and active filters stay in the state singleton while the project
-  is open.
+- **TREE** is a file-path work explorer (`PanelTree`): a **By Branch** /
+  **By Agent** view mode toggle, tonal filter pills (`ALL`, `NEEDS YOU`,
+  `WORKING`, `DONE`), an inline `/ filter paths` search, and a **Batch Merge**
+  action (`Batch Merge Ready`) that merges done worktree branches sequentially
+  via `ConflictsClient.mergeBatch` and surfaces `! Conflict` buttons that jump
+  directly to the Conflict Resolver. DONE shows the latest three, with SHOW ALL
+  for the rest. Picking a work focuses it and shows a selected-work bar
+  (`OPEN ↵` on phone, `CLEAR`); picking it again lets go. The fold of DONE and
+  active filters stay in the state singleton while the project is open.
 - **FILES** lists the versioned artifacts the project's agents made, `BY WORK`
-  (showing version and format: `document`, `data`, `image`, `PDF`) or `BY NAME`
-  (every immutable version in a table), across every conversation you may read,
-  with a selected-artifact action strip (`OPEN ↗`).
-- **COST** adds up what the project used, by work and then by agent, naming
-  the model of each row. It covers every conversation you may read and reads
-  the project's usage again while the tab stays open.
+  (showing version, retention tag, and format: `document`, `data`, `image`,
+  `PDF`) or `BY NAME` (every immutable version in a table), across every
+  conversation you may read, with a selected-artifact action strip (`OPEN ↗`).
+- **COST** (`CostView`) provides a **By Work** / **By Agent** segmented
+  toggle beside the total spend, the overall token tally, and an expandable
+  **Model Cost Ledger** listing each model's calls, cache hit percentage,
+  tokens, USD spend, and unpriced fallback notes. BY WORK shows the lineage
+  tree with own/branch dollars, share bars and selected work calls; BY AGENT
+  ranks agents by token usage with models and spend. It covers every
+  conversation you may read and refreshes while the tab stays open.
 - **JOBS** lists the project's jobs with their next fire, kept live by the
   kit's `JobsClient`: a job or fire event refreshes this list alone, never the
   works or summaries. A row opens its controls: PAUSE or RESUME, RUN NOW, EDIT
@@ -240,32 +268,82 @@ The panel docks beside the chat on a wide window (1100 px and over). On a
 medium one (700 to 1100 px) it lies over the right of the chat, under the
 header, so the chat keeps its width.
 
+## Workspace sections
+
+Beside Project Chat, the sidebar switches the main canvas between dedicated
+cross-project and project workbenches:
+
+- **Approvals** (`ApprovalsView`): a master-detail cross-project queue of
+  requests waiting on you. Filter chips narrow by `Pending`, `Approved`,
+  `Denied`, or `All`. Master cards list each item on the left; the right pane
+  puts **Approve** and **Deny** (with optional rationale) first, alongside a
+  `BranchFlowStrip` and work change/conflict previews.
+- **Artifacts Workbench** (`ArtifactsWorkbench`): aggregates versioned
+  artifacts across all readable projects. The left master list provides text
+  search, `All` / `Saved` / `Temp` retention chips, and a project filter. The
+  right detail pane pairs an action-first header (**Open**, and a **Compare
+  `v1 <-> v2`** toggle whenever an artifact has two or more versions) with
+  either a side-by-side version diff view or a single-version preview, plus a
+  provenance footer showing SHA-256, author agent, work, and retention policy.
+- **Analytics** (`AnalyticsView`): a configurable cross-project dashboard
+  backed by `AnalyticsClient` (`GET /v1/analytics` and
+  `GET /v1/projects/{id}/resources`). Top controls select the window (`7d`,
+  `30d`, `90d`), filter by project, refresh, or enter **Configure Layout** edit
+  mode. A KPI strip summarizes spend, runs/works, commits/LOC, and saved/temp
+  artifacts over a 1x1 / 2x1 widget grid with six built-in widgets: *Daily
+  Activity*, *Top Agents*, *Top Projects*, *Top Models*, *Git Velocity &
+  Deliverables*, and *Project Process Resources (CPU / RAM)* (with high-memory
+  warning highlights at 512 MiB and critical highlights at 1 GiB). Edit mode
+  supports reordering widgets Up/Down, toggling `1x1` / `2x1` span, removing
+  widgets, adding widgets from a right-hand drawer, and switching between three
+  layout presets (*Overview*, *FinOps & Models*, *Engineering & Resources*).
+- **Conflict Resolver** (`ConflictResolverView`): opened from a conflicted
+  work in TREE or Approvals and driven by `ConflictsClient`. Lists conflicting
+  files with `! CONFLICT` badges on the left, shows a `BranchFlowStrip` and
+  action toolbar (**Accept Current**, **Accept Incoming**, **Accept Both**,
+  **Commit**, **Abort Merge**, and **Ask Agent to Rebase**) at top, and
+  displays a hunk-by-hunk diff viewer (`<<<<<<< current` / `=======` /
+  `>>>>>>> incoming`) on the right.
+- **Settings** (`SettingsWorkbench`): an 8-section configuration workbench in a
+  4-column layout (`Sections | Master List | Detail Editor | Inspector`,
+  collapsing cleanly on narrow viewports) editing the project config directly
+  via `/v1/projects/{id}/config`. The eight sections are **Workflows**,
+  **Tools, MCP & Skills**, **Providers & Auth** (including `SecretPicker` for
+  omapass/auth references and live OAuth 2.0 Device Authorization initiation),
+  **Nodes** (with peer node connection tests), **Projects**, **Models** (with
+  model probe tests), **Agents**, and **Policy** (*Execution & Retries*,
+  *Budget Guardrails*, *Worktree Isolation*, and *Artifact Store*
+  `temp_ttl_days`).
+
 ## PROJECT SETUP
 
-PROJECT SETUP, from the sidebar or the header's info button on a phone, shows
-the project's setup as the server read it: the project's id, who you are and
-whether the server answers, the socket, the default agent when one is set,
-every agent with its depth, whether it is workflow-only and its model, the
-workspaces with their roots, and the workflows. It is read-only, says so, and edits nothing:
-the [studio](studio.md) owns changing the project.
+PROJECT SETUP, from the sidebar's info icon beside Settings or from MORE on a
+phone, shows the project's setup as a compact read-only summary: the project's
+id, who you are and whether the server answers, the socket, the default agent
+when one is set, every agent with its depth, whether it is workflow-only and
+its model, the workspaces with their roots, and the workflows. To edit project
+configuration, use the **Settings** workbench in the sidebar (or
+[the studio](studio.md)).
 
 ## On a phone
 
 Under 700 px wide the sidebar is the first screen. Picking a project opens a
-single-row header (back control, project name with live state mark, chat
-switcher when there are several chats, and the read-only project setup info
-button) above full-screen views switched from a bottom navigation bar (`CHAT`,
-`TREE`, `FILES`, `MORE`). `MORE` opens `COST`, `JOBS`, the `EXCHANGES` toggle,
-`PROJECT SETUP`, and `+ NEW CHAT`. Opening a work from `TREE` switches straight
-to its full-screen Work Item View.
+single-row header (back control, project name with live state mark, and chat
+switcher when there are several chats) above full-screen views switched from a
+5-tab bottom dock (`CHAT`, `APPROVALS` with a live pending count badge,
+`ARTIFACTS`, `TREE`, and `MORE`). `MORE` opens the mobile sheet with one-tap
+access to `Analytics`, `Scheduled Jobs`, `Settings`, `Cost`, the `EXCHANGES`
+toggle, `Command Palette`, `PROJECT SETUP`, and `+ NEW CHAT`. Opening a work
+from `TREE` switches straight to its full-screen Work Item View.
 
 ## Keys
 
 | Keys | What they do |
 | --- | --- |
+| Ctrl+K | open the Command Palette |
 | Ctrl+B | fold or unfold the sidebar (not on a phone) |
 | / | search the projects (on a phone, only while the sidebar is the screen) |
-| Enter · Space | on a project's row, open its chat |
+| Enter · Space | on a project's or nav section's row, open it |
 | Tab | onto the thread's newest row |
 | Up · Down | the previous or the next row of the thread |
 | PgUp · PgDn | five rows up or down |
@@ -282,7 +360,8 @@ to its full-screen Work Item View.
   screen.
 - A new chat has no title of its own: the header numbers it by creation order
   and shows when it began.
-- PROJECT SETUP is read-only; change the project in the studio.
+- PROJECT SETUP is a compact read-only dialog; edit configuration in the
+  Settings workbench or in the studio.
 - The chat has no keys dialog and no Quickshell IPC of its own.
 
 ## What it keeps

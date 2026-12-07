@@ -11,7 +11,7 @@ instead of the file's directory.
 
 ## Required tables
 
-`[execution]` is mandatory: `backend`, `runtimes`, `environment`,
+`[execution]` is mandatory: `backend` (`"bubblewrap"` or `"remote"`), `runtimes`, `environment`,
 `timeout_ms`, `max_output_bytes`, `max_concurrent`, `max_queue`,
 `queue_timeout_ms`, `resources`. `resources` is the universe of sandbox
 capabilities this project admits — `sandbox.write` and `sandbox.network`
@@ -23,7 +23,7 @@ to `max_queue` more wait for a slot, each for at most `queue_timeout_ms`,
 and a run that gets no slot fails with `:queue_full` or
 `:queue_timeout`.
 
-Six keys of `[execution]` are optional. `host = true` shows a command
+Seven keys of `[execution]` are optional. `host = true` shows a command
 the machine read-only, as the person sees it, with their home overlaid so
 that what it writes there stays in the run's scratch; without it a
 command sees only the runtimes, the workspace and the folders of the
@@ -33,7 +33,8 @@ command may not read; `write` lists paths it may also write, given
 always read-only, so name none that holds credentials; one that is not
 there is left out. `variables` is a table of environment variables
 every command gets with the value written there, apart from `environment`,
-which passes the server's own.
+which passes the server's own. `node` names a configured `[nodes.<name>]`
+entry as the default remote execution target when `backend = "remote"`.
 
 `max_resident` is a positive integer: how many resident processes may
 live at once, those a tool with `keep_alive_ms` and the `bash` shell keep
@@ -62,14 +63,15 @@ binary it contains; it is not a per-binary allowlist, so keep those
 installations outside workspaces. The executor installs neither
 Bubblewrap nor a runtime.
 
-`[execution.sandbox]` is mandatory beside it: `script`, `command`, `runner`
-and `exec`. The coordinator the model runs, the Deno (or other) flags, and
-the wrapper that feeds it stdin are here, not constants in the core.
+`[execution.sandbox]` is mandatory for `backend = "bubblewrap"` and optional for
+`backend = "remote"`: `script`, `command`, `runner` and `exec`. The coordinator
+the model runs, the Deno (or other) flags, and the wrapper that feeds it stdin
+are here, not constants in the core.
 
 `[store] path` is mandatory, relative to the file. That is the SQLite
 database. Creating the file creates twelve tables. Stores made by earlier versions without conversations, participant columns or escalation links must be recreated before opening them with this version.
 
-`[store] changes`, optional, is the directory where the files each model call changed are kept. `[store] attachments`, optional, is the directory where the files attached to conversations are kept, each under its SHA-256; it needs `[store] attachment_bytes`, the most one file may hold, and that key needs it. Without them a message or an agent can attach nothing, and artifacts ([tools](tools.md#artifacts)), whose content is kept there too, cannot be written.
+`[store] changes`, optional, is the directory where the files each model call changed are kept. `[store] attachments`, optional, is the directory where the files attached to conversations are kept, each under its SHA-256; it needs `[store] attachment_bytes`, the most one file may hold, and that key needs it. Without them a message or an agent can attach nothing, and artifacts ([tools](tools.md#artifacts)), whose content is kept there too, cannot be written. `[store] temp_ttl_days`, optional, is a positive integer: how many days temporary (`retention = "temp"`) artifact blobs stay in `[store] attachments` before reference-counted garbage collection deletes unreferenced expired files while keeping the append-only event log and any blob still referenced by a `saved` artifact, an unexpired `temp` artifact, or a conversation attachment.
 
 `[access]` is optional for direct CLI use and required for a project exposed by the HTTP server. It names `creator_role`, `bootstrap_role` and `[access.roles.<name>]` tables, each with `scope = "project"` or `"conversation"` and a `capabilities` list. Memberships are project state in SQLite; role definitions stay in TOML. See [the server guide](server.md).
 
@@ -174,6 +176,24 @@ conversation for a run without a work, paused and closed within
 `session_ttl_ms` continues that session, told only what happened since;
 a history longer than `session_max_bytes`, or one that cannot be rebuilt
 exactly, starts over ([the cycle](cycle.md#assemble)).
+
+`[policy.budget]` is optional: a monthly USD spend guardrail evaluated before
+opening a model call in a run.
+
+```toml
+[policy.budget]
+limit_usd = 50.0
+warn_pct = 80
+on_exceed = "fallback_local" # "block" | "fallback_local"
+fallback_model = "local_qwen"
+```
+
+| Key | Meaning |
+| --- | --- |
+| `limit_usd` | Required, positive number: monthly USD spend threshold for the project. |
+| `warn_pct` | Optional number from `1` to `100`: emits a transient `budget_warning` stream notice once spend reaches this percentage of `limit_usd`. |
+| `on_exceed` | Required: `"block"` refuses the run with `budget_exceeded`; `"fallback_local"` switches the run to `fallback_model` when set (or refuses if none is configured). |
+| `fallback_model` | Optional, allowed only when `on_exceed = "fallback_local"`: names a declared `[models.<name>]` table to route runs to once `limit_usd` is reached. |
 
 ## Catalog
 
@@ -465,6 +485,23 @@ With it the server prices each reply by the `[models.<key>]` that made it (each 
 work, per agent and in all. A model with no `price` has no dollars: the tab says "no
 price set for <model> in the project config".
 
+Every model takes an optional `fallback`, a list of other declared model names
+under `[models.<name>]`. When a run's primary model fails with a retryable or
+unavailability error (rate limit, timeout, network/server error, or missing
+credential), the run tries each fallback model in order. A model may not list
+itself, and every name must be declared under `[models]`.
+
+```toml
+[models.claude]
+provider = "anthropic"
+api = "anthropic-messages"
+url = "https://api.anthropic.com/v1"
+model = "claude-sonnet-4-5"
+timeout_ms = 120000
+body = { max_tokens = 32000 }
+fallback = ["router", "local_qwen"]
+```
+
 Every HTTP adapter takes an optional `body` table, merged over the
 request body it builds: a key of `body` replaces the request's key of the
 same name, and two tables merge key by key. It sets what the adapters
@@ -498,9 +535,9 @@ body = { max_tokens = 32000 }
 
 `kind` is `api_key` (`key` = `$VAR`, `!cmd`, or a literal; empty falls
 through to a stored login; a password kept by omapass is
-`!<program> get -- <account>`, which `omunculus omapass` lists), `oauth-code`, or `tool` (`login` / `refresh`
-names). Credentials are the JSON file, mode 0600, not the project SQLite.
-`login` and `logout` write that file.
+`!<program> get -- <account>`, which `omunculus omapass` lists), `oauth-code`,
+`oauth-device`, or `tool` (`login` / `refresh` names). Credentials are the JSON
+file, mode 0600, not the project SQLite. `login` and `logout` write that file.
 
 An `oauth-code` provider exchanges the login code at `token_url`. When its
 `credential` keeps a refresh token (`credential.refresh`), the provider
@@ -511,6 +548,63 @@ one without the other:
 credential = { access = "access_token", refresh = "refresh_token", expires = "expires_in" }
 refresh = { token_url = "https://console.anthropic.com/v1/oauth/token" }
 ```
+
+An `oauth-device` provider implements the OAuth 2.0 Device Authorization Grant
+(RFC 8628) for headless terminals and clients. `device_url`, `token_url` and
+`client_id` are required; `scope` and `audience` are optional strings:
+
+```toml
+[auth.github_device]
+kind = "oauth-device"
+device_url = "https://github.com/login/device/code"
+token_url = "https://github.com/login/oauth/access_token"
+client_id = "Iv1.0123456789abcdef"
+scope = "read:user repo"
+```
+
+## Nodes and remote execution
+
+`[nodes.<name>]` is optional in `omunculus.toml`. Each table declares a remote
+worker node that `[execution] backend = "remote"` targets. A node specifies
+either an HTTP/HTTPS endpoint (`url`) or a distributed BEAM node (`node =
+"worker@host"`), never both, and optionally authenticates with either an
+environment variable (`token_env`) or an `[auth.<provider>]` entry (`auth`),
+never both:
+
+```toml
+[nodes.gpu_box]
+url = "https://worker.internal:4000"
+token_env = "OMUNCULUS_WORKER_TOKEN"
+
+[nodes.beam_worker]
+node = "omunculus@10.0.0.12"
+```
+
+Set `[execution] backend = "remote"` and `[execution] node = "<name>"` to run
+commands on that node by default; individual `[agents.<name>]` or
+`[workspaces.<name>]` tables may also set `node = "<name>"` to route specific
+agents or workspaces to a declared node. Every referenced node name must exist
+under `[nodes]`.
+
+In the server registry (`server.toml`), optional `[[nodes]]` array-of-tables
+entries declare peer Omunculus servers for multi-node client discovery
+(`GET /v1/nodes`):
+
+```toml
+[[nodes]]
+id = "gpu-lab"
+url = "https://gpu-lab.internal:4000"
+token_env = "GPU_LAB_TOKEN"
+
+[[nodes]]
+id = "local-peer"
+socket = "/run/omunculus/peer.sock"
+```
+
+Each `[[nodes]]` entry needs a unique `id`, exactly one of `url` (HTTP/HTTPS)
+or `socket` (resolved relative to the registry file), and at most one of
+`token_env` or `token`. `GET /v1/nodes` exposes the node id, kind, endpoint and
+whether authentication is configured, redacting tokens and variable names.
 
 ## Accounts
 
@@ -663,8 +757,25 @@ steps = [{ name = "to_do", agent = "worker" }]
 `{:workflow, "delivery", {:invalid, :isolate}}`. A work of such a
 workflow runs, and its commands and tools run, in its own git worktree,
 its root in place of the workspace's: `<workspace root>/.omunculus-worktrees/<work id>`
-on the branch `work/<work id>`. See [the cycle](cycle.md#a-worktree-per-work)
+on the branch `work/<work id>` (or `<prefix><slug>-<short_id>` when `[worktree] prefix` is set). See [the cycle](cycle.md#a-worktree-per-work)
 for when it is created and removed.
+
+Optional `[worktree]` configures branch naming, post-creation setup hooks, and
+a per-worktree port pool across isolated works:
+
+```toml
+[worktree]
+prefix = "agent/"
+setup_hook = "scripts/worktree-setup.sh"
+port_start = 4100
+port_end = 4199
+```
+
+| Key | Meaning |
+| --- | --- |
+| `prefix` | Optional non-empty string prepended to generated worktree branch names (`<prefix><slug>-<short_id>`). |
+| `setup_hook` | Optional relative path inside the workspace run inside each newly created worktree with `WORKTREE_PATH`, `WORK_ID`, and (when allocated) `PORT` in its environment. |
+| `port_start`, `port_end` | Optional port pool bounds (`1024`..`65535`, `port_end >= port_start`); both keys go together. Each active worktree is allocated a free port exposed as `PORT` and released when the worktree is removed. |
 
 The workspace root must be the root of a git repository with a commit; a
 work of an isolating workflow in any other workspace opens no run, and the
@@ -843,6 +954,16 @@ needs what is missing:
 | `omunculus.toml [policy] session_ttl_ms and session_max_bytes go together` | one of the two without the other |
 | `omunculus.toml [policy] report_required must list report fields: done, decided, pending, files, verify` | `report_required` is not a list of those names |
 | `omunculus.toml [policy] send_catalog must be true or false` | `send_catalog` invalid |
+| `omunculus.toml [policy.budget] limit_usd is required, a positive number` | `[policy.budget]` `limit_usd` missing or non-positive |
+| `omunculus.toml [policy.budget] warn_pct must be a number between 1 and 100` | `warn_pct` out of range |
+| `omunculus.toml [policy.budget] on_exceed must be block or fallback_local` | `on_exceed` invalid |
+| `omunculus.toml [policy.budget] fallback_model goes only with on_exceed = "fallback_local" and must name a model` | `fallback_model` invalid or set with `on_exceed = "block"` |
+| `omunculus.toml [store] temp_ttl_days must be a positive integer` | `temp_ttl_days` invalid |
+| `omunculus.toml [models.<name>] fallback may not name itself` | model lists itself in `fallback` |
+| `omunculus.toml [models.<name>] fallback names unknown model <target>` | `fallback` names an undeclared model |
+| `omunculus.toml [worktree] <key> is not valid` | `[worktree]` `prefix`, `setup_hook`, `port_start` or `port_end` invalid |
+| `omunculus.toml [nodes.<name>] <key> is not valid` | `[nodes.<name>]` endpoint or auth key invalid |
+| `omunculus.toml [execution] node names unknown node <name>` | `[execution] node` names an undeclared node |
 | `omunculus.toml is missing assemble` | no assemble tool named |
 | `assemble returned an empty prompt` | assemble ran and produced nothing |
 | `overrides.<tool>.chains names <name>, which the <tool> manifest does not chain` | an override widens `chains` |
