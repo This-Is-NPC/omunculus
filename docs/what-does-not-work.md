@@ -4,14 +4,4 @@ The defects known today, each with what happens and what to do until it is
 fixed. Limits of the platform or of a provider are not here: they are
 under [Known limitations](../README.md#known-limitations).
 
-## 1. The console does not show an agent's reply as it arrives
-
-Seen running, on the console's chat page.
-
-**What happens.** Your message shows as soon as it is sent, but the agent's
-reply does not: its turn takes no room in the timeline although the reply is
-recorded. Opening the conversation again from the conversations page shows
-every reply.
-
-**What to do in the meantime.** Press BACK and open the conversation again
-from the conversations page, or read the reply in the mailbox.
+No defects are currently open.

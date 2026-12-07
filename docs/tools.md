@@ -343,7 +343,7 @@ keeps no list.
 
 | Tool | Does |
 | --- | --- |
-| `put_artifact` | Writes the next version. `name` (a file name without a directory) and `kind`, then `data`, a JSON object kept as `application/json`, `content` text with its `media_type`, or `base64` bytes with its `media_type` (an image, a PDF); an optional `note`; an optional `base`, the number of the version it builds on (0 for none), which refuses the write when another version came since. Content equal to the latest version's (same SHA-256 and media type) makes no new version: the call succeeds and the output names the version that stands. A kind, name, size or `base` the store would refuse fails the call. The output names the version. |
+| `put_artifact` | Writes the next version. `name` (a file name without a directory) and `kind`, then `data`, a JSON object kept as `application/json`, `content` text with its `media_type`, or `base64` bytes with its `media_type` (an image, a PDF); an optional `note`; an optional `retention` (`"saved"`, the default, or `"temp"`, eligible for TTL garbage collection after `[store] temp_ttl_days`); an optional `base`, the number of the version it builds on (0 for none), which refuses the write when another version came since. Content equal to the latest version's (same SHA-256 and media type) makes no new version: the call succeeds and the output names the version that stands. A kind, name, size, retention or `base` the store would refuse fails the call. The output names the version. |
 | `get_artifact` | Reads a version: `name`, and `version`, the latest when omitted. An image or a PDF is shown to the model ([Media](#media)); another version that is not text is refused with its size. |
 | `list_artifacts` | Lists each artifact with its kind and versions, newest last; `kind` keeps those of one kind. |
 | `attach` | With `artifact`, gives the person that version ([attachments](#attachments)). |
@@ -376,6 +376,16 @@ document for the person from data for the agents, since kinds are the
 pack's. A pack that keeps internal data in an artifact renders a document
 of its own for the person, as the sales desk does, and tells its agents
 to attach that.
+
+**Retention and garbage collection.** Each artifact version records a
+`retention` policy: `"saved"` (the default, permanent deliverable) or `"temp"`
+(ephemeral working output). When `[store] temp_ttl_days` is set
+([config](config.md#required-tables)), `Omunculus.Artifacts.GC` sweeps expired
+`"temp"` blobs from `[store] attachments` using reference counting over the
+append-only event log. Events are never mutated or deleted; a blob file is
+removed only when every reference to its SHA-256 belongs to expired `"temp"`
+artifacts, preserving any blob still referenced by a `"saved"` artifact, an
+unexpired `"temp"` artifact, or a conversation attachment.
 
 ## Process mining
 
@@ -608,17 +618,19 @@ each child's work id.
 
 ## Merging a work below
 
-`merge` takes a `work_id`: a done work handed down from the run's own
-that worked in a git worktree ([config](config.md#a-worktree-per-work)).
-It merges the branch `work/<work_id>` into the run's root with a merge
-commit: the run's worktree when its own work is isolated too, else the
-workspace's checkout. The root must be writable in the run (`sandbox.write`).
-When the merge conflicts, `merge` undoes it, so nothing merges, and the
-call fails naming the conflicting paths. Other refusals (a work that is
-not done, or not below the run's, or a root git cannot merge into, such
-as one with uncommitted changes the merge would overwrite) fail the call
-with the reason. Like every tool, it reaches an agent only through the
-ceiling; no preset includes it.
+`merge` operates on done works handed down from the run's own that worked in a
+git worktree ([config](config.md#a-worktree-per-work)), selected by `mode`:
+
+| `mode` | Arguments | Does |
+| --- | --- | --- |
+| `"single"` (default) | `work_id` | Merges the child's worktree branch into the run's root with a merge commit (the run's worktree when its own work is isolated too, else the workspace's checkout). Needs `sandbox.write`. On conflict, aborts so nothing merges and fails naming the conflicting paths. |
+| `"batch"` | `work_ids` | Sequentially merges an ordered list of done child works into the run's root. Needs `sandbox.write`. Returns a JSON summary (`merged`, `conflicts`, `errors`) and leaves the root clean on conflicts. |
+| `"inspect"` | `work_id` | Inspects potential merge conflicts via pure `git merge-tree` without modifying the working tree or requiring `sandbox.write`. Returns a JSON conflict report (`work_id`, `branch`, `base`, `conflicted`, and `files` with structured hunks). |
+
+Other refusals (a work that is not done, or not below the run's, or a root git
+cannot merge into, such as one with uncommitted changes the merge would
+overwrite) fail the call with the reason. Like every tool, it reaches an agent
+only through the ceiling; no preset includes it.
 
 ## A work below that broke
 
@@ -872,6 +884,38 @@ tool see: a server that needs a writable cache or the network needs the
 run's `sandbox.write` or `sandbox.network` grant, and its executable must
 be in a runtime of the policy.
 
+## Searching the web
+
+`web_search` (triggers `model` and `cli`, group `web`) queries an HTTP/HTTPS
+search endpoint and returns formatted titles, URLs and snippets, cut to
+`[execution] max_output_bytes`. In a sandboxed run it requires
+`sandbox.network`.
+
+| Argument | Meaning |
+| --- | --- |
+| `query` | Required search query string. |
+| `limit` | Optional integer from `1` to `10` (`5` by default). |
+| `endpoint` | Optional HTTP or HTTPS search endpoint URL overriding the configured default. |
+
+Without `endpoint`, resolution falls back through `[settings.web_search]
+endpoint`, the `OMUNCULUS_SEARCH_URL` environment variable, and the DuckDuckGo
+Instant Answer API (`https://api.duckduckgo.com/`). `[settings.web_search]
+timeout_ms` optionally sets the request timeout.
+
+## Logging in to providers
+
+`login` (trigger `cli`, group `cli`) stores credentials for an `[auth.<id>]`
+provider in the JSON file `[auth] store` names (mode `0600`):
+
+- `api_key`: stores `--key` or reads the key from stdin.
+- `oauth-code`: runs the browser authorization-code flow on the configured
+  localhost callback (with PKCE when configured).
+- `oauth-device`: initiates the OAuth 2.0 Device Authorization Grant
+  (RFC 8628), prints the `verification_uri` (or `verification_uri_complete`)
+  and `user_code`, and polls `token_url` until the user authorizes or the
+  device code expires.
+- `tool`: dispatches the provider's configured `login` tool.
+
 ## Looking at a web page
 
 `browser_check` closes the build, look, fix loop for web work. In one call
@@ -1000,6 +1044,7 @@ configuring = config, overview, propose_config, propose_pack
 scheduling  = propose_job
 assembly  = assemble
 artifacts = put_artifact, get_artifact, list_artifacts
+web       = web_search
 ```
 
 `directory` and `workspaces` exist as folders and are not in `fs.read`.

@@ -141,7 +141,7 @@ and the studio ask for `--project`:
 | App | Is |
 | --- | --- |
 | [`apps/console`](console.md) | the window on one project: its conversations, each as threads of its agents' runs with their tool calls and the works they handed down, the progress of its works, and the tree page, its agents as a tree of who handed work to whom with their works and requests; and a board of the works of every project of the registry, by state |
-| [`apps/chat`](chat.md) | your projects by what they need, and a chat with each; its primary chat is the default and another is an explicit choice; the project's works, files, cost and jobs across every readable conversation in a panel beside it |
+| [`apps/chat`](chat.md) | the unified workspace app: projects by what they need, chats with onboarding and streaming stop, cross-project Approvals, Artifacts Workbench with `v1 <-> v2` compare, Scheduled Jobs, configurable Analytics, Conflict Resolver, 8-section Settings workbench, and global `Ctrl+K` Command Palette |
 | [`apps/mailbox`](mailbox.md) | an e-mail client over every project: a thread is a conversation with one agent of depth 0, and its requests to you are e-mails you reply to |
 | [`apps/studio`](studio.md) | the settings of a project: its flowchart on a canvas, then one item of the config at a time |
 
@@ -189,9 +189,10 @@ All are QML on Quickshell and share `apps/kit`:
   shows what a window tells as toasts at its bottom right, each a
   `StatusMessage`: information closes itself, an error stays until closed.
   `Field`, `FieldError`, `TextBox`, `SyncedBox`, `NumberField`, `TextBlock`,
-  `Dropdown` and `PickRow` are the form's inputs, `ProgressTrack` a fraction
-  filled, `Panel`, `ModalDialog`, `ConfirmDialog` and `DialogFooter` the
-  frames. `FlowCanvas` is a canvas that moves, zooms and pinches, with its
+  `Dropdown`, `PickRow` and `SecretPicker` are the form's inputs, `ProgressTrack`
+  a fraction filled, `BranchFlowStrip` a worktree branch indicator,
+  `CommandPalette` a keyboard-driven command overlay, `Panel`, `ModalDialog`,
+  `ConfirmDialog` and `DialogFooter` the frames. `FlowCanvas` is a canvas that moves, zooms and pinches, with its
   `ZoomControl`. `Breakpoints.js` holds the widths the apps change their
   layout at (narrow under 700 px, wide from 1100, tight under 420) and the
   margins, control heights and indents at each; buttons, chips, captions
@@ -223,20 +224,39 @@ All are QML on Quickshell and share `apps/kit`:
   conversation as the default; the chat's panel sets it, the console does not.
   The kit never names an app. An app imports them with
   `import "kit/views"`.
-- `apps/kit/client`: `Http`, which makes each request to a socket through
-  `curl` or saves its answer into a file, posts a message with files through
-  `post-with-files` and saves and opens an attached file through
-  `open-attachment`, the scripts beside it, `AgentImages`, which keeps the
-  agents' images in Quickshell's cache, `EventStream`, which reads a
-  WebSocket through `curl` and gives its JSON events, `Registry`, which reads
-  the projects the server lists with each one's works, setup, conversations,
-  summaries, project-wide runs and requests and read marks, kept current from
-  their streams, for the pages that list projects and their state,
-  `Conversation`, one conversation of one project
-  as a window shows it (below), `JobsClient`, the project's scheduled jobs,
-  whose list a job or fire tick refreshes through a 250 ms settle timer (a
-  burst of ticks coalesces, and an in-flight read keeps one pending reload),
-  and `Requests.js`, the helpers
+- `apps/kit/client`: `Http`, which makes each request through `curl` to either
+  a local Unix socket or a remote HTTP/HTTPS endpoint (accepting a socket path,
+  an `http://`/`https://` URL string, or an endpoint object `{url, socket,
+  token}`, attaching `Authorization: Bearer <token>` from the explicit `token`
+  argument, endpoint object, or `OMUNCULUS_TOKEN` for HTTP/HTTPS targets),
+  saves answers into files, posts messages with files through `post-with-files`
+  on Unix sockets or direct `curl` on HTTP(S), and saves and opens attached
+  files through `open-attachment` or `curl`; `AgentImages`, which keeps the
+  agents' images in Quickshell's cache; `EventStream`, which reads a WebSocket
+  through `curl` on a Unix socket or an `http://`/`https://` endpoint (mapped
+  to `ws://`/`wss://` with `Authorization: Bearer` from `token` or
+  `OMUNCULUS_TOKEN`) and emits its JSON events; `Registry`, which reads the
+  local server's `/v1/projects` and configured peer servers from `GET /v1/nodes`
+  (`loadNodes()`), optionally discovers projects hosted on each peer node
+  (`discoverRemoteProjects`, tagging discovered entries with `nodeId` and
+  `nodeKind` and keeping local projects authoritative on id collisions), tracks
+  each project's works, setup, conversations, summaries, project-wide runs and
+  requests and read marks, and follows every project's stream (passing any
+  per-project `token`); `AnalyticsClient`, which queries `GET /v1/analytics`
+  (`refresh(endpoint, token)` with `days` and `projectFilter`) and
+  `GET /v1/projects/{id}/resources` (`fetchProjectResources(endpoint,
+  projectId, token)`) over Unix sockets or HTTP(S) and emits `updated` and
+  `resourcesUpdated`; `ConflictsClient`, which inspects worktree conflicts
+  (`inspect` -> `GET /works/{id}/conflicts`), applies resolutions or aborts
+  (`resolve` -> `POST /works/{id}/conflicts/resolve`), runs sequential batch
+  merges (`mergeBatch` -> `POST /works/merge-batch`), and starts OAuth 2.0
+  Device Authorization sessions (`startDeviceAuth` ->
+  `POST /auth/{provider}/device`), emitting `inspected`, `resolved`,
+  `batchMerged` and `deviceAuthStarted`; `Conversation`, one conversation of
+  one project as a window shows it (below); `JobsClient`, the project's
+  scheduled jobs, whose list a job or fire tick refreshes through a 250 ms
+  settle timer (a burst of ticks coalesces, and an in-flight read keeps one
+  pending reload); and `Requests.js`, the helpers
   that read a request's status and participants, the decisions it gathers
   from below and the option a reply chose, the request holding a question
   as it climbs and the works it climbed from, whether the harness opened it
@@ -276,14 +296,17 @@ snapshot and follows its WebSocket, `close()` leaves it with nothing of it, and
 `take(snapshot)` is where every snapshot arrives, from `refresh()` after each
 event or from a harness. It holds the works, runs, requests, inbox and prompts
 of the snapshot; the threads the events fold into (`thread(key)`, with
-`appended` and `edited` counting their changes); `progress`, `spend`, the
-drafts, folded cards and what is `sending`; and `send`, `note`, `reply`,
-`escalate`, `fold`, `copy`, `openAttachment` and `openArtifact`. `derive(works,
+`appended` and `edited` counting their changes); `progress`, `spend`,
+`activeRunId`, `streaming`, the drafts, folded cards and what is `sending`; and
+`send`, `stopRun(runId, cb)` (posting `POST /v1/projects/{id}/runs/{run_id}/stop`
+for `runId` or `activeRunId`), `note`, `reply`, `escalate`, `fold`, `copy`,
+`openAttachment` and `openArtifact`. `derive(works,
 runs, requests)` is the `Progress.build` of the conversation's state, for the
 conversation's own works or, in the chat's panel, a project's merged. What
 only an app does with it goes out as signals: `recorded(event)` (the console
 makes of each event a row of its log), `cleared()`, `replayed()`,
-`created(id)`, `openFailed(id)`, `summarized(id, summary)` and `acted()`. It refuses a message to a work that is not its own, and one before the project's setup is read. The first message of
+`created(id)`, `openFailed(id)`, `summarized(id, summary)`, `acted()`,
+`deviceAuthReceived(payload)` and `budgetWarningReceived(payload)`. It refuses a message to a work that is not its own, and one before the project's setup is read. The first message of
 a conversation not made yet makes it.
 
 The chat app's rules, which the sidebar, the thread and the tree share:

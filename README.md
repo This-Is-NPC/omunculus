@@ -140,9 +140,8 @@ everywhere; each screen's own are in [the screens](docs/screens.md):
 
 ## What is broken
 
-One defect is known; [what does not work](docs/what-does-not-work.md)
-says what to do meanwhile: the console does not show an agent's reply as
-it arrives.
+No defects are currently open; open defects are tracked on
+[what does not work](docs/what-does-not-work.md).
 
 Contributors start at [the design](docs/design.md).
 
