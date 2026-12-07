@@ -12,8 +12,8 @@ Singleton {
   readonly property string themePath: currentPath + "/theme"
   readonly property string colorsPath: themePath + "/colors.toml"
   readonly property var fallback: ({
-    background: "#121212", foreground: "#e5e2e1", accent: "#39ff14",
-    cyan: "#8fae9a", muted: "#494543", green: "#86d27a",
+    background: "#0e0e0d", foreground: "#ebe6df", accent: "#39ff14",
+    cyan: "#8fae9a", muted: "#504b47", green: "#86d27a",
     yellow: "#ffb347", red: "#ff5544", magenta: "#c4a7e7"
   })
   // The hint on screen, so that only one shows at a time.
@@ -33,6 +33,14 @@ Singleton {
   property color magenta: fallback.magenta
   readonly property color highlight: Qt.tint(background, Qt.alpha(foreground, mode === "light" ? 0.07 : 0.05))
   readonly property color line: Qt.alpha(foreground, 0.12)
+  // Derived Obsidian surface ladder and hairline rims computed from the active palette.
+  readonly property color canvas: background
+  readonly property color rail: Qt.tint(background, Qt.alpha(foreground, mode === "light" ? 0.03 : 0.025))
+  readonly property color surface: Qt.tint(background, Qt.alpha(foreground, mode === "light" ? 0.045 : 0.04))
+  readonly property color elevated: Qt.tint(background, Qt.alpha(foreground, mode === "light" ? 0.08 : 0.07))
+  readonly property color active: Qt.tint(background, Qt.alpha(foreground, mode === "light" ? 0.12 : 0.10))
+  readonly property color rim: Qt.alpha(foreground, mode === "light" ? 0.12 : 0.10)
+  readonly property color rimStrong: Qt.alpha(foreground, mode === "light" ? 0.24 : 0.22)
   readonly property color dim: readable(palette.muted || foreground, background, foreground)
   // Dimmer than `dim`, for marks beside a text that names the same thing, as
   // a tab's digit: 3:1 on the background.
@@ -69,6 +77,14 @@ Singleton {
     readonly property int cell: 12
   }
 
+  // Corner radii for panels, cards, controls and inline tags.
+  readonly property QtObject radius: QtObject {
+    readonly property int panel: 6
+    readonly property int card: 6
+    readonly property int ctrl: 4
+    readonly property int tag: 3
+  }
+
   readonly property QtObject size: QtObject {
     // A header strip.
     readonly property int strip: 40
@@ -91,6 +107,23 @@ Singleton {
     // The column a thread's system row (a step, a sub-work, a live line)
     // keeps for its icon; its words start after it.
     readonly property int mark: 18
+    // Structural chrome, cards, overlays, indicators and avatars.
+    readonly property int topbar: 52
+    readonly property int headerCard: 60
+    readonly property int masterCard: 64
+    readonly property int composer: 52
+    readonly property int mobileBar: 54
+    readonly property int dock: 78
+    readonly property int rail: 60
+    readonly property int cardMin: 88
+    readonly property int cardTall: 140
+    readonly property int modalWidth: 560
+    readonly property int paletteWidth: 640
+    readonly property int paletteHeight: 480
+    readonly property int dot: 8
+    readonly property int progress: 6
+    readonly property int avatarSm: 24
+    readonly property int avatarMd: 32
   }
 
   // Each text role: its pixel size and letter spacing, and what else it needs.
