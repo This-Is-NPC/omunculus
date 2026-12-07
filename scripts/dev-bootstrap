@@ -14,8 +14,12 @@ fi
 while IFS= read -r config; do
   dir=$(dirname "$config")
   root=$(sed -n 's/^root = "\(.*\)"$/\1/p' "$config" | head -n 1)
-  workspace="$dir/${root:-.}"
-  mkdir -p "$workspace"
+  if [[ $root == "~" || $root == "~/"* || $root == /* ]]; then
+    workspace="${root/#\~/$HOME}"
+  else
+    workspace="$dir/${root:-.}"
+    mkdir -p "$workspace"
+  fi
   while IFS= read -r pack; do
     cp -rn "$dir/$pack/workspace/." "$workspace/" 2>/dev/null || true
   done < <(awk '/^\[\[packs\]\]/ { p = 1; next } /^\[/ { p = 0 } p && /^path = "/ { gsub(/^path = "|"$/, ""); print }' "$config")
