@@ -6,7 +6,7 @@ a run opens, the model calls tools inside a Bubblewrap sandbox until it
 ends, every step is recorded as an event, and the store applies what those
 tools emit — works handed down to other agents, questions to you, grants.
 It runs from the command line, or behind an optional HTTP server that the
-console, the chat, the mailbox and the studio apps open on.
+chat app opens on.
 
 There are no pictures of it working yet; [the screens](docs/screens.md#pictures)
 say why and walk every screen in words.
@@ -24,8 +24,8 @@ You get:
 
 - the `omunculus` package: the server, the command line, the builtin tools,
   and the `system` and `central` packs, with a systemd user service;
-- the `omunculus-apps` package: the console, the chat, the mailbox and the studio,
-  with a launcher each (`APPS=0` skips it);
+- the `omunculus-apps` package: the chat app, with its launcher
+  (`APPS=0` skips it);
 - no domain packs: you [import](docs/how-to-import-a-pack.md) the ones you
   want.
 
@@ -115,22 +115,20 @@ runs, requests and usage in one call.
 The command line is `omunculus <command> [--key value]`; every command is
 in [the command line](docs/cli.md).
 
-The console, the window on the server's projects, takes these keys
-everywhere; each screen's own are in [the screens](docs/screens.md):
+The chat, the window on the server's projects, takes these keys
+everywhere; the rest are in [the chat](docs/chat.md#keys):
 
 | Keys | What they do |
 | --- | --- |
-| 1 · 2 · … | the page of that number |
-| Ctrl+Tab · Ctrl+Shift+Tab | the next or the previous page |
-| Ctrl+P | the projects |
-| Esc | let go of what the page holds, then back |
-| ? · F1 | every key, by where it works |
+| Ctrl+K | open the Command Palette |
+| Ctrl+B | fold or unfold the sidebar (not on a phone) |
+| / | search the projects |
 
 ## What it does not do
 
 - It hosts no model: it calls a provider's API, a program or an Elixir
   module ([the compatible providers](docs/config.md#compatible-providers)).
-- The server has no chat page of its own; the apps and other clients are
+- The server has no chat page of its own; the chat app and other clients are
   its interface.
 - It does not protect you from your own tools and hooks: it guarantees the
   workflow sequence, the ceiling per stage and the store rules.

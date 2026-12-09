@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Fails when a list of the apps lays rows over one another: the mailbox's
-# thread list and the chat's project sidebar. Runs a render loop of each at
-# 390 px under quickshell, headless: rows arrive, change height, move and
-# leave, and each settled row must clear the one above it and the section
-# titles (scripts/check-list-layout.qml, scripts/check-sidebar-layout.qml).
-# The chat's loop then picks a project from a synthetic snapshot and events, opens each tab
+# Fails when the chat's project sidebar lays rows over one another. Runs a
+# render loop of it at 390 px under quickshell, headless: rows arrive, change
+# height, move and leave, and each settled row must clear the one above it and
+# the section titles (scripts/check-sidebar-layout.qml).
+# The loop then picks a project from a synthetic snapshot and events, opens each tab
 # of the panel and repeats on a phone, so the files loaded then are loaded, and
 # fails on any QML error in its log (scripts/qml-errors).
 set -euo pipefail
@@ -15,10 +14,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 command -v quickshell >/dev/null || { echo "check-list-layout: quickshell is not installed" >&2; exit 1; }
 
-# Renders the list of `app` with `harness` in place of its shell; with `strict`,
-# a QML error in the log fails it.
+# Renders the list of `app` with `harness` in place of its shell; a QML error
+# in the log fails it.
 check() {
-  local app=$1 harness=$2 strict=${3:-} dir=$tmp/$1
+  local app=$1 harness=$2 dir=$tmp/$1
   mkdir -p "$dir/app" "$dir/run"
   chmod 700 "$dir/run"
   for file in "$root"/apps/"$app"/*.qml; do
@@ -36,7 +35,7 @@ check() {
 
   local result rows faults errors
   errors=$(sed 's/\x1b\[[0-9;]*m//g' "$dir/log" | grep -E "$(<"$root/scripts/qml-errors")" || true)
-  if [ -n "$strict" ] && [ -n "$errors" ]; then
+  if [ -n "$errors" ]; then
     echo "check-list-layout: $app: QML errors" >&2
     sed "s#file://$dir/app/#apps/$app/#; s#file://$root/##; s/^/  /" <<<"$errors" >&2
     return 1
@@ -57,7 +56,5 @@ check() {
 }
 
 status=0
-# Not strict: the mailbox harness already logs "Unable to assign [undefined] to bool" (ThreadRow.qml:15).
-check mailbox check-list-layout.qml || status=1
-check chat check-sidebar-layout.qml strict || status=1
+check chat check-sidebar-layout.qml || status=1
 exit $status

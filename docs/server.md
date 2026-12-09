@@ -163,11 +163,11 @@ A job with `delivery = "owner_inbox"` turns what the runs of each fire said last
 message of its thread: `{"id","job_id","sender":{"kind":"job","name"},"at","text","conversation_id","run_ids","unread"}`.
 `GET /jobs/{job}/messages` lists a job's thread; `GET /job-messages` lists, newest
 first, the messages of every job that delivers to you as its owner, which is a
-mailbox's Inbox. `conversation_id` and `run_ids` are the conversation the fire
+client's Inbox. `conversation_id` and `run_ids` are the conversation the fire
 opened: answering a message is an ordinary message there, to the agent, and never
-changes the job. A conversation a fire opened is the conversation's `job`: mailboxes keep it out of the ordinary threads. `unread` is true after the job's `read_at`; `POST
+changes the job. A conversation a fire opened is the conversation's `job`: clients keep it out of the ordinary threads. `unread` is true after the job's `read_at`; `POST
 /jobs/{job}/actions/read` marks the thread read. A job's thread needs the same
-`job.read` as the job. The Console links a message to `GET /jobs/{job}/history`.
+`job.read` as the job. A client may link a message to `GET /jobs/{job}/history`.
 
 ## Artifacts
 

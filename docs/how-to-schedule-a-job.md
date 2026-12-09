@@ -2,8 +2,8 @@
 
 **The question:** how do I have an agent, a workflow or a tool run on a schedule?
 
-This page stands alone for the command line. The Console and the mailbox
-reach the same jobs through [the server](server.md#jobs).
+This page stands alone for the command line. The chat app
+reaches the same jobs through [the server](server.md#jobs).
 
 ## Before you start
 

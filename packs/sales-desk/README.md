@@ -164,8 +164,7 @@ as it is, and a result that only records what the client did leaves nothing
 to tell. The project manager's works for the teams carry the client's
 content word for word from the proposal, and the seller lists as pending,
 never asks again for, what the client said they do not have. Any text a model writes, beside a call or
-with none, is its own note, which the mailbox does
-not show ([the mailbox](../../docs/mailbox.md)). A client who answers a decision
+with none, is its own note. A client who answers a decision
 without making it, saying they will think the price over, has answered for
 now: the front desk passes their words down in text, the seller records them
 and breaks its work, and the project manager calls `wait_client`, which the sale stage refuses until the seller has broken its work; their next

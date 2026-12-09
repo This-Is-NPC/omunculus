@@ -957,7 +957,7 @@ Singleton {
   function closePanel() { panelTab = "" }
 
   // Whether the thread shows the requests the project's agents make to each
-  // other; off by default, as in the console's history.
+  // other; off by default.
   property bool showExchanges: false
   // Whether the project's settings dialog is open.
   property bool settingsOpen: false

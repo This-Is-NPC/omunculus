@@ -4,7 +4,7 @@
 can reach it?
 
 This page is enough on its own to serve one project on its local socket
-and open the console on it. Web users on a TCP listener, with tokens, are
+and open the chat on it. Web users on a TCP listener, with tokens, are
 in [the server](server.md#tcp-listener).
 
 ## Before you start
@@ -83,18 +83,16 @@ in [the server](server.md#tcp-listener).
    {"items":[{"id":"7005136b5446fd6c0dce25c45b9a50e5","created_at":"2026-10-13T17:14:55.565875Z","created_issuer":"local","created_subject":"1000"}]}
    ```
 
-6. Open an app on it. `--project` may be left out while the registry holds
-   one project. On a registry of several, the console and the chat open
-   without it, at their projects; the mailbox and the studio do not.
+6. Open the chat on it. `--project` may be left out while the registry holds
+   one project. On a registry of several, the chat opens without it, at its
+   projects.
 
    ```console
-   $ <checkout>/apps/kit/run console --config server.toml
+   $ <checkout>/apps/kit/run chat --config server.toml
    ```
 
-   The console's window opens; [the screens](screens.md) walk it. The
-   chat, the mailbox and the studio open the same way, with `chat`,
-   `mailbox` or `studio` in place of `console`. This step was not run for this page: it opens a
-   window on the desktop.
+   The chat's window opens; [the screens](screens.md) walk it. This step was
+   not run for this page: it opens a window on the desktop.
 
 7. Stop the server with SIGTERM (`kill <pid>`, `<pid>` the placeholder of
    its process id); it stops its projects and removes the socket.
@@ -111,8 +109,8 @@ in [the server](server.md#tcp-listener).
 - An app opened while no server holds the project:
 
   ```console
-  $ <checkout>/apps/kit/run console --config server.toml
-  console: no socket at /tmp/omu-howto/served/.omunculus/store.sqlite3.omunculus.sock; start `omunculus serve` first
+  $ <checkout>/apps/kit/run chat --config server.toml
+  chat: no socket at /tmp/omu-howto/served/.omunculus/store.sqlite3.omunculus.sock; start `omunculus serve` first
   ```
 
 - The socket's path must fit in 107 bytes, or the server does not start;
@@ -125,5 +123,5 @@ in [the server](server.md#tcp-listener).
 - [The server](server.md): the `/v1` contract, the event stream and the
   TCP listener.
 - [Clients](clients.md): what a client may rely on.
-- [The screens](screens.md): the console, the chat, the mailbox and the studio.
+- [The screens](screens.md): the chat.
 - [How to talk to a project from the chat app](how-to-talk-to-a-project-from-the-chat.md).
