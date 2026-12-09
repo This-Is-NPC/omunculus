@@ -54,7 +54,8 @@ defmodule EquivalentExchange.Runner do
     Deadline
   }
 
-  alias Omunculus.CLI
+  alias Omunculus.{CLI, Cycle, Operations}
+  alias Omunculus.Server.Project, as: ServerProject
   alias Omunculus.Store.Query
 
   @eval Path.expand("..", __DIR__)
@@ -170,7 +171,8 @@ defmodule EquivalentExchange.Runner do
       for {task, configuration, n} <- plan do
         dir = execution_dir(folder, task.id, configuration, n)
 
-        case begun(dir) do
+        # A conversation of several persons is not picked up again: it starts over.
+        case if(task.clients == [], do: begun(dir), else: :none) do
           {:ok, store} ->
             {:ok, lock} = Omunculus.Store.Lock.acquire(store)
             Omunculus.Store.Lock.release(lock)
@@ -317,46 +319,68 @@ defmodule EquivalentExchange.Runner do
     instruction = task.instruction
     started = System.monotonic_time(:millisecond)
 
-    {status, played} =
-      Deadline.run(
-        timeout_s,
-        fn ->
-          played =
-            if resume?,
-              do: Person.restore(facts(project), task, &last_words/2),
-              else: %{
-                answers: [],
-                conversation: [{"person", instruction}],
-                follow_ups: (task.person && task.person["follow_ups"]) || []
-              }
+    {status, played, multi} =
+      if task.clients != [] do
+        multi =
+          converse_clients(
+            task,
+            config_path,
+            project,
+            groups,
+            entry_agent,
+            {timeout_s, elapsed, usd_cap},
+            &Person.reply/2
+          )
 
-          opening = if resume?, do: ["overview"], else: send_arguments(instruction, entry_agent)
+        {multi.status, multi.played, multi}
+      else
+        {status, played} =
+          Deadline.run(
+            timeout_s,
+            fn ->
+              played =
+                if resume?,
+                  do: Person.restore(facts(project), task, &last_words/2),
+                  else: %{
+                    answers: [],
+                    conversation: [{"person", instruction}],
+                    follow_ups: (task.person && task.person["follow_ups"]) || []
+                  }
 
-          with {:ok, _said} <- CLI.run(["--config", config_path | opening], project),
-               {:ok, played} <-
-                 play_person(config_path, project, task, groups, played) do
-            converse(
-              {config_path, project, groups, person},
-              played,
-              played.follow_ups
-            )
-          end
-        end,
-        elapsed,
-        fn -> over_cap?(usd_cap, project) end
-      )
+              opening =
+                if resume?, do: ["overview"], else: send_arguments(instruction, entry_agent)
+
+              with {:ok, _said} <- CLI.run(["--config", config_path | opening], project),
+                   {:ok, played} <-
+                     play_person(config_path, project, task, groups, played) do
+                converse(
+                  {config_path, project, groups, person},
+                  played,
+                  played.follow_ups
+                )
+              end
+            end,
+            elapsed,
+            fn -> over_cap?(usd_cap, project) end
+          )
+
+        {status, played, nil}
+      end
 
     answers = (played && played.answers) || []
     conversation = Enum.map((played && played.conversation) || [], &Tuple.to_list/1)
     duration = elapsed + System.monotonic_time(:millisecond) - started
-    facts = facts(project)
+    facts = if multi, do: multi.facts, else: facts(project)
 
     live = if task.deploy, do: leave_site(task, facts.events, dir)
     usage = usage(facts, project)
     requests = requests(facts, answers, project)
 
-    outcome = outcome(facts, status)
-    report = report(facts)
+    {:ok, config} = Omunculus.Config.load(config_path)
+    outcome = if multi, do: multi.outcome, else: outcome(facts, status)
+    report = if multi, do: multi.report, else: report(facts)
+    clients = multi && multi.clients
+    queueing = if multi, do: multi.queueing, else: queueing(facts, config, [status])
     {:ok, after_} = Omunculus.Changes.snapshot(truth, workspace, [])
     {:ok, changed} = Omunculus.Changes.files(truth, before, after_)
 
@@ -369,7 +393,10 @@ defmodule EquivalentExchange.Runner do
         live: live,
         requests: requests,
         duration_ms: duration,
-        usage: usage
+        usage: usage,
+        report: report,
+        clients: clients,
+        queueing: queueing
       })
 
     File.write!(
@@ -390,6 +417,8 @@ defmodule EquivalentExchange.Runner do
       expected_report: task.expect["report"],
       report: report,
       conversation: conversation,
+      clients: clients,
+      queueing: queueing,
       check: %{passed: passed, said: said, files: files, checks: checks},
       live: live,
       error: error(status),
@@ -505,7 +534,8 @@ defmodule EquivalentExchange.Runner do
     workspace = Path.join(project, "workspace")
     facts = facts(project)
     execution = path |> File.read!() |> Jason.decode!()
-    report = report(facts)
+    # What each client was told is kept as the run recorded it.
+    report = if execution["clients"], do: execution["report"], else: report(facts)
     usage = usage(facts, project)
 
     {passed, said, files, checks} =
@@ -517,7 +547,10 @@ defmodule EquivalentExchange.Runner do
         live: execution["live"],
         requests: execution["requests"],
         duration_ms: execution["duration_ms"],
-        usage: usage
+        usage: usage,
+        report: report,
+        clients: execution["clients"],
+        queueing: execution["queueing"]
       })
 
     execution
@@ -646,6 +679,373 @@ defmodule EquivalentExchange.Runner do
   defp send_arguments(message, nil), do: ["send", message]
   defp send_arguments(message, agent), do: ["send", message, "--agent", agent]
 
+  # Several persons at once, each in a conversation of their own on the one
+  # project a server holds: their runs share its limits as clients' do, and
+  # each is answered as a participant of their conversation alone. `replier`
+  # plays a person's free words (`Person.reply/2`). Returns the status, what
+  # was played, the facts the store holds and, per client, how it ended, with
+  # the queueing the runs saw.
+  @doc false
+  def converse_clients(
+        task,
+        config_path,
+        project,
+        groups,
+        entry_agent,
+        {timeout_s, elapsed, usd_cap},
+        replier
+      ) do
+    :ok = Project.ensure_multi_client(config_path)
+    {:ok, config} = Omunculus.Config.load(config_path)
+    id = "eval-#{System.unique_integer([:positive])}"
+    admin = %{issuer: "eval", subject: "admin"}
+    {:ok, server} = ServerProject.start_link({id, config_path, nil})
+
+    try do
+      :ok = ServerProject.bootstrap_access(id, admin)
+      seats = Enum.map(task.clients, &seat(id, admin, &1))
+
+      person = %{
+        task: task,
+        groups: groups,
+        project: project,
+        entry_agent: entry_agent,
+        replier: replier
+      }
+
+      {status, finished} =
+        Deadline.run(
+          timeout_s,
+          fn ->
+            results =
+              seats
+              |> Enum.map(&Elixir.Task.async(fn -> converse_seat(id, person, &1) end))
+              |> Elixir.Task.await_many(:infinity)
+
+            {:ok, results}
+          end,
+          elapsed,
+          fn -> over_cap?(usd_cap, project) end
+        )
+
+      stop_server(server, status)
+
+      results =
+        finished ||
+          for seat <- seats,
+              do: %{
+                id: seat.client["id"],
+                conversation: seat.conversation,
+                status: status,
+                duration_ms: nil
+              }
+
+      facts = facts(project)
+      clients = summarize_clients(results, facts, config)
+      status = overall_status(status, results)
+
+      %{
+        status: status,
+        played: aggregate(task, results),
+        facts: facts,
+        clients: clients,
+        outcome: clients_outcome(task, status, clients),
+        report: clients_report(task, clients),
+        queueing: queueing(facts, config, Enum.map(results, & &1.status))
+      }
+    catch
+      kind, reason ->
+        kill_server(server)
+        :erlang.raise(kind, reason, __STACKTRACE__)
+    end
+  end
+
+  # The conversation a client opens, they a participant of it alone.
+  defp seat(id, admin, client) do
+    principal = %{issuer: "eval", subject: client["id"]}
+    {:ok, %{id: conversation}} = ServerProject.create_conversation(id, admin, nil)
+    :ok = ServerProject.put_member(id, admin, principal, "participant", conversation)
+    %{client: client, principal: principal, conversation: conversation}
+  end
+
+  # One command of the project's cycle as the client's own: it returns once
+  # every run it opened has finished, whatever the other clients' runs do.
+  defp seat_command(id, seat, name, args) do
+    actor = %{principal: seat.principal, conversation_id: seat.conversation}
+    Cycle.command(ServerProject.project(id), nil, &Operations.start(&1, name, args, actor))
+  end
+
+  defp send_message(message, nil), do: %{"message" => message}
+  defp send_message(message, agent), do: %{"message" => message, "agent" => agent}
+
+  defp converse_seat(id, person, seat) do
+    client = seat.client
+    started = System.monotonic_time(:millisecond)
+
+    played = %{
+      answers: [],
+      conversation: [{"person", client["instruction"]}],
+      follow_ups: client["follow_ups"] || []
+    }
+
+    status =
+      with {:ok, _said} <-
+             seat_command(
+               id,
+               seat,
+               "send",
+               send_message(client["instruction"], person.entry_agent)
+             ),
+           {:ok, played} <- play_seat(id, person, seat, played) do
+        converse_seat(id, person, seat, played, played.follow_ups)
+      end
+
+    %{
+      id: client["id"],
+      conversation: seat.conversation,
+      status: status,
+      duration_ms: System.monotonic_time(:millisecond) - started
+    }
+  end
+
+  # What `converse/3` does for one client: answer what the agent asks, then
+  # send the next follow-up, until nothing is left.
+  defp converse_seat(id, person, seat, played, follow_ups) do
+    facts = conversation_facts(facts(person.project), seat.conversation)
+    said = last_words(facts, facts.events)
+
+    new? =
+      String.trim(said) != "" and
+        said not in for({"agent", earlier} <- played.conversation, do: earlier)
+
+    conversation =
+      if new?, do: played.conversation ++ [{"agent", said}], else: played.conversation
+
+    reply =
+      if new?,
+        do: person.replier.(seat.client["facts"], conversation),
+        else: {:ok, :nothing}
+
+    message =
+      case {reply, follow_ups} do
+        {{:ok, :nothing}, []} -> :done
+        {{:ok, :nothing}, [next | rest]} -> {:ok, next, rest}
+        {{:ok, text}, _follow_ups} -> {:ok, text, follow_ups}
+        {{:error, _reason} = error, _follow_ups} -> error
+      end
+
+    with {:ok, text, follow_ups} <- message,
+         {:ok, _said} <- seat_command(id, seat, "send", send_message(text, person.entry_agent)),
+         {:ok, played} <-
+           play_seat(id, person, seat, %{
+             played
+             | conversation: conversation ++ [{"person", text}]
+           }) do
+      converse_seat(id, person, seat, played, follow_ups)
+    else
+      :done -> {:ok, %{played | conversation: conversation}}
+      error -> error
+    end
+  end
+
+  # The requests of the client's conversation waiting on them, answered.
+  defp play_seat(id, person, seat, played) do
+    person.project
+    |> waiting_on_person(seat.conversation)
+    |> Enum.reduce_while({:ok, played, 0}, fn request, {:ok, played, count} ->
+      conversation = played.conversation ++ [{"agent", request.reason}]
+      reply = fn _question -> person.replier.(seat.client["facts"], conversation) end
+
+      with {:ok, answer} <-
+             Requests.answer(person.task, person.groups, request, person.project, reply) do
+        if is_nil(answer) do
+          {:cont, {:ok, played, count}}
+        else
+          case seat_command(id, seat, "reply", Requests.reply_arguments(request.id, answer)) do
+            {:ok, _said} ->
+              {:cont,
+               {:ok,
+                %{
+                  played
+                  | answers: played.answers ++ Requests.answers(request, answer),
+                    conversation: conversation ++ [{"person", answer["body"]}]
+                }, count + 1}}
+
+            {:error, _reason} = error ->
+              {:halt, error}
+          end
+        end
+      else
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, played, 0} -> {:ok, played}
+      {:ok, played, _count} -> play_seat(id, person, seat, played)
+      error -> error
+    end
+  end
+
+  # The server stops once the conversations end; one that was cut short is
+  # killed, as the runs of a stopped command are, with what they hold.
+  defp stop_server(server, {:ok, _played}), do: GenServer.stop(server, :normal, 60_000)
+  defp stop_server(server, _cut_short), do: kill_server(server)
+
+  defp kill_server(server) do
+    Process.unlink(server)
+    monitor = Process.monitor(server)
+    Process.exit(server, :kill)
+
+    receive do
+      {:DOWN, ^monitor, :process, ^server, _reason} -> :ok
+    after
+      10_000 -> :ok
+    end
+  end
+
+  defp overall_status({:ok, _results}, results) do
+    case Enum.find(results, &match?({:error, _reason}, &1.status)) do
+      nil -> {:ok, results}
+      failed -> failed.status
+    end
+  end
+
+  defp overall_status(cut_short, _results), do: cut_short
+
+  # What one conversation of a project several persons share left in the store.
+  defp conversation_facts(facts, conversation) do
+    runs = Enum.filter(facts.runs, &(&1.conversation_id == conversation))
+    works = Enum.filter(facts.works, &(&1.conversation_id == conversation))
+    run_ids = MapSet.new(runs, & &1.id)
+    work_ids = MapSet.new(works, & &1.id)
+
+    %{
+      events:
+        Enum.filter(
+          facts.events,
+          &(&1.conversation_id == conversation or &1.run_id in run_ids or &1.work_id in work_ids)
+        ),
+      runs: runs,
+      works: works,
+      requests:
+        Enum.filter(
+          facts.requests,
+          &(Map.get(&1, :run_id) in run_ids or Map.get(&1, :work_id) in work_ids)
+        )
+    }
+  end
+
+  defp summarize_clients(results, facts, config) do
+    Map.new(results, fn result ->
+      conversation = conversation_facts(facts, result.conversation)
+
+      played =
+        case result.status do
+          {:ok, played} -> played
+          _cut_short -> nil
+        end
+
+      {result.id,
+       %{
+         conversation_id: result.conversation,
+         folder: Path.join(config.conversations, result.conversation),
+         outcome: outcome(conversation, result.status),
+         report: report(conversation),
+         conversation: Enum.map((played && played.conversation) || [], &Tuple.to_list/1),
+         works: roots(conversation),
+         duration_ms: result.duration_ms,
+         error: error(result.status)
+       }}
+    end)
+  end
+
+  # Every client's words and answers, each line led by who they are.
+  defp aggregate(task, results) do
+    played =
+      for client <- task.clients,
+          %{id: id, status: {:ok, played}} <- results,
+          id == client["id"],
+          do: {id, played}
+
+    %{
+      answers: Enum.flat_map(played, fn {_id, played} -> played.answers end),
+      conversation:
+        for(
+          {id, played} <- played,
+          {who, text} <- played.conversation,
+          do: {who, "[#{id}] #{text}"}
+        )
+    }
+  end
+
+  defp clients_outcome(_task, {:error, :timeout}, _clients), do: "timeout"
+  defp clients_outcome(_task, {:error, :budget}, _clients), do: "budget"
+
+  defp clients_outcome(task, _status, clients) do
+    outcomes = for client <- task.clients, do: clients[client["id"]].outcome
+
+    if Enum.all?(outcomes, &(&1 == "done")),
+      do: "done",
+      else: Enum.find(outcomes, &(&1 != "done"))
+  end
+
+  defp clients_report(task, clients),
+    do: Enum.map_join(task.clients, "\n\n", &"[#{&1["id"]}]\n#{clients[&1["id"]].report}")
+
+  @doc """
+  What the runs of an execution waited for their slots: the limits it ran
+  under, the most runs held at once (as each run recorded on opening and as
+  their times overlap), the runs that waited and for how long, and the
+  clients refused for a full queue or a wait past its timeout.
+  """
+  @spec queueing(map, Omunculus.Config.t(), [term]) :: map
+  def queueing(facts, config, statuses) do
+    queues = for %{type: "start-run", body: %{"queue" => queue}} <- facts.events, do: queue
+    waited = Enum.map(queues, & &1["wait_ms"])
+
+    %{
+      max_concurrent_configured: config.execution.max_concurrent,
+      max_queue_configured: config.execution.max_queue,
+      queue_timeout_ms_configured: config.execution.queue_timeout_ms,
+      max_running: queues |> Enum.map(& &1["running"]) |> Enum.max(fn -> 0 end),
+      max_concurrent_observed: overlap(facts.runs),
+      queued_runs: Enum.count(queues, &(&1["wait_ms"] > 0 or &1["depth"] > 0)),
+      max_queue_depth: queues |> Enum.map(& &1["depth"]) |> Enum.max(fn -> 0 end),
+      max_queue_wait_ms: Enum.max(waited, fn -> 0 end),
+      total_queue_wait_ms: Enum.sum(waited),
+      queue_errors: Enum.count(statuses, &queue_error?/1)
+    }
+  end
+
+  defp queue_error?({:error, reason}), do: inspect(reason) =~ ~r/queue_(full|timeout)/
+  defp queue_error?(_status), do: false
+
+  # The most runs open at the same time, by when each began and finished; a run
+  # that ends as another begins does not overlap it.
+  defp overlap(runs) do
+    runs
+    |> Enum.flat_map(fn run ->
+      case time(run.started_at) do
+        nil -> []
+        from -> [{from, 1}] ++ if(to = time(run.finished_at), do: [{to, -1}], else: [])
+      end
+    end)
+    |> Enum.sort()
+    |> Enum.reduce({0, 0}, fn {_at, delta}, {now, most} ->
+      {now + delta, max(most, now + delta)}
+    end)
+    |> elem(1)
+  end
+
+  defp time(nil), do: nil
+
+  defp time(text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, at, _offset} -> DateTime.to_unix(at, :microsecond)
+      {:error, _reason} -> nil
+    end
+  end
+
   # The task's check on what the execution left: its workspace, its works,
   # what was said and, for a task that publishes, the published copy. A
   # long-horizon case has the checks of `Suite` over what the deployed site
@@ -656,7 +1056,9 @@ defmodule EquivalentExchange.Runner do
     {passed, said, files} =
       Task.check(task, workspace, %{
         outcome: execution.outcome,
-        report: report(facts),
+        report: execution.report,
+        clients: execution.clients,
+        queueing: execution.queueing,
         configuration: execution.configuration,
         works: roots(facts),
         team: team(facts),
@@ -770,12 +1172,21 @@ defmodule EquivalentExchange.Runner do
         do: %{id: work.id, title: work.title, goal: work.goal, state: work.state}
   end
 
-  defp waiting_on_person(project) do
+  defp waiting_on_person(project, conversation \\ nil) do
     with_store(project, fn conn ->
       {:ok, rows} =
         Query.all(
           conn,
-          "SELECT id, options FROM requests WHERE status = 'pending' AND json_extract(arbiter, '$.kind') = 'human' ORDER BY created_at"
+          """
+          SELECT requests.id, requests.options FROM requests
+          LEFT JOIN events opening ON opening.id = requests.event_id
+          LEFT JOIN works ON works.id = requests.work_id
+          LEFT JOIN runs ON runs.id = requests.run_id
+          WHERE requests.status = 'pending' AND json_extract(requests.arbiter, '$.kind') = 'human'
+            AND (? IS NULL OR COALESCE(opening.conversation_id, works.conversation_id, runs.conversation_id) = ?)
+          ORDER BY requests.created_at
+          """,
+          [conversation, conversation]
         )
 
       request_views(conn, rows)

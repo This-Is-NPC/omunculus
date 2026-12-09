@@ -1,0 +1,1 @@
+Two clients write to the same project at once, each in a conversation of their own: a bakery in Campinas and a bicycle shop in Curitiba, each asking for a brief of their business and a one-page website, as brief.md and index.html at the project's root. Each is given their own folder as that root.

@@ -38,6 +38,7 @@ defmodule EquivalentExchange.Task do
     :judge,
     :uses,
     :person,
+    :clients,
     :deploy,
     :suite
   ]
@@ -78,6 +79,7 @@ defmodule EquivalentExchange.Task do
       judge: Map.get(data, "judge", []),
       uses: Map.get(data, "uses", []),
       person: Map.get(data, "person"),
+      clients: Map.get(data, "clients", []),
       deploy: Map.get(data, "deploy", false),
       suite: Map.get(data, "suite")
     }
@@ -120,6 +122,15 @@ defmodule EquivalentExchange.Task do
     end
   end
 
+  defp client?(%{} = client) do
+    Map.keys(client) -- ~w(id instruction facts follow_ups) == [] and
+      Enum.all?(~w(id instruction facts), &(is_binary(client[&1]) and client[&1] != "")) and
+      is_list(Map.get(client, "follow_ups", [])) and
+      Enum.all?(Map.get(client, "follow_ups", []), &is_binary/1)
+  end
+
+  defp client?(_other), do: false
+
   defp validate!(task) do
     outcomes = [
       Map.fetch!(task.expect, "outcome")
@@ -147,6 +158,20 @@ defmodule EquivalentExchange.Task do
              (is_binary(task.person["facts"]) and
                 Map.keys(task.person) -- ~w(facts follow_ups) == []),
            do: raise("#{task.id}: [person] has facts and, optionally, follow_ups")
+
+    unless is_list(task.clients) and Enum.all?(task.clients, &client?/1),
+      do:
+        raise(
+          "#{task.id}: each [[clients]] has an id, an instruction, facts and, optionally, follow_ups"
+        )
+
+    unless task.clients == [] or is_nil(task.person),
+      do: raise("#{task.id}: [[clients]] and [person] are exclusive")
+
+    ids = Enum.map(task.clients, & &1["id"])
+
+    unless ids == Enum.uniq(ids),
+      do: raise("#{task.id}: the [[clients]] ids are not unique")
 
     unless is_nil(task.suite) or (task.deploy and not is_nil(task.person)),
       do: raise("#{task.id}: a [suite] needs deploy and [person]")

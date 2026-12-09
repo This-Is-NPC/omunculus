@@ -1,0 +1,17 @@
+# The standard team (priv/packs/standard) serving two clients at once: each
+# opens a conversation of their own on the one project, in a folder of their
+# own, and their runs share the slots below. The runner adds the roles that
+# keep a client to their conversation (EquivalentExchange.Project).
+[eval]
+packs = [{ path = "../priv/packs/standard" }]
+
+[policy]
+default_agent = "concierge"
+
+[project]
+conversations = "clients"
+
+[execution]
+max_concurrent = 2
+max_queue = 32
+queue_timeout_ms = 60000

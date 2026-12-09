@@ -78,7 +78,7 @@ defmodule EquivalentExchange.Project do
         end)
         |> then(&if(code_mode, do: put_in(&1, ["models", model, "code_mode"], true), else: &1))
         |> drop_orphan_workflows()
-        |> Map.put("project", %{"root" => "workspace"})
+        |> Map.update("project", %{"root" => "workspace"}, &Map.put(&1, "root", "workspace"))
         |> Map.put("skills", %{"paths" => [Path.join(@eval, "skills")]})
         |> Map.put("mcp", %{"servers" => [tickets()]})
 
@@ -98,6 +98,49 @@ defmodule EquivalentExchange.Project do
     else
       %{"ok" => false, "output" => reason} -> {:error, {:preset, reason}}
       {:error, _reason} = error -> error
+    end
+  end
+
+  # What a project serving several clients needs: a conversation folder per
+  # client and the roles that keep each client in their own conversation.
+  @access %{
+    "creator_role" => "participant",
+    "bootstrap_role" => "admin",
+    "roles" => %{
+      "admin" => %{
+        "scope" => "project",
+        "capabilities" =>
+          ~w(project.manage_access project.manage_config conversation.create conversation.read conversation.send conversation.comment conversation.reply conversation.manage_access conversation.manage)
+      },
+      "participant" => %{
+        "scope" => "conversation",
+        "capabilities" =>
+          ~w(conversation.read conversation.send conversation.comment conversation.reply conversation.manage_access)
+      }
+    }
+  }
+
+  @doc """
+  Makes the project at `path` one that serves several clients: its `[access]`
+  roles and its `[project] conversations` folder, each left as the
+  configuration wrote them when it did.
+  """
+  @spec ensure_multi_client(String.t()) :: :ok | {:error, term}
+  def ensure_multi_client(path) do
+    data = Toml.decode_file!(path)
+
+    data =
+      data
+      |> Map.put_new("access", @access)
+      |> update_in(["project"], fn project ->
+        Map.put_new(project || %{}, "conversations", "clients")
+      end)
+
+    File.write!(path, ConfigToml.encode(data))
+
+    case Omunculus.Config.load(path) do
+      {:ok, _config} -> :ok
+      {:error, reason} -> {:error, {:multi_client, reason}}
     end
   end
 

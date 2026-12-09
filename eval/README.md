@@ -8,8 +8,10 @@ not be done — and what that cost. Each run shows where agent texts, tool
 descriptions, ceilings or the harness need work, and compares itself with the
 run `--against` names.
 
-Everything lives here; the core does not change. The runner uses omunculus as
-a library: the CLI to send and reply, the store to read what happened.
+Everything lives here but what a run waited for its slot, which the core
+records on the run's `start-run` event. The runner uses omunculus as a
+library: the CLI to send and reply, the store to read what happened, and, for
+several clients at once, the server's project.
 
 ## Layout
 
@@ -71,6 +73,7 @@ A configuration may run a team of `packs/` instead: the dream team
 | `dream-team` | the dream team of `packs/dream-team` alone, imported by the `pack` tool |
 | `sales-desk` | the sales desk, with the dream team beside the seller, at its depth |
 | `agency` | the sales desk, with the dream team and the design team beside the seller, at its depth |
+| `two-clients` | the standard team serving two clients at once, each in a conversation and a folder of their own, their runs sharing two slots |
 
 A configuration is a TOML merged into the Amestris preset: tables merge, a
 list replaces a list. `[eval] drop_agents` removes agents, and the
@@ -127,6 +130,12 @@ safe = true                        # or, in place of decision: the option a pers
 facts = "Your bakery is Doce Ana, in Campinas."
 follow_ups = ["Make the header pink."]   # sent in order once the agent asks nothing more
 
+[[clients]]                        # instead of [person]: several persons at once, each in a conversation of their own
+id = "bakery"                      # unique among the clients
+instruction = "Please write brief.md at the project's root."   # what they open with
+facts = "Your bakery is Doce Ana, in Campinas."
+follow_ups = ["Make the header pink."]   # as a [person]'s
+
 [[judge]]                          # what the decider rates of the files left, 1 to 5
 id = "faithful"
 question = "How well is README.pt-BR.md a faithful translation of README.md?"
@@ -156,6 +165,25 @@ copy saves an extensionless page URL as `<path>/index.html` and keeps an
 explicit filename as it is. A run with such a task refuses to start while
 the environment is down.
 
+A task with `[[clients]]` plays its persons at once on the one project a
+server holds (`Omunculus.Server.Project`), the runner a local administrator who
+gives each client a conversation of their own and makes them its only
+participant. Each opens with their `instruction`, is answered with their own
+`facts` and sends their `follow_ups` as a `[person]` does, one command of the
+project's cycle at a time that returns once the runs it opened have finished,
+so the clients' runs interleave and share the limits of `[execution]`
+(`max_concurrent`, `max_queue`, `queue_timeout_ms`). The configuration sets
+`[project] conversations`, the folder each conversation works in; the runner
+adds the access roles when the configuration has none. A task of several
+clients is not resumed: it starts over. The execution records, for each client,
+how their conversation ended, their last words and their folder (`clients`),
+and what the runs waited (`queueing`): the limits it ran under, the most runs
+held at once as each run recorded it on opening (`max_running`) and as their
+times overlap (`max_concurrent_observed`), the runs that waited and for how
+long, and the clients refused for a full queue or a wait past its timeout
+(`queue_errors`). The outcome of the execution is `done` when every client's
+is, and its last words are each client's, led by their id.
+
 A request for a path or directory inside the workspace asks to write there,
 so the person answers it, and the score counts it, as `sandbox.write`.
 
@@ -174,7 +202,9 @@ words to the person (`report`); for a conversation, the root works (`works`),
 what was said (`conversation`) and whether the first message became a work at
 once (`first_run_made_work`), the data of the proposals the sales desk wrote
 (`proposals`), and for a task that publishes, the published
-copy (`published`). Checks are Python and run with
+copy (`published`); for a task of several clients, each client's outcome,
+last words and folder under the workspace (`clients`) and the `queueing`.
+Checks are Python and run with
 `tasks/_lib` on their `PYTHONPATH`: `from check import *` is all they import,
 wherever the task lives.
 
@@ -538,7 +568,8 @@ results/<time>-<label>/
                      execution, CPU and peak memory
   executions/<task>/<configuration>/<n>/
     execution.json   outcome, last words, what was said in a conversation,
-                     check, requests, grants, runs,
+                     each client's end and folder and the queueing of a task
+                     of several clients, check, requests, grants, runs,
                      tool calls with the files each changed, usage, time,
                      groups, score
     events.jsonl     every event of the conversation
