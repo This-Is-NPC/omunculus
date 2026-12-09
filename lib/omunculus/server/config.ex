@@ -108,6 +108,88 @@ defmodule Omunculus.Server.Config do
     end
   end
 
+  @doc """
+  Registers or updates a `[[nodes]]` entry in the registry file at `path`.
+  Preserves existing `token` or `token_env` when an update omits both.
+  """
+  @spec put_node(String.t(), map) :: {:ok, node_entry()} | {:error, term}
+  def put_node(path, attrs) when is_map(attrs) do
+    dir = Path.dirname(Path.expand(path))
+
+    with {:ok, data} <- Toml.decode_file(path),
+         id when is_binary(id) and id != "" <- attrs["id"],
+         list when is_list(list) <- Map.get(data, "nodes", []) do
+      existing = Enum.find(list, &(Map.get(&1, "id") == id))
+      entry = build_node_entry(attrs, existing)
+
+      with {:ok, parsed} <- parse_node(entry, dir) do
+        updated =
+          if existing do
+            Enum.map(list, fn item -> if Map.get(item, "id") == id, do: entry, else: item end)
+          else
+            list ++ [entry]
+          end
+
+        with :ok <- Omunculus.Config.replace(path, Map.put(data, "nodes", updated)) do
+          {:ok, parsed}
+        end
+      end
+    else
+      nil -> {:error, {:server, :invalid_node, nil}}
+      "" -> {:error, {:server, :invalid_node, ""}}
+      list when not is_list(list) -> {:error, {:server, :invalid_nodes}}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc """
+  Removes the `[[nodes]]` entry with `id` from the registry file at `path`.
+  """
+  @spec remove_node(String.t(), String.t()) :: :ok | {:error, term}
+  def remove_node(path, id) when is_binary(id) and id != "" do
+    with {:ok, data} <- Toml.decode_file(path),
+         list when is_list(list) <- Map.get(data, "nodes", []) do
+      case Enum.split_with(list, &(Map.get(&1, "id") == id)) do
+        {[], _rest} ->
+          {:error, {:server, :unknown_node, id}}
+
+        {_removed, rest} ->
+          updated =
+            if rest == [],
+              do: Map.delete(data, "nodes"),
+              else: Map.put(data, "nodes", rest)
+
+          Omunculus.Config.replace(path, updated)
+      end
+    else
+      list when not is_list(list) -> {:error, {:server, :invalid_nodes}}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp build_node_entry(attrs, existing) do
+    entry =
+      attrs
+      |> Map.take(~w(id url socket token_env token))
+      |> Enum.reduce(%{}, fn
+        {key, val}, acc when is_binary(val) ->
+          trimmed = String.trim(val)
+          if trimmed == "", do: acc, else: Map.put(acc, key, trimmed)
+
+        _other, acc ->
+          acc
+      end)
+
+    has_auth? = Map.has_key?(entry, "token") or Map.has_key?(entry, "token_env")
+
+    if not has_auth? and is_map(existing) do
+      preserved = Map.take(existing, ~w(token token_env))
+      Map.merge(preserved, entry)
+    else
+      entry
+    end
+  end
+
   defp projects(data, dir) when is_map(data) and map_size(data) > 0 do
     Enum.reduce_while(data, {:ok, %{}}, fn {id, project}, {:ok, acc} ->
       with true <- is_binary(id) and id != "",

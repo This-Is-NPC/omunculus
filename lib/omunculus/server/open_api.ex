@@ -24,6 +24,24 @@ defmodule Omunculus.Server.OpenAPI do
       response: "RegisteredProject",
       request: "RegisterProject"
     },
+    list_project_presets: %{
+      summary: "List bundled project presets available on a local socket",
+      status: 200,
+      response: "ProjectPresets"
+    },
+    list_github_repos: %{
+      summary:
+        "Optionally list GitHub repositories from an authenticated host gh CLI on a local socket",
+      status: 200,
+      response: "GitHubRepos"
+    },
+    create_project: %{
+      summary:
+        "Scaffold or clone a project into a folder, bootstrap access, and register it live on a local socket",
+      status: 201,
+      response: "CreatedProject",
+      request: "CreateProject"
+    },
     bootstrap_access: %{
       summary: "Seed the first administrator of the local socket's project",
       status: 200,
@@ -336,6 +354,17 @@ defmodule Omunculus.Server.OpenAPI do
       status: 200,
       response: "Nodes"
     },
+    register_node: %{
+      summary: "Register or update a node in the server registry, on a local socket",
+      status: 201,
+      response: "Node",
+      request: "RegisterNode"
+    },
+    delete_node: %{
+      summary: "Remove a node from the server registry, on a local socket",
+      status: 200,
+      response: "DeletedNode"
+    },
     get_analytics: %{
       summary: "Aggregate cross-project usage, activity, and resource analytics",
       status: 200,
@@ -614,6 +643,69 @@ defmodule Omunculus.Server.OpenAPI do
       "LocalCommand" => object(%{name: string(), args: %{type: "object"}}, ["name"]),
       "RegisterProject" => object(%{id: string(), config: string()}, ~w(id config)),
       "RegisteredProject" => object(%{id: string()}, ["id"]),
+      "ProjectPreset" => object(%{name: string(), description: string()}, ~w(name description)),
+      "ProjectPresets" => object(%{items: array(ref("ProjectPreset"))}, ["items"]),
+      "GitHubRepo" =>
+        object(
+          %{
+            full_name: string(),
+            name: string(),
+            url: string(),
+            ssh_url: string(),
+            private: %{type: "boolean"},
+            description: string(),
+            updated_at: string()
+          },
+          ~w(full_name name url ssh_url private description updated_at)
+        ),
+      "GitHubRepos" =>
+        object(
+          %{
+            available: %{type: "boolean"},
+            reason: nullable_string(),
+            message: nullable_string(),
+            items: array(ref("GitHubRepo"))
+          },
+          ~w(available items)
+        ),
+      "CreateProject" =>
+        object(%{
+          id: string(),
+          path: string(),
+          parent_dir: string(),
+          preset: string(),
+          git_init: %{type: "boolean"},
+          git_remote: string(),
+          clone_url: string(),
+          reuse_existing: %{type: "boolean"},
+          owner: string()
+        }),
+      "CreatedProject" =>
+        object(
+          %{
+            id: string(),
+            path: string(),
+            config_path: string(),
+            preset: string(),
+            reused_config: %{type: "boolean"},
+            cloned: %{type: "boolean"},
+            registered: %{type: "boolean"},
+            live: %{type: "boolean"}
+          },
+          ~w(id path config_path preset reused_config cloned registered live)
+        ),
+      "RegisterNode" =>
+        object(
+          %{
+            id: string(),
+            url: string(),
+            socket: string(),
+            token_env: string(),
+            token: string()
+          },
+          ["id"]
+        ),
+      "DeletedNode" => object(%{id: string(), deleted: %{type: "boolean"}}, ~w(id deleted)),
       "CommandOutput" => object(%{output: string()}, ["output"]),
       "Bootstrapped" => object(%{status: %{type: "string", const: "bootstrapped"}}, ["status"]),
       "Updated" => object(%{status: %{type: "string", const: "updated"}}, ["status"]),

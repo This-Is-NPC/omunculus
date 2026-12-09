@@ -62,6 +62,35 @@ defmodule Omunculus.Server.Router do
     end
   end
 
+  OpenAPI.route :post, "/v1/nodes", :register_node do
+    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local),
+         stream_key when is_binary(stream_key) <- conn.assigns.server_opts[:stream_key],
+         params when is_map(params) <- conn.body_params,
+         [] <- Map.keys(params) -- ~w(id url socket token_env token),
+         {:ok, node} <- Server.register_node(stream_key, params) do
+      reply(conn, 201, hd(Contract.nodes([node])))
+    else
+      :error -> reply(conn, 404, %{error: "not_found"})
+      nil -> reply(conn, 404, %{error: "not_found"})
+      {:error, {:server, _detail, _id}} -> reply(conn, 400, %{error: "invalid"})
+      {:error, {:server, _detail}} -> reply(conn, 400, %{error: "invalid"})
+      _invalid -> reply(conn, 400, %{error: "invalid"})
+    end
+  end
+
+  OpenAPI.route :delete, "/v1/nodes/:node_id", :delete_node do
+    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local),
+         stream_key when is_binary(stream_key) <- conn.assigns.server_opts[:stream_key],
+         :ok <- Server.remove_node(stream_key, node_id) do
+      reply(conn, 200, %{id: node_id, deleted: true})
+    else
+      :error -> reply(conn, 404, %{error: "not_found"})
+      nil -> reply(conn, 404, %{error: "not_found"})
+      {:error, {:server, :unknown_node, _id}} -> reply(conn, 404, %{error: "not_found"})
+      {:error, reason} -> command_failed(conn, reason)
+    end
+  end
+
   OpenAPI.route :get, "/v1/analytics", :get_analytics do
     opts = Keyword.merge(opts, conn.assigns.server_opts)
 
@@ -103,6 +132,50 @@ defmodule Omunculus.Server.Router do
       end
     else
       :error -> reply(conn, 404, %{error: "not_found"})
+      _invalid -> reply(conn, 400, %{error: "invalid"})
+    end
+  end
+
+  OpenAPI.route :get, "/v1/projects/presets", :list_project_presets do
+    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local) do
+      reply(conn, 200, %{items: Omunculus.Tools.ServerProject.list_presets()})
+    else
+      :error -> reply(conn, 404, %{error: "not_found"})
+    end
+  end
+
+  OpenAPI.route :get, "/v1/projects/github-repos", :list_github_repos do
+    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local),
+         {:ok, payload} <- Omunculus.Tools.ServerProject.list_github_repos() do
+      reply(conn, 200, payload)
+    else
+      :error -> reply(conn, 404, %{error: "not_found"})
+    end
+  end
+
+  OpenAPI.route :post, "/v1/projects/create", :create_project do
+    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local),
+         stream_key when is_binary(stream_key) <- conn.assigns.server_opts[:stream_key],
+         params when is_map(params) <- conn.body_params,
+         [] <-
+           Map.keys(params) --
+             ~w(id path parent_dir preset git_init git_remote clone_url reuse_existing owner) do
+      case Omunculus.Tools.ServerProject.create_project(stream_key, params,
+             default_git_init: false,
+             default_reuse_existing: true
+           ) do
+        {:ok, created} ->
+          reply(conn, 201, created)
+
+        {:error, message} when is_binary(message) ->
+          reply(conn, 422, %{error: "command_failed", message: message})
+
+        {:error, reason} ->
+          command_failed(conn, reason)
+      end
+    else
+      :error -> reply(conn, 404, %{error: "not_found"})
+      nil -> reply(conn, 404, %{error: "not_found"})
       _invalid -> reply(conn, 400, %{error: "invalid"})
     end
   end
