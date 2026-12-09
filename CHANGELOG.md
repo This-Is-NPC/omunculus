@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.6.0](https://github.com/This-Is-NPC/omunculus/compare/v0.5.0...v0.6.0) (2026-12-09)
+
+
+### Features
+
+* **artifacts:** add saved/temp retention and ref-counted ttl gc ([4d32adc](https://github.com/This-Is-NPC/omunculus/commit/4d32adc8bec252c6446c22c026cd7e7905cde8d3))
+* **auth:** add oauth-device flow and login support ([f44005c](https://github.com/This-Is-NPC/omunculus/commit/f44005c616e03f88206a4b9601acc609b1cd039f))
+* **central:** add central pack, tools and routing ([cc36fbf](https://github.com/This-Is-NPC/omunculus/commit/cc36fbf2a40b83a09ea05a004ea7f17fa45727c7))
+* **chat:** add artifacts workbench v1-v2 diff and configurable analytics ([63a5e96](https://github.com/This-Is-NPC/omunculus/commit/63a5e962ae274673f7babe61e806abe5145465e3))
+* **chat:** add codec view and unify workspace UI ([57c3f96](https://github.com/This-Is-NPC/omunculus/commit/57c3f967da1b1b40e5162a795a8e2a3115db7a41))
+* **chat:** add internal omunculus:// deep links ([cda68a7](https://github.com/This-Is-NPC/omunculus/commit/cda68a73dfe77dd1348dffeebe234ba5f49146da))
+* **chat:** add secret prompt popup and pinned central ([bf0009f](https://github.com/This-Is-NPC/omunculus/commit/bf0009f036cbc59edef0b6d3e42295820711102c))
+* **chat:** add unified obsidian shell, onboarding, approvals and conflicts ([c1c9df5](https://github.com/This-Is-NPC/omunculus/commit/c1c9df5b91e437fc600931bdc19d3f2a39cbbe0c))
+* **chat:** add unified settings workbench, panels and mobile nav ([bf8fe0d](https://github.com/This-Is-NPC/omunculus/commit/bf8fe0da9d27d16bf171763ba355e62d7479b10c))
+* **chat:** generalize pinned projects for any project ([c411eef](https://github.com/This-Is-NPC/omunculus/commit/c411eefb15a0f6a3a8686aa0dcdf7c11be55559d))
+* **chat:** polish chrome, tree, work view, mobile ([e485e8b](https://github.com/This-Is-NPC/omunculus/commit/e485e8b3fb7bd80b49e0dcdb6ef0be6ee62f1d30))
+* **config:** add budget, fallback, worktree, ttl and node contracts ([6477c3a](https://github.com/This-Is-NPC/omunculus/commit/6477c3aac14ce48a76411ac7a8217766cdd6850b))
+* **config:** support provider base url and keyless kind ([c193071](https://github.com/This-Is-NPC/omunculus/commit/c193071c2a92a68f90841b8211aa9cbbed4dd7f2))
+* **eval:** support concurrent multi-client tasks ([12953c6](https://github.com/This-Is-NPC/omunculus/commit/12953c6fa95f2ff80127f6ae48619f6286c7f9cc))
+* **execution:** add remote execution backend for multi-node ([c210c25](https://github.com/This-Is-NPC/omunculus/commit/c210c25d3ba72b70f57fdc334edb5aea9c9b61ee))
+* **execution:** add sandbox resource monitor and web_search tool ([d271938](https://github.com/This-Is-NPC/omunculus/commit/d2719385ba84ea340e97d3daceb0c2a8545c7907))
+* **execution:** record limiter queue telemetry ([d34d2d0](https://github.com/This-Is-NPC/omunculus/commit/d34d2d05f05bf65e3db8e5db70d9775f342edb22))
+* **kit:** add multi-node transport, composer autocomplete and streaming fix ([73ac889](https://github.com/This-Is-NPC/omunculus/commit/73ac8895601b4365a7ba93a16ffd938bed466dd2))
+* **kit:** add tonal chips and file-path rows ([4e0d5bc](https://github.com/This-Is-NPC/omunculus/commit/4e0d5bcb30502deccaf2a3d98ba82962aa157c2e))
+* **kit:** standardize UI controls and onboarding ([92de52e](https://github.com/This-Is-NPC/omunculus/commit/92de52efba8405ec4390737a6631917647b9501a))
+* **providers:** add manifests and discovery ([40014f9](https://github.com/This-Is-NPC/omunculus/commit/40014f964c5656672784dfd6c916304d70d7adbe))
+* **run:** add stop cancellation, model fallback and budget guard ([0adec1c](https://github.com/This-Is-NPC/omunculus/commit/0adec1c3b884ed624fc47e9d060da309dee496f8))
+* **secrets:** add omapass:// auth and ephemeral secrets ([d342c61](https://github.com/This-Is-NPC/omunculus/commit/d342c61dd60494f529c68a3090ebe655c0885a35))
+* **server:** add node and onboarding local APIs ([a6186fe](https://github.com/This-Is-NPC/omunculus/commit/a6186fefee64b383ea82da44a802f8317b1c5c7a))
+* **server:** expose v1 routes for stop, resources, conflicts, nodes and analytics ([14a0d84](https://github.com/This-Is-NPC/omunculus/commit/14a0d8413806764645a1fb26242acd9d064c2a04))
+* **ui:** add obsidian tokens, icons and kit primitives ([f1f37d2](https://github.com/This-Is-NPC/omunculus/commit/f1f37d2f08fc1417720606f96447cc43bc0f6e45))
+* **worktree:** add setup hook, port pool, batch merge and conflicts ([706f2cb](https://github.com/This-Is-NPC/omunculus/commit/706f2cb7545edd7b6dd6d1de5ea9db856b4d4794))
+
+
+### Bug Fixes
+
+* **chat:** fix layout clipping and responsive wrapping ([d21ae06](https://github.com/This-Is-NPC/omunculus/commit/d21ae064b2a2249115eaadea1d75b7c3f277ba26))
+* **chat:** remove decorative section index numbers in Settings ([c70bb7f](https://github.com/This-Is-NPC/omunculus/commit/c70bb7f49f10cfe6b0e67c0a1499ddde40483990))
+* **kit:** prevent overflow and clipping in shared UI views ([48c08f9](https://github.com/This-Is-NPC/omunculus/commit/48c08f97d73a3d938e231eb400a013fc57ebc707))
+* **scripts:** handle home and absolute roots in dev scripts ([a8e4422](https://github.com/This-Is-NPC/omunculus/commit/a8e4422caa9a31896f3811a7e0d2307c5911f751))
+* **test:** raise exit receive timeout in resources_test ([f1f1d0a](https://github.com/This-Is-NPC/omunculus/commit/f1f1d0aec9d7dc61d677a358dba194a33b596830))
+* **test:** restore setup_project/2 signature in worktree_advanced_test ([69c6a61](https://github.com/This-Is-NPC/omunculus/commit/69c6a61b39848d10ac316ab45c64faceaaa1d2f4))
+* **test:** supervise bandit stub in providers_test ([265643e](https://github.com/This-Is-NPC/omunculus/commit/265643e54ef727b25e4a277f8f6f5a40d05af982))
+* **test:** use supervised bandit stubs and clean teardown ([ba7d879](https://github.com/This-Is-NPC/omunculus/commit/ba7d879a04ceba94f78c91bc6ac0f69c7c25c47a))
+* **ui:** align SettingsWorkbench and fix TextArea clipping ([4ef8cc8](https://github.com/This-Is-NPC/omunculus/commit/4ef8cc82e700b7ccc8dda0aca968babc2173a360))
+
 ## [0.5.0](https://github.com/This-Is-NPC/omunculus/compare/v0.4.0...v0.5.0) (2026-12-03)
 
 
