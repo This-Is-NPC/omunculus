@@ -85,6 +85,27 @@ defmodule Omunculus.Server do
   def nodes(_stream_key), do: []
 
   @doc """
+  Registers or updates a node entry on the server whose registry file is
+  `stream_key`, persisting it to that file.
+  """
+  @spec register_node(String.t(), map) :: {:ok, Config.node_entry()} | {:error, term}
+  def register_node(stream_key, attrs) when is_binary(stream_key) and is_map(attrs) do
+    :global.trans({{__MODULE__, stream_key}, self()}, fn ->
+      Config.put_node(stream_key, attrs)
+    end)
+  end
+
+  @doc """
+  Removes the node entry `id` from the registry file `stream_key`.
+  """
+  @spec remove_node(String.t(), String.t()) :: :ok | {:error, term}
+  def remove_node(stream_key, id) when is_binary(stream_key) and is_binary(id) do
+    :global.trans({{__MODULE__, stream_key}, self()}, fn ->
+      Config.remove_node(stream_key, id)
+    end)
+  end
+
+  @doc """
   Starts the project `id` on the running server whose registry file is
   `stream_key`, then writes it into that file. The project must load with
   an `[access]` table; the other projects keep running.
@@ -140,9 +161,7 @@ defmodule Omunculus.Server do
       {:ok,
        [
          {Bandit,
-          plug: {Endpoint, auth: auth, stream_key: stream_key, nodes: config.nodes},
-          ip: http.host,
-          port: http.port}
+          plug: {Endpoint, auth: auth, stream_key: stream_key}, ip: http.host, port: http.port}
        ]}
     end
   end

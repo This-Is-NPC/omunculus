@@ -15,6 +15,13 @@ defmodule Omunculus.Tools.ServerProject do
 
   @id_pattern ~r/^[a-z0-9][a-z0-9_-]*$/
   @preset_pattern ~r/^[a-z0-9][a-z0-9_-]*$/
+  @github_shorthand_pattern ~r/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+
+  @preset_descriptions %{
+    "standard" => "Standard multi-agent team preset",
+    "default" => "Default concierge + worker preset",
+    "central" => "Central orchestrator and administration preset"
+  }
 
   @default_access %{
     "creator_role" => "participant",
@@ -58,13 +65,156 @@ defmodule Omunculus.Tools.ServerProject do
   def run(%{args: args}) when is_map(args) do
     case args["action"] do
       "list" -> list(args)
+      "presets" -> presets()
+      "github_repos" -> github_repos()
       "create" -> create(args)
       "register" -> register(args)
-      _ -> Out.fail("action must be list, create, or register")
+      _ -> Out.fail("action must be list, presets, github_repos, create, or register")
     end
   end
 
   def run(_input), do: Out.fail("args required")
+
+  @doc "Lists bundled presets available on the server with short descriptions."
+  @spec list_presets() :: [%{name: String.t(), description: String.t()}]
+  def list_presets do
+    presets_dir = Application.app_dir(:omunculus, Path.join(["priv", "presets"]))
+
+    case File.ls(presets_dir) do
+      {:ok, entries} ->
+        entries
+        |> Enum.filter(fn name ->
+          Regex.match?(@preset_pattern, name) and
+            File.regular?(Path.join([presets_dir, name, "omunculus.toml"]))
+        end)
+        |> Enum.map(fn name ->
+          %{
+            name: name,
+            description: Map.get(@preset_descriptions, name, "Bundled #{name} preset")
+          }
+        end)
+        |> Enum.sort_by(fn %{name: name} -> {if(name == "standard", do: 0, else: 1), name} end)
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  @doc """
+  Optionally lists the authenticated user's GitHub repositories via the host
+  `gh` CLI. Returns `{:ok, %{available: false, ...}}` when `gh` is missing or
+  unauthenticated so plain folder / manual Git onboarding continues cleanly.
+  """
+  @spec list_github_repos(keyword) :: {:ok, map}
+  def list_github_repos(opts \\ []) do
+    find_executable = Keyword.get(opts, :find_executable, &System.find_executable/1)
+    cmd = Keyword.get(opts, :cmd, &System.cmd/3)
+
+    case find_executable.("gh") do
+      nil ->
+        {:ok, %{available: false, reason: "gh_not_installed", items: []}}
+
+      gh_path ->
+        gh_args = [
+          "repo",
+          "list",
+          "--limit",
+          "100",
+          "--json",
+          "nameWithOwner,name,url,sshUrl,isPrivate,description,updatedAt"
+        ]
+
+        case cmd.(gh_path, gh_args, stderr_to_stdout: true, env: [{"GH_PROMPT_DISABLED", "1"}]) do
+          {out, 0} ->
+            case Jason.decode(out) do
+              {:ok, list} when is_list(list) ->
+                items =
+                  Enum.map(list, fn item ->
+                    %{
+                      full_name: item["nameWithOwner"] || "",
+                      name: item["name"] || "",
+                      url: item["url"] || "",
+                      ssh_url: item["sshUrl"] || "",
+                      private: item["isPrivate"] == true,
+                      description: item["description"] || "",
+                      updated_at: item["updatedAt"] || ""
+                    }
+                  end)
+
+                {:ok, %{available: true, items: items}}
+
+              _ ->
+                {:ok,
+                 %{
+                   available: false,
+                   reason: "gh_invalid_output",
+                   message: "unexpected output from gh repo list",
+                   items: []
+                 }}
+            end
+
+          {out, _status} ->
+            {:ok,
+             %{
+               available: false,
+               reason: "gh_not_authenticated",
+               message: String.trim(out),
+               items: []
+             }}
+        end
+    end
+  end
+
+  @doc """
+  Creates, optionally clones, scaffolds or reuses config for a standalone
+  project, bootstraps its owner access, and registers it into `server.toml` and
+  the running server.
+  """
+  @spec create_project(String.t(), map, keyword) :: {:ok, map} | {:error, term}
+  def create_project(server_config, attrs, opts \\ []) when is_map(attrs) do
+    default_git_init = Keyword.get(opts, :default_git_init, true)
+    default_reuse_existing = Keyword.get(opts, :default_reuse_existing, false)
+
+    with {:ok, clone_url} <- parse_clone_url(attrs),
+         {:ok, project_dir} <- resolve_project_dir(attrs, clone_url),
+         {:ok, id} <- resolve_project_id(attrs, project_dir),
+         {:ok, preset} <- fetch_preset(attrs),
+         {:ok, git_init} <- parse_bool(attrs, "git_init", default_git_init),
+         {:ok, reuse_existing} <- parse_bool(attrs, "reuse_existing", default_reuse_existing),
+         git_remote = Args.present(attrs, "git_remote"),
+         owner = Args.present(attrs, "owner") || env_present("USER") || "owner",
+         {:ok, server} <- Server.Config.load(server_config),
+         :ok <- ensure_unused_id(server, server_config, id),
+         config_path = Path.join(project_dir, "omunculus.toml"),
+         :ok <- preflight_target(project_dir, config_path, clone_url, reuse_existing),
+         :ok <- maybe_clone(project_dir, clone_url, opts),
+         {:ok, reused?} <-
+           prepare_project_config(
+             project_dir,
+             config_path,
+             preset,
+             git_init,
+             git_remote,
+             clone_url,
+             reuse_existing
+           ),
+         {:ok, config} <- Config.load(config_path),
+         :ok <- Server.Project.require_access(config),
+         :ok <- bootstrap_store(config, owner),
+         {:ok, live?} <- register_into_server(server_config, id, config_path) do
+      {:ok,
+       %{
+         id: id,
+         path: project_dir,
+         config_path: config_path,
+         preset: preset,
+         reused_config: reused?,
+         cloned: clone_url != nil,
+         registered: true,
+         live: live?
+       }}
+    end
+  end
 
   @doc "Resolves the `server.toml` path from args, `OMUNCULUS_SERVER_CONFIG`, or XDG config home."
   @spec resolve_server_config(map) :: String.t()
@@ -111,42 +261,30 @@ defmodule Omunculus.Tools.ServerProject do
     end
   end
 
+  defp presets do
+    Out.ok(Jason.encode!(%{items: list_presets()}))
+  end
+
+  defp github_repos do
+    {:ok, payload} = list_github_repos()
+    Out.ok(Jason.encode!(payload))
+  end
+
   defp create(args) do
     server_config = resolve_server_config(args)
 
-    with {:ok, id} <- fetch_id(args),
-         {:ok, raw_path} <- Args.fetch(args, "path"),
-         project_dir = Path.expand(raw_path),
-         {:ok, preset} <- fetch_preset(args),
-         {:ok, git_init} <- parse_bool(args, "git_init", true),
-         git_remote = Args.present(args, "git_remote"),
-         owner = Args.present(args, "owner") || env_present("USER") || "owner",
-         {:ok, server} <- Server.Config.load(server_config),
-         :ok <- ensure_unused_id(server, server_config, id),
-         config_path = Path.join(project_dir, "omunculus.toml"),
-         :ok <- ensure_no_existing_config(config_path),
-         :ok <- ensure_dir(project_dir),
-         :ok <- maybe_git_init(project_dir, git_init),
-         :ok <- maybe_git_remote(project_dir, git_remote),
-         :ok <- apply_preset(preset, config_path),
-         :ok <- configure_project(config_path, project_dir),
-         {:ok, config} <- Config.load(config_path),
-         :ok <- Server.Project.require_access(config),
-         :ok <- bootstrap_store(config, owner),
-         {:ok, live?} <- register_into_server(server_config, id, config_path) do
-      Out.ok(
-        Jason.encode!(%{
-          id: id,
-          path: project_dir,
-          config_path: config_path,
-          preset: preset,
-          registered: true,
-          live: live?
-        })
-      )
-    else
-      {:error, message} when is_binary(message) -> Out.fail(message)
-      {:error, reason} -> Out.fail(Errors.format(reason))
+    case create_project(server_config, args,
+           default_git_init: true,
+           default_reuse_existing: false
+         ) do
+      {:ok, result} ->
+        Out.ok(Jason.encode!(result))
+
+      {:error, message} when is_binary(message) ->
+        Out.fail(message)
+
+      {:error, reason} ->
+        Out.fail(Errors.format(reason))
     end
   end
 
@@ -176,6 +314,80 @@ defmodule Omunculus.Tools.ServerProject do
     end
   end
 
+  defp parse_clone_url(attrs) do
+    case Args.present(attrs, "clone_url") do
+      nil ->
+        {:ok, nil}
+
+      raw ->
+        trimmed = String.trim(raw)
+
+        cond do
+          trimmed == "" -> {:ok, nil}
+          String.starts_with?(trimmed, "-") -> {:error, "clone_url cannot start with '-'"}
+          true -> {:ok, trimmed}
+        end
+    end
+  end
+
+  defp resolve_project_dir(attrs, clone_url) do
+    case Args.present(attrs, "path") do
+      path when is_binary(path) ->
+        {:ok, Path.expand(path)}
+
+      nil when is_binary(clone_url) ->
+        with {:ok, parent} <- Args.fetch(attrs, "parent_dir"),
+             {:ok, repo_name} <- repo_basename(clone_url) do
+          {:ok, Path.join(Path.expand(parent), repo_name)}
+        end
+
+      nil ->
+        {:error, "path required"}
+    end
+  end
+
+  defp repo_basename(clone_url) do
+    segment =
+      clone_url
+      |> String.trim()
+      |> String.trim_trailing("/")
+      |> String.split(["/", ":"])
+      |> List.last()
+      |> Kernel.||("")
+      |> String.replace_suffix(".git", "")
+
+    if segment in ["", ".", ".."] or String.contains?(segment, ["\0", "/"]) do
+      {:error, "cannot determine repository directory name from #{clone_url}"}
+    else
+      {:ok, segment}
+    end
+  end
+
+  defp resolve_project_id(attrs, project_dir) do
+    case Args.present(attrs, "id") do
+      id when is_binary(id) ->
+        if Regex.match?(@id_pattern, id) do
+          {:ok, id}
+        else
+          {:error, "id must match ^[a-z0-9][a-z0-9_-]*$"}
+        end
+
+      nil ->
+        derived =
+          project_dir
+          |> Path.basename()
+          |> String.downcase()
+          |> String.replace(~r/[^a-z0-9_-]+/, "-")
+          |> String.trim("-_")
+
+        if Regex.match?(@id_pattern, derived) do
+          {:ok, derived}
+        else
+          {:error, "id must match ^[a-z0-9][a-z0-9_-]*$"}
+        end
+    end
+  end
+
   defp fetch_id(args) do
     with {:ok, id} <- Args.fetch(args, "id") do
       if Regex.match?(@id_pattern, id) do
@@ -188,18 +400,12 @@ defmodule Omunculus.Tools.ServerProject do
 
   defp fetch_preset(args) do
     preset = Args.present(args, "preset") || "standard"
+    known = Enum.map(list_presets(), & &1.name)
 
-    cond do
-      not Regex.match?(@preset_pattern, preset) ->
-        {:error, "unknown preset: #{preset}"}
-
-      File.regular?(
-        Application.app_dir(:omunculus, Path.join(["priv", "presets", preset, "omunculus.toml"]))
-      ) ->
-        {:ok, preset}
-
-      true ->
-        {:error, "unknown preset: #{preset}"}
+    if Regex.match?(@preset_pattern, preset) and preset in known do
+      {:ok, preset}
+    else
+      {:error, "unknown preset: #{preset}"}
     end
   end
 
@@ -221,11 +427,118 @@ defmodule Omunculus.Tools.ServerProject do
     end
   end
 
-  defp ensure_no_existing_config(config_path) do
+  defp preflight_target(project_dir, _config_path, clone_url, _reuse_existing)
+       when is_binary(clone_url) do
+    if File.exists?(project_dir) do
+      {:error, "#{project_dir} already exists; refusing to clone over an existing path"}
+    else
+      :ok
+    end
+  end
+
+  defp preflight_target(_project_dir, config_path, nil, false) do
     if File.exists?(config_path) do
       {:error, "#{config_path} already exists; refusing to overwrite"}
     else
       :ok
+    end
+  end
+
+  defp preflight_target(_project_dir, _config_path, nil, true), do: :ok
+
+  defp maybe_clone(_project_dir, nil, _opts), do: :ok
+
+  defp maybe_clone(project_dir, clone_url, opts) do
+    find_executable = Keyword.get(opts, :find_executable, &System.find_executable/1)
+    cmd = Keyword.get(opts, :cmd, &System.cmd/3)
+    parent = Path.dirname(project_dir)
+
+    with :ok <- ensure_dir(parent) do
+      gh_path =
+        if Regex.match?(@github_shorthand_pattern, clone_url) do
+          find_executable.("gh")
+        else
+          nil
+        end
+
+      result =
+        if is_binary(gh_path) do
+          cmd.(
+            gh_path,
+            ["repo", "clone", clone_url, project_dir],
+            stderr_to_stdout: true,
+            env: [{"GH_PROMPT_DISABLED", "1"}, {"GIT_TERMINAL_PROMPT", "0"}]
+          )
+        else
+          git_target =
+            if Regex.match?(@github_shorthand_pattern, clone_url) do
+              "https://github.com/#{clone_url}.git"
+            else
+              clone_url
+            end
+
+          cmd.(
+            find_executable.("git") || "git",
+            ["clone", "--", git_target, project_dir],
+            stderr_to_stdout: true,
+            env: [{"GIT_TERMINAL_PROMPT", "0"}]
+          )
+        end
+
+      case result do
+        {_out, 0} ->
+          :ok
+
+        {out, _status} ->
+          File.rm_rf(project_dir)
+          {:error, "git clone failed: #{String.trim(out)}"}
+      end
+    end
+  end
+
+  defp prepare_project_config(
+         project_dir,
+         config_path,
+         preset,
+         git_init,
+         git_remote,
+         clone_url,
+         reuse_existing
+       ) do
+    cond do
+      File.regular?(config_path) and reuse_existing ->
+        ensure_reused_config(config_path, project_dir)
+
+      File.exists?(config_path) ->
+        {:error, "#{config_path} already exists; refusing to overwrite"}
+
+      true ->
+        with :ok <- ensure_dir(project_dir),
+             :ok <- if(clone_url == nil, do: maybe_git_init(project_dir, git_init), else: :ok),
+             :ok <-
+               if(clone_url == nil, do: maybe_git_remote(project_dir, git_remote), else: :ok),
+             :ok <- apply_preset(preset, config_path),
+             :ok <- configure_project(config_path, project_dir) do
+          {:ok, false}
+        end
+    end
+  end
+
+  defp ensure_reused_config(config_path, project_dir) do
+    with {:ok, data} <- Toml.decode_file(config_path) do
+      needs_workspaces =
+        case Map.get(data, "workspaces") do
+          ws when is_map(ws) and map_size(ws) > 0 -> false
+          _ -> true
+        end
+
+      needs_access = not is_map(Map.get(data, "access"))
+
+      if needs_workspaces or needs_access do
+        with :ok <- configure_project(config_path, project_dir), do: {:ok, true}
+      else
+        {:ok, true}
+      end
     end
   end
 

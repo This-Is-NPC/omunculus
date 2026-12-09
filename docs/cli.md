@@ -154,14 +154,6 @@ Also called by a chain.
 | `revision` | string | yes | The SHA-256 of the file config printed. |
 | `from` | string | no | An item of the same section removed in the same write, which renames it. |
 
-### `omunculus cursor_login`
-
-```text
-omunculus cursor_login
-```
-
-Opens Cursor's browser login and stores the resulting credential: the login tool behind an [auth] provider of kind tool that names it.
-
 ### `omunculus escalate`
 
 ```text
@@ -354,7 +346,7 @@ Runs without a project config.
 
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
-| `name` | string | yes | The preset's name: a bundled one (default, codex-like, pi-like, standard) unless from names another folder; recorded in the receipt preset &lt;name&gt; applied. |
+| `name` | string | yes | The preset's name: a bundled one (default, standard, central) unless from names another folder; recorded in the receipt preset &lt;name&gt; applied. |
 | `from` | string | no | A folder that holds omunculus.toml, for a preset that is not bundled. |
 
 ### `omunculus process`
@@ -408,6 +400,26 @@ Prints the assembled prompt of a run, by default the last one to start. No run i
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
 | `run` | string | no | The run, by id; without it, the last run to start. |
+
+### `omunculus providers`
+
+```text
+omunculus providers [--api <api>] [--probe true] [--provider <provider>] [--url <url>]
+```
+
+Lists bundled and user-configured provider templates (`priv/providers/*.toml`
+and `~/.config/omunculus/providers/*.toml`) with live autodetection of local
+endpoints, or queries a provider's `/models` endpoint when `provider` or `url`
+is given.
+
+Runs without a project config.
+
+| Argument | Type | Required | Description |
+| --- | --- | --- | --- |
+| `api` | string | no | Optional adapter hint (`anthropic-messages`, `openai-responses`, `openai-completions`). |
+| `probe` | boolean | no | Probe local providers (`local = true`) for availability; true when omitted. |
+| `provider` | string | no | Configured `[auth.&lt;name&gt;]` provider id whose `/models` endpoint should be queried. |
+| `url` | string | no | Endpoint base URL override to query `/models` directly. |
 
 ### `omunculus reply`
 
@@ -476,23 +488,26 @@ Delivers the message and opens the first run: of the work work_id names, else of
 ### `omunculus server_project`
 
 ```text
-omunculus server_project <action> [--config_path <config_path>] [--git_init true] [--git_remote <git_remote>] [--id <id>] [--owner <owner>] [--path <path>] [--preset <preset>] [--server_config <server_config>]
+omunculus server_project <action> [--clone_url <clone_url>] [--config_path <config_path>] [--git_init true] [--git_remote <git_remote>] [--id <id>] [--owner <owner>] [--parent_dir <parent_dir>] [--path <path>] [--preset <preset>] [--reuse_existing true] [--server_config <server_config>]
 ```
 
-Manages full Omunculus projects registered in server.toml and the running server. action list returns JSON listing registered local projects (id, config_path, workspace_root, running, default_agent) and configured remote nodes. action create scaffolds a new standalone project from a bundled preset with [access] bootstrapped and registers it in the server. action register validates and registers an existing omunculus.toml.
+Manages full Omunculus projects registered in server.toml and the running server. action list returns JSON listing registered local projects and configured remote nodes. action presets lists bundled presets available on the server. action github_repos lists repositories from an authenticated host gh CLI when available. action create scaffolds or clones a standalone project from a bundled preset with [access] bootstrapped and registers it in the server. action register validates and registers an existing omunculus.toml.
 
 Also called by a model.
 
 | Argument | Type | Required | Description |
 | --- | --- | --- | --- |
-| `action` | string | yes | Operation to perform: list, create, or register. |
+| `action` | string | yes | Operation to perform: list, presets, github_repos, create, or register. |
+| `clone_url` | string | no | create: optional Git repository URL or owner/repo shorthand to clone into the target directory. |
 | `config_path` | string | no | register: path to an existing omunculus.toml to register. |
 | `git_init` | boolean | no | create: whether to initialize a git repository when none exists (defaults to true). |
 | `git_remote` | string | no | create: optional remote URL to configure as origin. |
-| `id` | string | no | create or register: project identifier matching ^[a-z0-9][a-z0-9_-]*$. |
+| `id` | string | no | create or register: project identifier matching ^[a-z0-9][a-z0-9_-]*$ (optional for create when derived from directory name). |
 | `owner` | string | no | create: optional local principal name granted admin access alongside the current user. |
-| `path` | string | no | create: directory path where the new project is scaffolded. |
+| `parent_dir` | string | no | create: parent directory where a cloned repository directory is created when path is omitted. |
+| `path` | string | no | create: directory path where the project lives or is scaffolded. |
 | `preset` | string | no | create: bundled preset name (defaults to standard). |
+| `reuse_existing` | boolean | no | create: whether to reuse an existing omunculus.toml inside the directory instead of refusing to overwrite (defaults to false for CLI create). |
 | `server_config` | string | no | Optional path to server.toml; defaults to OMUNCULUS_SERVER_CONFIG or $XDG_CONFIG_HOME/omunculus/server.toml. |
 
 ### `omunculus setup`

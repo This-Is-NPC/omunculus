@@ -1,7 +1,7 @@
 name = "server_project"
 kind = "tool"
 triggers = ["model", "cli"]
-description = "Manages full Omunculus projects registered in server.toml and the running server. action list returns JSON listing registered local projects (id, config_path, workspace_root, running, default_agent) and configured remote nodes. action create scaffolds a new standalone project from a bundled preset with [access] bootstrapped and registers it in the server. action register validates and registers an existing omunculus.toml."
+description = "Manages full Omunculus projects registered in server.toml and the running server. action list returns JSON listing registered local projects and configured remote nodes. action presets lists bundled presets available on the server. action github_repos lists repositories from an authenticated host gh CLI when available. action create scaffolds or clones a standalone project from a bundled preset with [access] bootstrapped and registers it in the server. action register validates and registers an existing omunculus.toml."
 tags = ["server", "project", "config"]
 module = "Omunculus.Tools.ServerProject"
 
@@ -11,8 +11,8 @@ required = ["action"]
 
 [parameters.properties.action]
 type = "string"
-enum = ["list", "create", "register"]
-description = "Operation to perform: list, create, or register."
+enum = ["list", "presets", "github_repos", "create", "register"]
+description = "Operation to perform: list, presets, github_repos, create, or register."
 
 [parameters.properties.server_config]
 type = "string"
@@ -20,11 +20,23 @@ description = "Optional path to server.toml; defaults to OMUNCULUS_SERVER_CONFIG
 
 [parameters.properties.id]
 type = "string"
-description = "create or register: project identifier matching ^[a-z0-9][a-z0-9_-]*$."
+description = "create or register: project identifier matching ^[a-z0-9][a-z0-9_-]*$ (optional for create when derived from directory name)."
 
 [parameters.properties.path]
 type = "string"
-description = "create: directory path where the new project is scaffolded."
+description = "create: directory path where the project lives or is scaffolded."
+
+[parameters.properties.parent_dir]
+type = "string"
+description = "create: parent directory where a cloned repository directory is created when path is omitted."
+
+[parameters.properties.clone_url]
+type = "string"
+description = "create: optional Git repository URL or owner/repo shorthand to clone into the target directory."
+
+[parameters.properties.reuse_existing]
+type = "boolean"
+description = "create: whether to reuse an existing omunculus.toml inside the directory instead of refusing to overwrite (defaults to false for CLI create)."
 
 [parameters.properties.preset]
 type = "string"
