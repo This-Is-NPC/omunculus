@@ -85,7 +85,12 @@ Item {
     compare: "M3 5.5h10 M10.5 3l2.5 2.5-2.5 2.5 M13 10.5h-10 M5.5 8l-2.5 2.5 2.5 2.5",
     settings: "M2.5 4h11 M5.5 2.5v3 M2.5 8h11 M10.5 6.5v3 M2.5 12h11 M6.5 10.5v3",
     conflict: "M8 2l6 6-6 6-6-6z M8 5.5v3 M8 10.5v0.01",
-    pin: "M5.5 2.5h5l-0.8 4.2 1.8 1.8v1H4.5v-1l1.8-1.8z M8 9.5v4"
+    pin: "M5.5 2.5h5l-0.8 4.2 1.8 1.8v1H4.5v-1l1.8-1.8z M8 9.5v4",
+    // A pencil: write; a microphone: speak; a signal with a centre: a channel; a padlock: secrets.
+    pencil: "M3 13l1.2-3.6L11 2.6l2.4 2.4-6.8 6.8z M9.4 4.2l2.4 2.4",
+    mic: "M6 3.5a2 2 0 0 1 4 0v4a2 2 0 0 1 -4 0z M4 7.5a4 4 0 0 0 8 0 M8 11.5v2 M5.5 13.5h5",
+    radio: "M4.5 11.5a5 5 0 0 1 0-7 M11.5 4.5a5 5 0 0 1 0 7 M6.5 9.5a2.2 2.2 0 0 1 0-3 M9.5 6.5a2.2 2.2 0 0 1 0 3 M8 8h0.01",
+    lock: "M4.5 7.5h7v6h-7z M5.5 7.5v-2a2.5 2.5 0 0 1 5 0v2 M8 10v1.5"
   })
 
   implicitWidth: size

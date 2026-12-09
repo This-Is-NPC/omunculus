@@ -30,12 +30,14 @@ Rectangle {
   property real maximumWidth: Breakpoints.room(parent)
   property color tone: role === "guarded" ? Theme.error : Theme.primary
   readonly property bool primary: role === "primary"
+  readonly property bool guarded: role === "guarded"
   readonly property bool running: busy
   // The caption stays while the trace runs: pressing still does something.
   readonly property bool captioned: allowClickWhileBusy
   readonly property bool off: !enabled || reason !== ""
   readonly property bool hovered: pointer.containsMouse && reason === ""
-  readonly property color ink: armed || filled ? Theme.readable(Theme.background, tone, Theme.foreground) : tone
+  readonly property color ink: armed || filled ? Theme.readable(Theme.background, tone, Theme.foreground)
+    : (primary || guarded ? tone : Theme.foreground)
 
   signal clicked()
 
@@ -43,20 +45,26 @@ Rectangle {
   readonly property real side: dense ? 10 : 14
   readonly property real iconRoom: icon || sending ? (dense ? 12 : 14) + content.spacing : 0
   implicitWidth: Math.max(dense ? 72 : 150, iconRoom + Math.max(caption.implicitWidth, whole.advanceWidth) + 2 * side)
-  implicitHeight: dense ? Breakpoints.target(Window.width) : Theme.size.control
+  implicitHeight: dense ? Math.max(Theme.size.formControl, Breakpoints.target(Window.width)) : Theme.size.control
   // The width, not the implicit width, is bounded: what sizes itself from the
   // button's implicit width never depends on its own.
   width: Math.min(implicitWidth, maximumWidth)
   activeFocusOnTab: true
   opacity: off && !sending ? 0.35 : 1
-  color: armed || filled ? tone : (primary ? Qt.alpha(tone, 0.08) : "transparent")
-  border.color: primary || filled ? tone : Theme.line
+  radius: Theme.radius.ctrl
+  color: armed || filled ? tone
+    : primary ? Qt.alpha(tone, hovered ? 0.24 : 0.14)
+    : guarded ? Qt.alpha(tone, hovered ? 0.18 : 0.10)
+    : (hovered ? Theme.active : Theme.elevated)
+  border.color: primary || filled ? tone
+    : guarded ? Qt.alpha(tone, hovered ? 0.85 : 0.55)
+    : (hovered ? Theme.foreground : Theme.rimStrong)
   scale: pointer.pressed && !off ? 0.97 : 1
   transform: Translate { id: departure }
 
-  Behavior on color { ColorAnimation { duration: 180 } }
-  Behavior on border.color { ColorAnimation { duration: 150 } }
-  Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+  Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 180 } }
+  Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 150 } }
+  Behavior on scale { NumberAnimation { duration: Theme.reducedMotion ? 0 : 100; easing.type: Easing.OutCubic } }
 
   Keys.onReturnPressed: press()
   Keys.onSpacePressed: press()

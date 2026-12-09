@@ -8,7 +8,7 @@ C.TextField {
   property bool dense: false
   property bool invalid: false
   font.family: Theme.fontFamily
-  font.pixelSize: dense ? 12 : 13
+  font.pixelSize: dense ? Theme.type.body.size : Theme.type.input.size
   color: Theme.foreground
   placeholderTextColor: Theme.dim
   selectionColor: Theme.primary
@@ -21,8 +21,9 @@ C.TextField {
   topPadding: Theme.space.tight
   bottomPadding: Theme.space.tight
   background: InputFrame {
-    implicitHeight: box.dense ? 30 : Theme.size.control
+    implicitHeight: box.dense ? Theme.size.formControl : Theme.size.control
     focused: box.activeFocus
+    hovered: box.hovered
     invalid: box.invalid
   }
 }

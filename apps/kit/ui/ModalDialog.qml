@@ -9,8 +9,8 @@ import QtQuick.Controls.Basic as C
 // closes it — and gives it back to what had it.
 C.Popup {
   id: modal
-  property int maxWidth: 520
-  property color edge: Theme.line
+  property int maxWidth: Theme.size.modalWidth
+  property color edge: Theme.rimStrong
 
   // Where the top edge opened, or -1 before it opens.
   property real openedTop: -1
@@ -29,13 +29,13 @@ C.Popup {
   focus: true
   FocusKeeper { popup: modal }
   padding: 0
-  background: Rectangle { color: Theme.background; border.color: modal.edge }
+  background: Rectangle { radius: Theme.radius.panel; color: Theme.elevated; border.color: modal.edge }
   C.Overlay.modal: Rectangle { color: Qt.alpha(Theme.background, 0.75) }
   enter: Transition {
-    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140 }
-    NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: 140; easing.type: Easing.OutCubic }
+    NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.reducedMotion ? 0 : 140 }
+    NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.reducedMotion ? 0 : 140; easing.type: Easing.OutCubic }
   }
   exit: Transition {
-    NumberAnimation { property: "opacity"; to: 0; duration: 100 }
+    NumberAnimation { property: "opacity"; to: 0; duration: Theme.reducedMotion ? 0 : 100 }
   }
 }

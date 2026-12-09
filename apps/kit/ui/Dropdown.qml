@@ -1,12 +1,11 @@
 import QtQuick
+import QtQuick.Layouts
+import "Breakpoints.js" as Breakpoints
 
-// Dropdown picks one option: a quiet button showing the current one, and a
-// list below it, as wide as its longest option. `describe` turns an option
-// into its label; a `dim` one, as when it only inherits its choice, reads dimmer,
-// and an `invalid` one takes the error colour. `section` names the group an
-// option is listed under: the list shows a title where it changes. `opening`
-// is emitted as the list opens, to ask for fresh options. With a `reason` it
-// is off: it reads disabled and does not open, but says why on hover.
+// Dropdown picks one option: a raised select box showing the current option on
+// the left and a dedicated chevron compartment on the right, opening a list
+// below as wide as its longest option. `compact` keeps a tight strip height
+// for chrome toolbars; form dropdowns use `Theme.size.formControl`.
 Item {
   id: dropdown
 
@@ -17,41 +16,115 @@ Item {
   property bool emphasized: false
   property bool dim: false
   property bool invalid: false
+  property bool compact: false
   // Why it cannot be picked now; empty while it can.
   property string reason
   // What the button shows; the current option's description when empty.
   property string label
+  readonly property bool off: !enabled || reason !== ""
+  readonly property bool hovered: pointer.containsMouse && !off
+
   signal picked(string option)
   signal opening()
 
   // Opens the list, as a click on the button does.
-  function open() { if (reason === "") list.open() }
+  function open() { if (!off) list.open() }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  readonly property real chevronRoom: compact ? Theme.size.chip : Theme.size.formControl
 
-  Chip {
+  implicitWidth: Math.min(
+    Breakpoints.room(parent),
+    Math.max(compact ? Theme.size.control * 2 : Theme.size.cardTall, Math.ceil(labelMetrics.advanceWidth) + Theme.space.inset * 2 + chevronRoom + 1)
+  )
+  implicitHeight: compact ? Theme.size.chip : Theme.size.formControl
+  activeFocusOnTab: !off
+  Accessible.role: Accessible.ComboBox
+  Accessible.name: dropdown.label || dropdown.describe(dropdown.current)
+  Accessible.onPressAction: open()
+
+  Keys.onReturnPressed: open()
+  Keys.onSpacePressed: open()
+  Keys.onDownPressed: open()
+
+  Rectangle {
     id: button
-    text: dropdown.label || dropdown.describe(dropdown.current)
-    checked: list.opened || dropdown.emphasized || dropdown.invalid
-    accent: dropdown.invalid ? Theme.error : Theme.primary
-    dim: dropdown.dim
-    reason: dropdown.reason
-    onClicked: list.opened ? list.close() : list.open()
-    trailing: 14
-    Icon {
-      anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-      name: "chevron-down"
-      size: 11
-      color: button.ink
-      rotation: list.opened ? 180 : 0
-      Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+    anchors.fill: parent
+    clip: true
+    radius: Theme.radius.ctrl
+    color: list.opened || dropdown.hovered ? Theme.active : Theme.elevated
+    border.width: list.opened ? 2 : 1
+    border.color: dropdown.invalid ? Theme.error
+      : list.opened || dropdown.emphasized ? Theme.primary
+      : dropdown.hovered ? Theme.foreground
+      : Theme.rimStrong
+    opacity: dropdown.off ? 0.35 : 1
+
+    Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
+    Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
+
+    RowLayout {
+      anchors.fill: parent
+      spacing: 0
+
+      Label {
+        id: labelItem
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.leftMargin: dropdown.compact ? Theme.space.gap : Theme.space.inset
+        Layout.rightMargin: Theme.space.gap
+        Layout.alignment: Qt.AlignVCenter
+        text: dropdown.label || dropdown.describe(dropdown.current)
+        color: dropdown.dim ? Theme.dim : Theme.foreground
+        font.pixelSize: dropdown.compact ? Theme.type.log.size : Theme.type.body.size
+        elide: Text.ElideRight
+      }
+
+      Rectangle {
+        Layout.fillHeight: true
+        width: 1
+        color: Theme.rim
+      }
+
+      Item {
+        Layout.preferredWidth: dropdown.chevronRoom
+        Layout.fillHeight: true
+
+        Icon {
+          anchors.centerIn: parent
+          name: "chevron-down"
+          size: Theme.type.log.size
+          color: list.opened || dropdown.hovered ? Theme.primary : Theme.dim
+          rotation: list.opened ? 180 : 0
+          Behavior on rotation { NumberAnimation { duration: Theme.reducedMotion ? 0 : 160; easing.type: Easing.OutCubic } }
+        }
+      }
     }
+
+    MouseArea {
+      id: pointer
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: dropdown.off ? Qt.ArrowCursor : Qt.PointingHandCursor
+      onClicked: if (!dropdown.off) list.opened ? list.close() : list.open()
+    }
+
+    FocusRing { shown: dropdown.activeFocus }
+
+    Hint {
+      active: pointer.containsMouse && dropdown.reason !== ""
+      text: dropdown.reason
+    }
+  }
+
+  TextMetrics {
+    id: labelMetrics
+    font: labelItem.font
+    text: labelItem.text
   }
 
   MenuPopup {
     id: list
-    minimumWidth: button.width
+    minimumWidth: dropdown.width
     // The options, each after its group's title where the group changes.
     readonly property var rows: dropdown.options.reduce((rows, option, index) => {
       const title = dropdown.section(option)

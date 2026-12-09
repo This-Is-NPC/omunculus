@@ -56,8 +56,8 @@ Item {
   Rectangle {
     anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
     visible: row.picked || rowMouse.containsMouse
-    radius: Theme.space.row
-    color: row.picked ? Theme.highlight : Qt.alpha(Theme.foreground, 0.03)
+    radius: Theme.radius.ctrl
+    color: row.picked ? Theme.active : Qt.alpha(Theme.foreground, 0.03)
   }
 
   Lifeline {

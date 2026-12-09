@@ -427,21 +427,6 @@ C.Popup {
 
             Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 90 } }
 
-            // Left accent indicator bar for the active selection.
-            Rectangle {
-              visible: row.selected
-              anchors {
-                left: parent.left
-                top: parent.top
-                bottom: parent.bottom
-                topMargin: Theme.space.tight
-                bottomMargin: Theme.space.tight
-              }
-              width: 2
-              radius: 1
-              color: Theme.primary
-            }
-
             RowLayout {
               anchors {
                 fill: parent
@@ -466,7 +451,7 @@ C.Popup {
                   Layout.fillWidth: true
                   Layout.minimumWidth: 0
                   text: row.itemTitle
-                  color: row.selected ? Theme.foreground : Theme.foreground
+                  color: Theme.foreground
                   font.pixelSize: Theme.type.body.size
                   font.bold: row.selected
                   elide: Text.ElideRight
@@ -582,8 +567,8 @@ C.Popup {
             Layout.minimumWidth: 0
             elide: Text.ElideRight
             text: palette.groups.length > 1
-              ? "↑↓ MOVE  ·  ↵ SELECT  ·  TAB GROUP  ·  ESC CLOSE"
-              : "↑↓ MOVE  ·  ↵ SELECT  ·  ESC CLOSE"
+              ? "↑↓ MOVE" + Theme.type.meta.separator + "↵ SELECT" + Theme.type.meta.separator + "TAB GROUP" + Theme.type.meta.separator + "ESC CLOSE"
+              : "↑↓ MOVE" + Theme.type.meta.separator + "↵ SELECT" + Theme.type.meta.separator + "ESC CLOSE"
             color: Theme.faint
             font.pixelSize: Theme.type.header.size
             font.letterSpacing: Theme.type.header.tracking

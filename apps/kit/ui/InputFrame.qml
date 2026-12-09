@@ -5,10 +5,12 @@ import QtQuick
 // and the error colour while what it holds is `invalid`.
 Rectangle {
   property bool focused: false
+  property bool hovered: false
   property bool invalid: false
   implicitWidth: 160
-  color: Qt.alpha(Theme.foreground, 0.015)
-  border.color: invalid ? Theme.error : focused ? Theme.primary : Theme.line
+  radius: Theme.radius.ctrl
+  color: Theme.background
+  border.color: invalid ? Theme.error : focused ? Theme.primary : hovered ? Theme.foreground : Theme.rimStrong
   border.width: focused ? 2 : 1
-  Behavior on border.color { ColorAnimation { duration: 150 } }
+  Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 150 } }
 }

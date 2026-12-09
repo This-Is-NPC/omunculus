@@ -77,12 +77,16 @@ Singleton {
     readonly property int cell: 12
   }
 
-  // Corner radii for panels, cards, controls and inline tags.
+  // Corner radii follow Hyprland's decoration:rounding live (0 = sharp, Omarchy
+  // default), capped by element scale so panels, cards, controls and tags stay
+  // proportional when rounding is enabled.
+  property int hyprRounding: 0
+  readonly property bool hasHyprland: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") !== ""
   readonly property QtObject radius: QtObject {
-    readonly property int panel: 6
-    readonly property int card: 6
-    readonly property int ctrl: 4
-    readonly property int tag: 3
+    readonly property int panel: Math.max(0, Math.min(8, root.hyprRounding))
+    readonly property int card: Math.max(0, Math.min(6, root.hyprRounding))
+    readonly property int ctrl: Math.max(0, Math.min(4, root.hyprRounding))
+    readonly property int tag: Math.max(0, Math.min(3, root.hyprRounding))
   }
 
   readonly property QtObject size: QtObject {
@@ -95,6 +99,7 @@ Singleton {
     // A section rule (Kicker).
     readonly property int rule: 26
     readonly property int control: 44
+    readonly property int formControl: 34
     readonly property int controlDense: 28
     readonly property int chip: 26
     // Room beside a bubble for its tools, and the bubble's own inset.
@@ -124,6 +129,16 @@ Singleton {
     readonly property int progress: 6
     readonly property int avatarSm: 24
     readonly property int avatarMd: 32
+    // The Codec: portrait width, smaller portrait width, mini channel's
+    // portrait and signal box, rail of parallel works, message room and tile.
+    readonly property int codecPortrait: 220
+    readonly property int codecPortraitSm: 140
+    readonly property int codecMiniPortrait: 52
+    readonly property int codecMiniWave: 42
+    readonly property int codecRail: 320
+    readonly property int codecMessageMin: 150
+    readonly property int codecMessageMax: 240
+    readonly property int codecTileHeight: 112
   }
 
   // Each text role: its pixel size and letter spacing, and what else it needs.
@@ -148,6 +163,9 @@ Singleton {
     readonly property QtObject tab: QtObject { readonly property int size: 11; readonly property real tracking: 3 }
     // The composer's line, with its padding, and its chevron.
     readonly property QtObject input: QtObject { readonly property int size: 13; readonly property int padding: 10; readonly property int chevron: 14; readonly property int chevronTop: 12 }
+    // The Codec's frequency readout and dialogue line.
+    readonly property QtObject codecFreq: QtObject { readonly property int size: 28; readonly property real tracking: 4 }
+    readonly property QtObject codecText: QtObject { readonly property int size: 15; readonly property real lineHeight: 1.45 }
   }
   // The desktop asks for no animation: read once at start; motion stays on
   // when the setting cannot be read.
@@ -187,13 +205,68 @@ Singleton {
     stdout: StdioCollector { onStreamFinished: root.reducedMotion = text.trim() === "false" }
   }
 
+  property string rawToml: ""
+  property bool lightMarker: false
+
+  Process {
+    id: roundingProc
+    running: root.hasHyprland
+    command: ["hyprctl", "-j", "getoption", "decoration:rounding"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          const parsed = JSON.parse(text)
+          if (parsed && parsed.int !== undefined)
+            root.hyprRounding = Math.max(0, Number(parsed.int) || 0)
+        } catch (err) {}
+      }
+    }
+  }
+
+  readonly property string hyprDir: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/hypr"
+
+  function refreshRounding() {
+    if (hasHyprland && !roundingProc.running)
+      roundingProc.running = true
+  }
+
+  FileView {
+    path: root.hyprDir + "/looknfeel.conf"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.refreshRounding()
+  }
+
+  FileView {
+    path: root.hyprDir + "/hyprland.conf"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.refreshRounding()
+  }
+
   FileView {
     id: colorsFile
     path: root.colorsPath
     watchChanges: true
     printErrors: false
     onFileChanged: root.scheduleReload()
-    onLoaded: root.apply(text())
+    onLoaded: {
+      root.rawToml = text()
+      root.apply(root.rawToml)
+    }
+  }
+
+  FileView {
+    id: lightModeFile
+    path: root.themePath + "/light.mode"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.scheduleReload()
+    onLoaded: {
+      root.lightMarker = true
+      if (root.rawToml !== "")
+        root.apply(root.rawToml)
+    }
   }
 
   FileView {
@@ -215,12 +288,17 @@ Singleton {
     id: reloadTimer
     interval: 100
     onTriggered: {
+      root.lightMarker = false
       colorsFile.path = ""
+      lightModeFile.path = ""
       themeDirectory.path = ""
       Qt.callLater(function() {
         themeDirectory.path = root.themePath
+        lightModeFile.path = root.themePath + "/light.mode"
         colorsFile.path = root.colorsPath
+        lightModeFile.reload()
         colorsFile.reload()
+        root.refreshRounding()
       })
     }
   }
@@ -253,15 +331,49 @@ Singleton {
 
   function apply(toml) {
     const colors = {}
-    let themeMode = "dark"
-    for (const line of toml.split("\n")) {
-      const match = line.match(/^\s*(\w+)\s*=\s*"([^"]+)"/)
-      if (match && match[1] === "mode")
-        themeMode = match[2]
-      else if (match && /^#[0-9a-fA-F]{6}$/.test(match[2]))
-        colors[match[1]] = match[2]
+    let explicitMode = ""
+    const entry = /^\s*([a-z0-9_]+)\s*=\s*(["']?)(#[0-9a-fA-F]{6}|light|dark)\2\s*(?:#.*)?$/
+    for (const line of String(toml || "").split("\n")) {
+      const match = line.match(entry)
+      if (!match)
+        continue
+      const key = match[1], val = match[3]
+      if ((key === "mode" || key === "theme_type") && (val === "light" || val === "dark"))
+        explicitMode = val
+      else if (val.charAt(0) === "#")
+        colors[key] = val
     }
-    mode = themeMode === "light" ? "light" : "dark"
+    const aliases = {
+      background: ["bg", "color0"],
+      foreground: ["fg", "color7"],
+      red: ["color1"],
+      green: ["color2"],
+      yellow: ["color3"],
+      blue: ["color4"],
+      magenta: ["color5", "purple"],
+      cyan: ["color6"],
+      muted: ["color8", "dark_foreground"],
+      orange: ["yellow"]
+    }
+    for (const key in aliases) {
+      if (!colors[key]) {
+        for (const alt of aliases[key]) {
+          if (colors[alt]) {
+            colors[key] = colors[alt]
+            break
+          }
+        }
+      }
+    }
+    let resolvedMode = explicitMode
+    if (!resolvedMode && root.lightMarker)
+      resolvedMode = "light"
+    if (!resolvedMode && colors.background) {
+      const ch = rgb(colors.background)
+      if (ch)
+        resolvedMode = (ch[0] + ch[1] + ch[2]) > 1.5 ? "light" : "dark"
+    }
+    mode = resolvedMode === "light" ? "light" : "dark"
     palette = colors
     background = colors.background || fallback.background
     foreground = colors.foreground || fallback.foreground
