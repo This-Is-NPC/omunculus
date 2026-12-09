@@ -31,7 +31,7 @@ exec = 'exec "$@"'
 path = ".omunculus/store.sqlite3"
 
 [tools]
-paths = ["../../tools", "../codex-like/tools"]
+paths = ["../../tools", "./tools"]
 
 [skills]
 paths = ["~/.agents/skills", ".agents/skills"]

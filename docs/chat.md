@@ -2,7 +2,7 @@
 
 `apps/chat/` is the unified Omunculus workspace app on the shared kit: your
 projects and chats alongside cross-project Approvals, Artifacts Workbench,
-Scheduled Jobs, Analytics, Conflict Resolver, and the 8-section Settings
+Scheduled Jobs, Analytics, Conflict Resolver, and the 9-section Settings
 workbench, with a global `Ctrl+K` Command Palette. The sidebar's project rows
 are projects, never conversations: you pick a project and talk to it in one of
 its chats. This page describes what the app does today; each screen in order of
@@ -29,12 +29,16 @@ From the top:
 - `PINNED` above `PROJECTS` whenever any pinned project is registered (`central`
   starts pinned by default; any project row can be pinned or unpinned with its
   inline pin button, persisted in `$XDG_STATE_HOME/omunculus/chat-pinned.json`),
-  matching the sidebar search box while remaining outside the grouped list;
-- `PROJECTS` with its count, the search box filtering projects by name as you
-  type (`/` focuses it), and the other projects in attention groups;
-- **Settings**, which opens the 8-section Settings workbench, beside the info
+  with the project search box (`/` focuses it) sitting directly above both
+  `PINNED` and `PROJECTS` so typing filters both lists together;
+- `PROJECTS` with its count and the unpinned projects in attention groups;
+- **Settings**, which opens the 9-section Settings workbench, beside the info
   button for the read-only PROJECT SETUP summary;
 - who you are, and whether the server answers.
+
+Palette colors and light/dark mode follow the active Omarchy theme
+(`colors.toml` and `light.mode`), while corner rounding follows Hyprland's
+`decoration:rounding` setting live (sharp `0` corners by default on Omarchy).
 
 Notices from the app appear as toasts at the bottom right, and each can be
 dismissed.
@@ -91,9 +95,10 @@ conversations. On desktop, the single-row header adapts to the active section:
 
 - In **Project Chat**, it holds the project's name, the chat switcher and `+`
   to start another chat, the current status summary, the tonal view tabs
-  (`CHAT`, `TREE`, `FILES`, `COST`, `JOBS`), the `EXCHANGES` toggle, and the
-  `Ctrl+K` Command Palette trigger. Active tabs use a plain tonal fill with no
-  selection bars, keeping the accent reserved for what waits for you.
+  (`CHAT`, `TREE`, `FILES`, `COST`, `JOBS`), the `EXCHANGES` toggle, the `CODEC`
+  toggle (and a radio icon on a phone header), and the `Ctrl+K` Command Palette
+  trigger. Active tabs use a plain tonal fill with no selection bars, keeping
+  the accent reserved for what waits for you.
 - In workspace sections (**Approvals Queue**, **Artifacts**, **Scheduled
   Jobs**, **Analytics**, **Settings**, **Conflict Resolver**), it shows the
   section's icon and title, an active-project chip that returns to that
@@ -197,8 +202,28 @@ Requests the project's agents make to each other are hidden by default. The
 header's EXCHANGES chip shows them in the thread, where they were asked,
 folded to one line until chosen. An exchange is read-only history: the card
 says who decides and what was asked, and you answer it only when you are the
-arbiter. With EXCHANGES off, a hidden exchange leaves no row behind, so
-keyboard navigation never lands on one.
+arbiter. With EXCHANGES off, a hidden exchange leaves no row behind, so keyboard navigation never lands on one.
+
+## Codec view
+
+The header's `CODEC` toggle (or **Open Codec View** in the Command Palette)
+switches Project Chat between the scrolling thread and `CodecView`:
+
+- **Stage**: pairs the two participants of the tuned channel in 4:5 portraits
+  flanking a center transceiver box (channel mode, large frequency readout, and
+  oscilloscope `EcgTrace`), using configured agent images from `AgentImages` or
+  a tactical bust-silhouette fallback when none is set.
+- **Conversation box**: shows one transmission at a time (speaker, timestamp,
+  and body), with `<` / `>` controls (and `Left` / `Right` keys) to step
+  through earlier messages in the channel. The composer starts hidden; pressing
+  the pencil button or `T` opens it in place (`Esc` or sending closes it
+  again). Pending requests addressed to you render their inline answer or
+  approval controls directly inside the box. The microphone button beside the
+  pencil is a visual placeholder for push-to-talk.
+- **Parallel Works**: appears automatically whenever other works handed down in
+  the active conversation exist, listing mini-Codec tiles (docked in a right
+  rail on windows at least 920 px wide, or stacked under the conversation box
+  on narrow windows). Clicking any tile tunes it onto the main stage.
 
 ## The panel
 
@@ -306,8 +331,11 @@ cross-project and project workbenches:
 - **Analytics** (`AnalyticsView`): a configurable cross-project dashboard
   backed by `AnalyticsClient` (`GET /v1/analytics` and
   `GET /v1/projects/{id}/resources`). Top controls select the window (`7d`,
-  `30d`, `90d`), filter by project, refresh, or enter **Configure Layout** edit
-  mode. A KPI strip summarizes spend, runs/works, commits/LOC, and saved/temp
+  `30d`, `90d`), filter by node (**All nodes**, **local (this node)**, or any
+  registered peer node — aggregating across all reachable nodes when **All
+  nodes** is active and scoping the project list to the selected node), filter by
+  project, refresh, or enter **Configure Layout** edit mode. A KPI strip
+  summarizes spend, runs/works, commits/LOC, and saved/temp
   artifacts over a 1x1 / 2x1 widget grid with six built-in widgets: *Daily
   Activity*, *Top Agents*, *Top Projects*, *Top Models*, *Git Velocity &
   Deliverables*, and *Project Process Resources (CPU / RAM)* (with high-memory
@@ -322,18 +350,29 @@ cross-project and project workbenches:
   **Commit**, **Abort Merge**, and **Ask Agent to Rebase**) at top, and
   displays a hunk-by-hunk diff viewer (`<<<<<<< current` / `=======` /
   `>>>>>>> incoming`) on the right.
-- **Settings** (`SettingsWorkbench`): an 8-section configuration workbench in a
+- **Settings** (`SettingsWorkbench`): a 9-section configuration workbench
+  grouped into **Workspace** (**Projects**, **Agents**, **Workflows**),
+  **Capabilities** (**Models**, **Tools, MCP & Skills**), and **Access &
+  Runtime** (**Providers & Auth**, **Secrets**, **Nodes**, **Policy**) in a
   4-column layout (`Sections | Master List | Detail Editor | Inspector`,
   collapsing cleanly on narrow viewports) editing the project config directly
-  via `/v1/projects/{id}/config`. The eight sections are **Workflows**,
-  **Tools, MCP & Skills**, **Providers & Auth** (with each provider's base
+  via `/v1/projects/{id}/config`. **Providers & Auth** loads declarative
+  templates from `priv/providers/*.toml` (overridable in
+  `~/.config/omunculus/providers/*.toml`) alongside automatic live detection of
+  local endpoints (**Ollama**, **LM Studio**, **vLLM**), each provider's base
   endpoint `url`, `none` keyless mode, `SecretPicker` for omapass/auth
-  references, and live OAuth 2.0 Device Authorization initiation), **Nodes**
-  (with peer node connection tests), **Projects**, **Models** (inheriting the
-  selected provider's endpoint `url` with an optional per-model override and
-  model probe tests), **Agents**, and **Policy** (*Execution & Retries*,
-  *Budget Guardrails*, *Worktree Isolation*, and *Artifact Store*
-  `temp_ttl_days`).
+  references, a `Custom` blank option, and live OAuth 2.0 Device Authorization
+  initiation; **Secrets** manages `omapass://` vault entries, `$ENV` references,
+  and named secret bindings; **Nodes** shows the active connected local node
+  alongside registered additional same-host (`socket` or loopback HTTP) and remote
+  HTTP nodes, with add, edit, delete, and connection test controls via
+  `/v1/nodes`; **Models** inherits the selected provider's endpoint `url` with
+  an optional per-model override, queries the provider's `/models` endpoint live (including
+  for custom URLs), exposes `max_tokens` for `anthropic-messages`, and runs
+  model probe tests; and **Policy** edits one selected subsection at a time
+  (*Execution & Retries* and *Budget Guardrails* via `/v1/projects/{id}/config/policy`,
+  with *Worktree Isolation* and *Artifact Store* `temp_ttl_days` displayed
+  read-only from `omunculus.toml`).
 
 ## Internal deep links
 
@@ -354,8 +393,8 @@ opening `omunculus://analytics`).
 | `omunculus://projects/<id>/artifacts` · `.../jobs` · `.../analytics` | Switch to project `<id>` and open Artifacts, Scheduled Jobs, or Analytics filtered to `<id>` |
 | `omunculus://projects/<id>/works/<work_id>` | Switch to project `<id>` and open `<work_id>` in the Work Item View |
 | `omunculus://projects/<id>/conflicts/<work_id>` | Open `<work_id>` in Conflict Resolver for project `<id>` |
-| `omunculus://settings[/<section>[/<item-or-new>]]` | Open Settings for the active project (`workflows`, `tools`, `providers`, `nodes`, `projects`, `models`, `agents`, `policy`; aliases `secrets`, `mcp`, `skills`, `auth`) |
-| `omunculus://settings/tools/<subFilter>[/<item-or-new>]` | Open Tools, MCP & Skills filtered to `secrets`, `mcp`, `skills`, or `all`, selecting `<item>` or opening a `new` form |
+| `omunculus://settings[/<section>[/<item-or-new>]]` | Open Settings for the active project (`projects`, `agents`, `workflows`, `models`, `tools`, `providers`, `secrets`, `nodes`, `policy`; aliases `mcp`, `skills`, `auth`) |
+| `omunculus://settings/tools/<subFilter>[/<item-or-new>]` | Open Tools, MCP & Skills filtered to `tools`, `mcp`, `skills`, or `all`, selecting `<item>` or opening a `new` form (`secrets` redirects to top-level `secrets`) |
 | `omunculus://chat` · `omunculus://approvals[/<request_id>]` · `omunculus://artifacts` · `omunculus://jobs` · `omunculus://analytics` | Top-level workspace section shortcuts for the active project (or `?project=<id>`) |
 | `omunculus://works/<work_id>` · `omunculus://conflicts/<work_id>` | Open `<work_id>` in Work Item View or Conflict Resolver for the active project (or `?project=<id>`) |
 
@@ -392,6 +431,9 @@ from `TREE` switches straight to its full-screen Work Item View.
 | PgUp · PgDn | five rows up or down |
 | Home | the first row |
 | End | the end of the thread |
+| T | open the composer in Codec view |
+| Esc | close the composer in Codec view |
+| Left · Right | step to older or newer transmissions in Codec view |
 
 ## Limits
 
@@ -406,6 +448,7 @@ from `TREE` switches straight to its full-screen Work Item View.
 - PROJECT SETUP is a compact read-only dialog; edit configuration in the
   Settings workbench.
 - The chat has no keys dialog and no Quickshell IPC of its own.
+- Push-to-talk in Codec view is a placeholder until voice transport lands.
 
 ## What it keeps
 

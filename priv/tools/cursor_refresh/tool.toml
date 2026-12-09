@@ -1,9 +1,0 @@
-name = "cursor_refresh"
-kind = "tool"
-triggers = ["harness"]
-description = "Refreshes a stored Cursor credential."
-tags = ["auth"]
-command = ["./run"]
-
-[parameters]
-type = "object"

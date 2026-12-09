@@ -39,7 +39,8 @@ apps/kit/            what the apps share: ui/, the theme and controls, client/, 
 lib/omunculus/       core, config, artifacts, server, tool, tools, hooks, models, execution, store
 lib/mix/tasks/       the omunculus mix task
 priv/tools/          builtin tool and hook manifests
-priv/presets/        default, codex-like, pi-like, standard
+priv/providers/      bundled official API-key and local provider manifests
+priv/presets/        default, standard, central
 priv/packs/system/   the system team: the steward, the auditor and the refiner, their portraits and their
                      skills team-design, team-composition, configure, audit, refine
 priv/packs/standard/ the standard team: concierge, coordinator, investigator, implementer, reviewer

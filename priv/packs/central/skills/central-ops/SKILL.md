@@ -55,7 +55,7 @@ When setting up a new or cloned repository on the host:
 
 Once the repository exists and the user wants Omunculus to manage it:
 
-1. Ask which preset fits (`default`, `standard`, `codex-like`, `pi-like`, or a
+1. Ask which preset fits (`default`, `standard`, `central`, or a
    custom config) and what project id to register.
 2. Use `server_project` to create the project config (with `[access]` and local
    administrator bootstrap) and register it live into the running Omunculus

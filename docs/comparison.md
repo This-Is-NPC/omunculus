@@ -51,7 +51,7 @@ supports, not written yet ·
 | **Coding: editing** | Exact, unique replacement | **P** | **P** | **P** | **P** |
 | | Multi-edit, patch, diff, read before edit | **P** `edit` applies several replacements atomically, `patch` several files; refuses a file that changed since it was read; per-call diff through `changes` | **P** | **P** | **P** |
 | | Formatter after edit | **P** `[settings.format]` maps an extension to a command; `write`, `edit` and `patch` run it on each written file inside the sandbox, and a failure is said in the output without undoing the write | ? | **P** | ? |
-| **Coding: execution** | Shell | **P** one `sh` per run, kept by `Tool.Resident` (codex-like preset) | **P** persistent | **P** | **P** persistent |
+| **Coding: execution** | Shell | **P** one `sh` per run, kept by `Tool.Resident` (central preset) | **P** persistent | **P** | **P** persistent |
 | | Background processes | **—** event-driven | **P** | **P** | **P** |
 | | Timeout | **P** `timeout_ms` per call, up to `[settings.bash] max_timeout_ms`; the command is killed and the shell stays open | **P** | **P** | **P** |
 | | Network for dependencies | **P** through a `sandbox.network` grant | ◐ | **P** uncontrolled | **P** |

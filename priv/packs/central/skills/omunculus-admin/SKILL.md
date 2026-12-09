@@ -41,7 +41,7 @@ authentication, secrets, packs, tools, or peer nodes, and coordinating with the
   - `[access]` & `[accounts]` — role-based capabilities and named participant
     identities.
 - **Presets (`priv/presets/`):** starter `omunculus.toml` templates (`central`,
-  `default`, `standard`, `codex-like`, `pi-like`) applied with `omunculus
+  `default`, `standard`) applied with `omunculus
   preset <name>` or via `server_project`.
 
 ## 2. Live project management with `server_project`

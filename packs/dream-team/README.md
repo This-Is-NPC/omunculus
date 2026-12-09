@@ -220,7 +220,7 @@ operation's calls and that the answers stay neutral.
    with `git var GIT_AUTHOR_IDENT`, as a commit does, and never ask for
    one.
 4. Its agents work through `bash`, which the pack `requires` and does not
-   bring: add the codex-like preset's tools (`priv/presets/codex-like/tools`)
+   bring: add the central preset's tools (`priv/presets/central/tools`)
    to the project's `[tools] paths`.
 5. Import it: `omunculus pack --path <this folder> --models team=<model>
    --auth homologation=<login>,production=<login>`. It writes the pack to

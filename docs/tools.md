@@ -902,7 +902,7 @@ like the rest.
 
 ## Shell
 
-`bash` (shipped by the `codex-like` preset and included in `central`) runs a command as an `sh`
+`bash` (shipped by the `central` preset) runs a command as an `sh`
 script in the run's shell: one `sh` in the run's sandbox, started by the
 first call and kept by the same mechanism as `keep_alive_ms`
 ([Tools](#tools)), with no idle end: it lives until the run's process
@@ -1113,7 +1113,7 @@ sequence  = work, delegate, continue, break, wait, end, done, cancel, ask, escal
 catalog   = tool_search
 memory    = remember, recall, forget, nap, zoom, history_search
 skills    = skill, and every skill.<name> of [skills] paths
-cli       = send, jobs, inbox, inbox_read, prompt, config, configure, model_test, omapass, overview, tools, pack, login, logout, cursor_login, preset, version, update, setup
+cli       = send, jobs, inbox, inbox_read, prompt, config, configure, model_test, omapass, overview, tools, providers, pack, login, logout, preset, version, update, setup
 configuring = config, overview, propose_config, propose_pack
 scheduling  = propose_job
 assembly  = assemble

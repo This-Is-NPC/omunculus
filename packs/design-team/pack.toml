@@ -11,7 +11,7 @@ omunculus = ">= 0.3.0"
 roles = ["team"]
 
 [pack.requires]
-bash = "the codex-like preset's tools (priv/presets/codex-like/tools)"
+bash = "the central preset's tools (priv/presets/central/tools)"
 deploy_preview = "the dream-team pack (packs/dream-team)"
 
 # Answers the project manager: briefing, rounds, assessments; hands each design

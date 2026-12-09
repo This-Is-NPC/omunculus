@@ -35,7 +35,7 @@ path = ".omunculus/store.sqlite3"
 changes = ".omunculus/changes"
 
 [tools]
-paths = ["../../../priv/tools", "../../../priv/presets/codex-like/tools"]
+paths = ["../../../priv/tools", "../../../priv/presets/central/tools"]
 
 [skills]
 paths = []

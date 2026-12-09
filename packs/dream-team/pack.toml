@@ -11,7 +11,7 @@ roles = ["team"]
 auth = ["homologation", "production"]
 
 [pack.requires]
-bash = "the codex-like preset's tools (priv/presets/codex-like/tools)"
+bash = "the central preset's tools (priv/presets/central/tools)"
 
 [secrets.deploy_preview]
 DEPLOY_KEY = "homologation"

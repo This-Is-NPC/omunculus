@@ -45,11 +45,11 @@ omunculus](docs/how-to-install-and-remove.md) has the steps.
 folder to a first message answered, without a network. [The map of the
 documentation](docs/README.md) lists every page by the question it answers.
 
-Five presets come with it: `central` (the host-machine home-base concierge and
+Three presets come with it: `central` (the host-machine home-base concierge and
 system team, with workspace `host` at `~` and bundled `central-ops`,
 `omarchy-maintenance` and `omunculus-admin` skills — provisioned automatically
 by `omunculus setup`), `default` (a concierge, a worker and a reviewer, with
-the system team), `codex-like`, `pi-like` and `standard` (a concierge, a
+the system team), and `standard` (a concierge, a
 coordinator and an investigator, an implementer and a reviewer; only the
 implementer writes, and the concierge must tell you what a work produced
 before it closes the work). `omunculus preset <name>` applies one.

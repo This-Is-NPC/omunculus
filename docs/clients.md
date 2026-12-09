@@ -133,7 +133,7 @@ it; of several, the chat opens on the registry, with an empty
 
 | App | Is |
 | --- | --- |
-| [`apps/chat`](chat.md) | the unified workspace app: projects by what they need, chats with onboarding and streaming stop, cross-project Approvals, Artifacts Workbench with `v1 <-> v2` compare, Scheduled Jobs, configurable Analytics, Conflict Resolver, 8-section Settings workbench, and global `Ctrl+K` Command Palette |
+| [`apps/chat`](chat.md) | the unified workspace app: projects by what they need, chats with onboarding and streaming stop, cross-project Approvals, Artifacts Workbench with `v1 <-> v2` compare, Scheduled Jobs, configurable Analytics, Conflict Resolver, 9-section Settings workbench, and global `Ctrl+K` Command Palette |
 
 It is QML on Quickshell and uses `apps/kit`:
 

@@ -55,11 +55,12 @@ another project with the server: its id and the path of its config file) and
 the button that folds the sidebar (`Ctrl+B`). Under them sit the workspace
 navigation sections: **Project Chat**, **Approvals** (with a live badge of
 pending requests waiting on you across projects), **Artifacts**, **Scheduled
-Jobs**, and **Analytics**. Below those, `PROJECTS` with its search (filtering
-projects by name as you type) and the projects in attention groups with a count
-each: NEEDS YOU, WORKING and QUIET, and READING under them while a project's
+Jobs**, and **Analytics**. Below those sit the project search box (`/` focuses
+it, filtering both `PINNED` and `PROJECTS`), `PINNED` when any project is
+pinned, and `PROJECTS` with projects in attention groups with a count each:
+NEEDS YOU, WORKING and QUIET, and READING under them while a project's
 conversations are still being read. At the bottom sit **Settings** (opening the
-8-section Settings workbench) beside the read-only PROJECT SETUP info icon,
+9-section Settings workbench) beside the read-only PROJECT SETUP info icon,
 followed by who you are and whether the server answers.
 
 A project is one row: its name, one line of what is happening in it, and a
@@ -87,7 +88,8 @@ project, search and open Settings. The marks and lines are in
 
 Picking a project opens its primary chat. In Project Chat, the header has the
 project's name, the line its sidebar row says, the chat on screen and the ways
-to switch or start another, the EXCHANGES chip, the toggles CHAT, TREE, FILES,
+to switch or start another, the EXCHANGES chip, the CODEC toggle
+([Codec view](#35-codec-view)), the toggles CHAT, TREE, FILES,
 COST and JOBS, and the `Ctrl+K` Command Palette button. In workspace sections
 (Approvals, Artifacts, Scheduled Jobs, Analytics, Settings, Conflict Resolver),
 the header shows the section icon and title, an active-project chip back to
@@ -107,8 +109,9 @@ picked, the main area says "Pick a project to talk to its team."
 ### 22. The thread
 
 The chat on screen read as history, newest at the bottom, in a column up to
-600 px wide. What you and the agent you talk to said are bubbles; the notes
-its team left are quoted cards. Under the words, each work the team took on is
+600 px wide (toggling `CODEC` switches to [Codec view](#35-codec-view)). What
+you and the agent you talk to said are bubbles; the notes its team left are
+quoted cards. Under the words, each work the team took on is
 a line of the hierarchy: the agent it was handed to, its state and the works
 it handed down. The chevron folds what it handed down; the arrow opens the
 work's own thread in place, with its agents' runs, tool calls and notes. While
@@ -225,8 +228,10 @@ retention policy).
 ### 31. Analytics
 
 Configurable cross-project dashboard. The top bar switches the window (`7d`,
-`30d`, `90d`), filters by project, refreshes data, or toggles **Configure
-Layout** edit mode. A KPI strip summarizes USD spend, runs/works, commits/LOC,
+`30d`, `90d`), filters by node (`All nodes`, `local (this node)`, or any
+registered peer node) and project (scoped to the chosen node), refreshes data,
+or toggles **Configure Layout** edit mode. A KPI strip summarizes USD spend,
+runs/works, commits/LOC,
 and saved/temp artifacts above a `1x1`/`2x1` grid of six built-in widgets:
 *Daily Activity*, *Top Agents*, *Top Projects*, *Top Models*, *Git Velocity &
 Deliverables*, and *Project Process Resources (CPU / RAM)* (highlighting high
@@ -245,14 +250,24 @@ right pane displays each conflict hunk (`<<<<<<< current` / `=======` /
 
 ### 33. Settings Workbench
 
-Unified 8-section configuration editor in a 4-column layout (`Sections | Master
-List | Detail Editor | Inspector`, collapsing cleanly on medium and phone
-widths): **Workflows**, **Tools, MCP & Skills**, **Providers & Auth** (with
-`SecretPicker` and live OAuth 2.0 Device Authorization initiation), **Nodes**
-(with live connection testing), **Projects**, **Models** (with probe testing),
-**Agents**, and **Policy** (*Execution & Retries*, *Budget Guardrails*,
-*Worktree Isolation*, and *Artifact Store* `temp_ttl_days`). Edits write back
-atomically via `/v1/projects/{id}/config` with optimistic revision checks.
+Unified 9-section configuration editor grouped into **Workspace** (**Projects**,
+**Agents**, **Workflows**), **Capabilities** (**Models**, **Tools, MCP &
+Skills**), and **Access & Runtime** (**Providers & Auth**, **Secrets**,
+**Nodes**, **Policy**) in a 4-column layout (`Sections | Master List | Detail
+Editor | Inspector`, collapsing cleanly on medium and phone widths):
+**Providers & Auth** loads provider templates from `priv/providers/*.toml`
+(and `~/.config/omunculus/providers/*.toml`) with live local-endpoint detection
+and a `Custom` option alongside `SecretPicker` and live OAuth 2.0 Device
+Authorization initiation, **Secrets** manages `omapass://` and `$ENV` secret
+bindings, **Nodes** displays the active connected node alongside additional
+same-host (`socket` / loopback HTTP) and remote nodes with add/edit/delete
+controls and live connection testing, **Models** discovers available model IDs live from the provider's `/models` endpoint (`max_tokens`
+included when `anthropic-messages`) and supports probe testing, and **Policy**
+shows the active subsection at a time
+(*Execution & Retries* and *Budget Guardrails* editable, *Worktree Isolation*
+and *Artifact Store* `temp_ttl_days` read-only from `omunculus.toml`). Edits
+write back atomically via `/v1/projects/{id}/config` with optimistic revision
+checks.
 
 ### 34. Command Palette
 
@@ -266,3 +281,17 @@ approvals, scheduled jobs, new chat/project actions, and starter prompts.
 | ↑ · ↓ | move through matches |
 | Enter | invoke the selected item |
 | Esc | close |
+
+### 35. Codec view
+
+Toggled from `CODEC` in the desktop header (or the radio icon on a phone header)
+or via the Command Palette. Shows the tuned conversation or work channel as two
+4:5 portraits (configured agent images or a tactical silhouette fallback)
+flanking a centered transceiver box (frequency readout and live `EcgTrace`),
+above a single-transmission dialogue box with `<` / `>` and `Left` / `Right`
+controls to step through earlier messages. The composer stays hidden until opened
+via the pencil button or `T` (`Esc` closes it); pending requests addressed to
+you render their inline answer or approval buttons directly inside the box.
+Handed-down works running in parallel appear as clickable mini-Codec tiles when
+any exist (docked in a right rail on windows 920 px and wider, or stacked below
+on narrower screens).

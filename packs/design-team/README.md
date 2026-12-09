@@ -91,8 +91,8 @@ secrets) and checks that `deploy.toml`'s app is the site's, not
 ## Importing it
 
 It works for the project manager and publishes with the dream team's
-`deploy_preview`, which it `requires`, as it does `bash`, the codex-like
-preset's (`priv/presets/codex-like/tools`, in the project's `[tools]
+`deploy_preview`, which it `requires`, as it does `bash`, the central
+preset's (`priv/presets/central/tools`, in the project's `[tools]
 paths`): import the dream team first, then this team beside the
 seller. The publisher commits under the git identity the project
 gives commands, as the dream team's README says, and sets none of its

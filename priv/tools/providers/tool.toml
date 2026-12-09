@@ -1,0 +1,32 @@
+name = "providers"
+kind = "tool"
+triggers = ["cli"]
+config = false
+description = """
+Lists bundled and user-configured provider templates (`priv/providers/*.toml`
+and `~/.config/omunculus/providers/*.toml`) with live autodetection of local
+endpoints, or queries a provider's `/models` endpoint when `provider` or `url`
+is given.
+"""
+tags = ["cli", "config"]
+groups = ["cli"]
+module = "Omunculus.Tools.Providers"
+
+[parameters]
+type = "object"
+
+[parameters.properties.provider]
+type = "string"
+description = "Configured `[auth.<name>]` provider id whose `/models` endpoint should be queried."
+
+[parameters.properties.url]
+type = "string"
+description = "Endpoint base URL override to query `/models` directly."
+
+[parameters.properties.api]
+type = "string"
+description = "Optional adapter hint (`anthropic-messages`, `openai-responses`, `openai-completions`)."
+
+[parameters.properties.probe]
+type = "boolean"
+description = "Probe local providers (`local = true`) for availability; true when omitted."

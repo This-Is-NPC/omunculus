@@ -1,0 +1,11 @@
+id = "anthropic"
+label = "Anthropic"
+kind = "api_key"
+url = "https://api.anthropic.com/v1"
+key_hint = "$ANTHROPIC_API_KEY"
+default_api = "anthropic-messages"
+models_path = "/models"
+order = 10
+
+[default_body]
+max_tokens = 16384
