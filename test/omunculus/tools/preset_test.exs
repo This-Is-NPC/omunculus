@@ -25,41 +25,40 @@ defmodule Omunculus.Tools.PresetTest do
     }
   end
 
-  test "applying codex-like writes the TOML and the bash tool folder", %{root: root} do
-    assert Preset.run(input(root, %{"name" => "codex-like", "from" => from("codex-like")})) == %{
+  test "applying central writes the TOML and the bash tool folder", %{root: root} do
+    assert Preset.run(input(root, %{"name" => "central", "from" => from("central")})) == %{
              "ok" => true,
-             "output" => Out.preset_applied("codex-like"),
+             "output" => Out.preset_applied("central"),
              "emit" => []
            }
 
-    assert File.read!(Path.join(root, "omunculus.toml")) =~ "agents.codex"
+    assert File.read!(Path.join(root, "omunculus.toml")) =~ "central"
     assert File.read!(Path.join([root, "tools", "bash", "tool.toml"])) =~ ~s(name = "bash")
 
     {:ok, config} = Config.load(Path.join(root, "omunculus.toml"))
     assert Fixtures.package_tools() in config.tools.paths
-    assert Path.join(from("codex-like"), "tools") in config.tools.paths
     assert Path.join(root, "tools") in config.tools.paths
     assert Enum.all?(config.tools.paths, &(Path.type(&1) == :absolute))
     assert config.execution.sandbox.script == Application.app_dir(:omunculus, "priv/sandbox.js")
   end
 
-  test "applying codex-like overwrites an existing omunculus.toml", %{root: root} do
+  test "applying central overwrites an existing omunculus.toml", %{root: root} do
     File.write!(Path.join(root, "omunculus.toml"), "stale")
 
-    assert Preset.run(input(root, %{"name" => "codex-like", "from" => from("codex-like")}))["ok"] ==
+    assert Preset.run(input(root, %{"name" => "central", "from" => from("central")}))["ok"] ==
              true
 
     refute File.read!(Path.join(root, "omunculus.toml")) == "stale"
   end
 
-  test "applying pi-like writes no bash tool", %{root: root} do
-    assert Preset.run(input(root, %{"name" => "pi-like", "from" => from("pi-like")})) == %{
+  test "applying standard writes no bash tool", %{root: root} do
+    assert Preset.run(input(root, %{"name" => "standard", "from" => from("standard")})) == %{
              "ok" => true,
-             "output" => Out.preset_applied("pi-like"),
+             "output" => Out.preset_applied("standard"),
              "emit" => []
            }
 
-    assert File.read!(Path.join(root, "omunculus.toml")) =~ "agents.pi"
+    assert File.read!(Path.join(root, "omunculus.toml")) =~ "standard"
     refute File.exists?(Path.join([root, "tools", "bash"]))
     refute File.dir?(Path.join(root, "tools"))
   end
@@ -107,7 +106,7 @@ defmodule Omunculus.Tools.PresetTest do
 
   test "a bundled preset is found without from", %{root: root} do
     path = Path.join(root, "omunculus.toml")
-    assert %{"ok" => true} = Preset.run(input(root, %{"name" => "pi-like"}))
+    assert %{"ok" => true} = Preset.run(input(root, %{"name" => "standard"}))
     assert File.regular?(path)
     assert {:ok, _config} = Config.load(path)
   end

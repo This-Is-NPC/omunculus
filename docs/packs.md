@@ -58,7 +58,7 @@ A tool a team's agents use that the pack does not bring goes in
 
 ```toml
 [pack.requires]
-bash = "the codex-like preset's tools (priv/presets/codex-like/tools)"
+bash = "the central preset's tools (priv/presets/central/tools)"
 ```
 
 Loading a config refuses a pack whose required tools its catalog — the

@@ -648,15 +648,13 @@ defmodule Omunculus.ConfigTest do
     assert ceiling.human == ["sandbox.write"]
   end
 
-  test "codex-like and pi-like presets leave sandbox.write to the person" do
-    for {preset, agent} <- [{"codex-like", "codex"}, {"pi-like", "pi"}] do
-      path = Application.app_dir(:omunculus, "priv/presets/#{preset}/omunculus.toml")
-      assert {:ok, %Config{agents: agents}} = Config.load(path)
-      ceiling = agents[agent].ceiling
-      assert "request_access" in ceiling.granted
-      refute "sandbox.write" in ceiling.granted
-      assert "sandbox.write" in ceiling.human
-    end
+  test "central preset leaves sandbox.write to the person" do
+    path = Application.app_dir(:omunculus, "priv/presets/central/omunculus.toml")
+    assert {:ok, %Config{agents: agents}} = Config.load(path)
+    ceiling = agents["central"].ceiling
+    assert "request_access" in ceiling.granted
+    refute "sandbox.write" in ceiling.granted
+    assert "sandbox.write" in ceiling.human
   end
 
   test "the default delivery workflow's review step denies filesystem writes" do
@@ -3263,20 +3261,6 @@ defmodule Omunculus.ConfigAuthTest do
     assert resolved.auth.providers["openai"].key == "overlay"
   end
 
-  test "pi-like preset loads public Claude Code oauth" do
-    path = Application.app_dir(:omunculus, "priv/presets/pi-like/omunculus.toml")
-    assert {:ok, config} = Config.load(path)
-    provider = config.auth.providers["anthropic"]
-    assert provider.kind == "oauth-code"
-    assert provider.authorize_url == "https://claude.ai/oauth/authorize"
-    assert provider.token_url == "https://console.anthropic.com/v1/oauth/token"
-    assert provider.client_id == "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
-    assert config.models["claude"].api == "anthropic-messages"
-    assert config.models["claude"].module == Omunculus.Model.AnthropicMessages
-    assert config.models["claude"].input["provider"] == "anthropic"
-    assert config.models["claude"].input["url"] == "https://api.anthropic.com/v1"
-  end
-
   test "default preset loads without auth" do
     path = Application.app_dir(:omunculus, "priv/presets/default/omunculus.toml")
     assert {:ok, config} = Config.load(path)
@@ -3309,8 +3293,8 @@ defmodule Omunculus.ConfigAuthTest do
     write_toml(dir, """
     [models.local]
     api = "command"
-    command = ["./bridges/cursor-agent"]
-    model = "composer-2.5"
+    command = ["./bridges/custom-agent"]
+    model = "custom-1"
 
     [agents.concierge]
     depth = 0
@@ -3321,17 +3305,8 @@ defmodule Omunculus.ConfigAuthTest do
     assert {:ok, config} = load(dir)
     assert config.models["local"].api == "command"
     assert config.models["local"].module == Omunculus.Model.Command
-    assert hd(config.models["local"].input["command"]) == Path.expand("bridges/cursor-agent", dir)
-    assert config.models["local"].input["model"] == "composer-2.5"
-  end
-
-  test "codex-like preset loads public Codex oauth" do
-    path = Application.app_dir(:omunculus, "priv/presets/codex-like/omunculus.toml")
-    assert {:ok, config} = Config.load(path)
-    provider = config.auth.providers["openai-codex"]
-    assert provider.kind == "oauth-code"
-    assert provider.authorize_url == "https://auth.openai.com/oauth/authorize"
-    assert config.models["codex"].api == "openai-responses"
+    assert hd(config.models["local"].input["command"]) == Path.expand("bridges/custom-agent", dir)
+    assert config.models["local"].input["model"] == "custom-1"
   end
 
   test "openai-responses loads the responses adapter", %{dir: dir} do

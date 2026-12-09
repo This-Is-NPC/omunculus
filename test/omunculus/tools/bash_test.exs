@@ -214,8 +214,8 @@ defmodule Omunculus.Tools.BashTest do
     refute Map.has_key?(catalog, "bash")
   end
 
-  test "the codex-like preset's manifest wires bash to this module", %{root: root} do
-    path = Path.join(:code.priv_dir(:omunculus), "presets/codex-like/tools/bash/tool.toml")
+  test "the central preset's manifest wires bash to this module", %{root: root} do
+    path = Path.join(:code.priv_dir(:omunculus), "presets/central/tools/bash/tool.toml")
 
     assert {:ok, manifest} = Manifest.load(path)
     assert manifest.name == "bash"

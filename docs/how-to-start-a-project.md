@@ -29,14 +29,13 @@ on the `fake` model. Putting the agents on a real model is
    preset default applied
    ```
 
-   Omunculus bundles four presets:
+   Omunculus bundles three presets:
 
    | Name | What it is |
    | --- | --- |
    | `default` | a concierge at depth 0, a worker and a reviewer below it, on the `fake` model, no shell; it imports the [system team](packs.md#the-system-team) |
-   | `codex-like` | a Codex-shaped ceiling, with a `bash` tool |
-   | `pi-like` | a Pi-shaped ceiling, with an Anthropic login declared |
    | `standard` | the [standard team](packs.md#the-standard-team): a concierge at depth 0, a coordinator and an investigator at depth 1, an implementer and a reviewer at depth 2, on the `fake` model; only the implementer writes, through a workflow |
+   | `central` | the home-base machine manager (`Central` + system team) with the `bash` tool and `[tools]` pointing at `priv/presets/central/tools` |
 
    A preset of your own is a folder holding `omunculus.toml`:
    `omunculus preset <name> --from <folder>`.

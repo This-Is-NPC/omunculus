@@ -66,10 +66,10 @@ lacks. What a pack holds and how teams talk to each other is
 
   ```console
   $ <checkout>/bin/omunculus pack --path <checkout>/packs/design-team --models team=fake
-  pack design-team requires tools the project lacks: bash (the codex-like preset's tools (priv/presets/codex-like/tools)); deploy_preview (the dream-team pack (packs/dream-team)); add a [tools] path that holds them or import the pack that brings them
+  pack design-team requires tools the project lacks: bash (the central preset's tools (priv/presets/central/tools)); deploy_preview (the dream-team pack (packs/dream-team)); add a [tools] path that holds them or import the pack that brings them
   ```
 
-  Add `<checkout>/priv/presets/codex-like/tools` to `[tools] paths`, and
+  Add `<checkout>/priv/presets/central/tools` to `[tools] paths`, and
   import the dream team first.
 - A team a pack brings at depth 0 shares it with the agents already there:
   `send` then names the agent a message is for with `--agent`.

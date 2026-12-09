@@ -13,8 +13,7 @@ required table is still a refusal, not an implied default.
 ## 1. One agent, no work
 
 A single depth-0 agent. `send` opens a run; there is no work below it and
-no workflow. The model reads and edits, and asks you when `sandbox.write` is not have.
-This is the `pi-like` preset, minus the Anthropic login.
+no workflow. The model reads and edits, and asks you when `sandbox.write` is not held.
 
 ```mermaid
 flowchart LR
@@ -580,16 +579,16 @@ timeout_ms = 120000
 **A program over the sandbox NDJSON protocol:**
 
 ```toml
-[auth.cursor]
+[auth.custom]
 kind = "tool"
-login = "cursor_login"
-refresh = "cursor_refresh"
+login = "custom_login"
+refresh = "custom_refresh"
 
-[models.cursor]
-provider = "cursor"
+[models.custom]
+provider = "custom"
 api = "command"
-command = ["./bridges/cursor-agent"]
-model = "composer-2.5"
+command = ["./bridges/custom-agent"]
+model = "custom-1"
 ```
 
 `command` is a program of your own that speaks the protocol; no preset
@@ -619,7 +618,6 @@ daemons, extra stores, or extra contracts. The model still calls `tools.*`,
 the store still applies `emit`, and a layer of config still never widens
 another.
 
-The shipped folders — `priv/presets/default`, `codex-like`, `pi-like`,
-`standard` — are four of these shapes already filled in, including
-`[execution]`. Start from one of them, then delete or add tables until the
-file matches the job.
+The shipped folders — `priv/presets/default`, `standard`, and `central` —
+are starter shapes already filled in, including `[execution]`. Start from one of
+them, then delete or add tables until the file matches the job.

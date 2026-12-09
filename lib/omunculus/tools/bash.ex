@@ -1,6 +1,6 @@
 defmodule Omunculus.Tools.Bash do
   @moduledoc """
-  `bash` tool, shipped only by the `codex-like` preset: runs `command` as an
+  `bash` tool, shipped by the `central` preset: runs `command` as an
   `sh` script in the run's shell and returns the captured output. The shell
   is one `sh` in the run's sandbox, kept by `Tool.Resident` for the run: the
   calls share its directory, variables and functions, and the sandbox is

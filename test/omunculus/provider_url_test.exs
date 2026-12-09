@@ -141,8 +141,8 @@ defmodule Omunculus.ProviderUrlTest do
 
     [auth.custom]
     kind = "tool"
-    login = "cursor_login"
-    refresh = "cursor_refresh"
+    login = "custom_login"
+    refresh = "custom_refresh"
     url = "https://custom.example.test/v1/chat/completions"
 
     [models.m1]

@@ -1,0 +1,8 @@
+id = "openrouter"
+label = "OpenRouter"
+kind = "api_key"
+url = "https://openrouter.ai/api/v1"
+key_hint = "$OPENROUTER_API_KEY"
+default_api = "openai-completions"
+models_path = "/models"
+order = 50

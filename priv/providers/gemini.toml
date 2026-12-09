@@ -1,0 +1,8 @@
+id = "gemini"
+label = "Google Gemini"
+kind = "api_key"
+url = "https://generativelanguage.googleapis.com/v1beta/openai"
+key_hint = "$GEMINI_API_KEY"
+default_api = "openai-completions"
+models_path = "/models"
+order = 40

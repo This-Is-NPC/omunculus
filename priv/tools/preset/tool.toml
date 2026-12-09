@@ -15,7 +15,7 @@ required = ["name"]
 
 [parameters.properties.name]
 type = "string"
-description = "The preset's name: a bundled one (default, codex-like, pi-like, standard) unless from names another folder; recorded in the receipt preset <name> applied."
+description = "The preset's name: a bundled one (default, standard, central) unless from names another folder; recorded in the receipt preset <name> applied."
 
 [parameters.properties.from]
 type = "string"

@@ -13,65 +13,51 @@ defmodule Omunculus.PresetTest do
     %{dir: dir}
   end
 
-  describe "codex-like" do
-    test "a codex run with network access executes bash through its policy",
+  describe "central" do
+    test "a central run with network access executes bash through its policy",
          %{dir: dir} do
       assert {:ok, applied} =
                CLI.run(
-                 ["preset", "codex-like", "--from", Fixtures.preset_dir("codex-like")],
+                 ["preset", "central", "--from", Fixtures.preset_dir("central")],
                  dir
                )
 
-      assert applied == Out.preset_applied("codex-like")
-
-      assert :ok = Fixtures.grant(dir, {:agent, "codex"}, "sandbox.network")
+      assert applied == Out.preset_applied("central")
 
       model = fn assembled, _tools, call ->
-        assert assembled =~ "You are a Codex-style coding agent"
+        assert assembled =~ "You are Central"
         assert {:ok, "hi\n"} = call.("bash", %{"command" => "echo hi"})
         {:ok, "done"}
       end
 
       Fixtures.use_model(dir, model)
+      path = Fixtures.config_path(dir)
+
+      data =
+        path
+        |> Toml.decode_file!()
+        |> Map.update!("packs", fn packs ->
+          Enum.map(packs, fn pack ->
+            if Map.has_key?(pack["models"] || %{}, "central") do
+              put_in(pack, ["models", "central"], "scripted")
+            else
+              pack
+            end
+          end)
+        end)
+        |> Map.put("agents", %{"central" => %{"granted" => ["sandbox.network"]}})
+
+      File.write!(path, Omunculus.Config.Toml.encode(data))
 
       assert {:ok, _reply} = CLI.run(["send", "run a command"], dir)
 
       project = open_project(dir)
       assert {:ok, [run]} = Query.all(project.conn, "SELECT * FROM runs")
-      assert run.agent == "codex"
+      assert run.agent == "central"
 
       tools = Jason.decode!(run.tools)
       assert "bash" in tools
       assert "read" in tools
-      assert "write" in tools
-
-      Project.close(project)
-    end
-  end
-
-  describe "pi-like" do
-    test "applying the preset switches the run to the pi agent, with no bash", %{dir: dir} do
-      assert {:ok, applied} =
-               CLI.run(
-                 ["preset", "pi-like", "--from", Fixtures.preset_dir("pi-like")],
-                 dir
-               )
-
-      assert applied == Out.preset_applied("pi-like")
-
-      model = fn assembled, _tools, _call ->
-        assert assembled =~ "You are a Pi-style agent"
-        {:ok, "done"}
-      end
-
-      Fixtures.use_model(dir, model)
-
-      assert {:ok, _reply} = CLI.run(["send", "hi"], dir)
-
-      project = open_project(dir)
-      assert {:ok, [run]} = Query.all(project.conn, "SELECT * FROM runs")
-      assert run.agent == "pi"
-      refute "bash" in Jason.decode!(run.tools)
 
       Project.close(project)
     end
