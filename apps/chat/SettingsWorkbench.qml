@@ -4,16 +4,17 @@ import QtQuick.Layouts
 import "kit/client"
 import "kit/ui"
 
-// SettingsWorkbench is the unified 8/8 Settings workbench in a 4-column
-// Obsidian layout (Sections | Master List | Detail Editor | Inspector) that
-// collapses cleanly on medium and phone viewports. Takes zero required
-// properties and reads the Omunculus singleton directly.
+// SettingsWorkbench is the unified 9-section Settings workbench grouped into
+// Workspace, Capabilities, and Access & Runtime across a 4-column Obsidian
+// layout (Sections | Master List | Detail Editor | Inspector) that collapses
+// cleanly on medium and phone viewports. Takes zero required properties and
+// reads the Omunculus singleton directly.
 Rectangle {
   id: root
   objectName: "settingsWorkbench"
 
   property bool phone: Omunculus.phone
-  property string section: "workflows"
+  property string section: "projects"
   property string selectedKey: ""
   property string listQuery: ""
   property string toolCategory: "all"
@@ -24,13 +25,17 @@ Rectangle {
   property var fullSetup: Omunculus.setup
   property var catalog: null
   property var omapass: null
+  property var providerCatalog: []
+  property var discoveredModelsByProvider: ({})
+  property string modelDiscoveryFilter: ""
   property bool loadingSetup: false
   property bool loadingCatalog: false
+  property bool loadingProviders: false
   property bool saving: false
   property string statusNotice: ""
   property string statusError: ""
-  // Matches dense TextBox/Field input height so Dropdown, Chip, and IconButton align on one centerline.
-  readonly property int fieldControlHeight: Theme.size.controlDense + Theme.space.row
+  // Matches unified Theme.size.formControl height across inputs, dropdowns, and dense buttons.
+  readonly property int fieldControlHeight: Theme.size.formControl
 
   // Draft state for editable items.
   property string draftName: ""
@@ -52,7 +57,7 @@ Rectangle {
   // Node connection test results keyed by node id.
   property var nodeTests: ({})
 
-  // Policy draft fields ([policy], [policy.budget], [worktree], [store]).
+  // Policy draft fields ([policy], [policy.budget]) plus read-only [worktree] and [store] mirrors.
   property var policyDraft: ({})
   property var worktreeDraft: ({})
   property var storeDraft: ({})
@@ -64,22 +69,40 @@ Rectangle {
   readonly property var literalKeys: fullSetup && Array.isArray(fullSetup.literal_keys) ? fullSetup.literal_keys : []
   readonly property var conflictsApi: Omunculus.conflictsClient || fallbackConflicts
 
-  readonly property var sections: [
-    { key: "workflows", label: "Workflows", shortLabel: "WORKFLOWS", icon: "workflow" },
-    { key: "tools", label: "Tools, MCP & Skills", shortLabel: "TOOLS & MCP", icon: "tools" },
-    { key: "providers", label: "Providers & Auth", shortLabel: "PROVIDERS", icon: "key" },
-    { key: "nodes", label: "Nodes", shortLabel: "NODES", icon: "server" },
-    { key: "projects", label: "Projects", shortLabel: "PROJECTS", icon: "folder" },
-    { key: "models", label: "Models", shortLabel: "MODELS", icon: "cpu" },
-    { key: "agents", label: "Agents", shortLabel: "AGENTS", icon: "users" },
-    { key: "policy", label: "Policy", shortLabel: "POLICY", icon: "shield" }
+  readonly property var sectionGroups: [
+    {
+      title: "WORKSPACE",
+      items: [
+        { key: "projects", label: "Projects", shortLabel: "PROJECTS", icon: "folder" },
+        { key: "agents", label: "Agents", shortLabel: "AGENTS", icon: "users" },
+        { key: "workflows", label: "Workflows", shortLabel: "WORKFLOWS", icon: "workflow" }
+      ]
+    },
+    {
+      title: "CAPABILITIES",
+      items: [
+        { key: "models", label: "Models", shortLabel: "MODELS", icon: "cpu" },
+        { key: "tools", label: "Tools, MCP & Skills", shortLabel: "TOOLS & MCP", icon: "tools" }
+      ]
+    },
+    {
+      title: "ACCESS & RUNTIME",
+      items: [
+        { key: "providers", label: "Providers & Auth", shortLabel: "PROVIDERS", icon: "key" },
+        { key: "secrets", label: "Secrets", shortLabel: "SECRETS", icon: "lock" },
+        { key: "nodes", label: "Nodes", shortLabel: "NODES", icon: "server" },
+        { key: "policy", label: "Policy", shortLabel: "POLICY", icon: "shield" }
+      ]
+    }
   ]
 
+  readonly property var sections: sectionGroups.reduce((acc, group) => acc.concat(group.items), [])
+
   readonly property var policySubsections: [
-    { key: "core", title: "Execution & Retries", subtitle: "max_retries · max_reopens · defaults" },
-    { key: "budget", title: "Budget Guardrails", subtitle: "limit_usd · warn_pct · on_exceed" },
-    { key: "worktree", title: "Worktree Isolation", subtitle: "prefix · setup_hook · ports" },
-    { key: "store", title: "Artifact Store", subtitle: "temp_ttl_days retention TTL" }
+    { key: "core", title: "Execution & Retries", subtitle: "max_retries · max_reopens · defaults", editable: true },
+    { key: "budget", title: "Budget Guardrails", subtitle: "limit_usd · warn_pct · on_exceed", editable: true },
+    { key: "worktree", title: "Worktree Isolation", subtitle: "prefix · setup_hook · ports (toml)", editable: false },
+    { key: "store", title: "Artifact Store", subtitle: "temp_ttl_days retention TTL (toml)", editable: false }
   ]
 
   // Normalized list of secret references for SecretPicker.
@@ -115,8 +138,11 @@ Rectangle {
       if (ref !== "")
         pushEntry(ref, "secret: " + key, ref.startsWith("$") ? "ENV" : (ref.startsWith("omapass://") ? "OMAPASS" : "REF"), true)
     }
-    for (const common of ["$OPENAI_API_KEY", "$ANTHROPIC_API_KEY", "$GEMINI_API_KEY", "$OPENROUTER_API_KEY"])
-      pushEntry(common, "environment variable", "ENV", undefined)
+    for (const tpl of (Array.isArray(providerCatalog) ? providerCatalog : [])) {
+      const hint = tpl && typeof tpl.key_hint === "string" ? tpl.key_hint.trim() : ""
+      if (hint !== "")
+        pushEntry(hint, (tpl.label || tpl.id || "provider") + " env var", "ENV", undefined)
+    }
     return entries
   }
 
@@ -179,7 +205,7 @@ Rectangle {
         const isSkill = t.kind === "skill"
         if (toolCategory === "tools" && isSkill) continue
         if (toolCategory === "skills" && !isSkill) continue
-        if (toolCategory === "mcp" || toolCategory === "secrets") continue
+        if (toolCategory === "mcp") continue
         const key = (isSkill ? "skill:" : "tool:") + t.name
         const sub = t.description || (isSkill ? "skill" : "tool")
         if (match(t.name, sub))
@@ -194,14 +220,13 @@ Rectangle {
             list.push({ key: "mcp:" + name, title: name, subtitle: sub, badge: "MCP", tone: Theme.primary, payload: m, entryKind: "mcp" })
         }
       }
-      if (toolCategory === "all" || toolCategory === "secrets") {
-        const secMap = doc.secrets || {}
-        for (const name of Object.keys(secMap).sort()) {
-          const raw = secMap[name]
-          const ref = typeof raw === "string" ? raw : (raw && (raw.uri || raw.key || raw.value) ? String(raw.uri || raw.key || raw.value) : "")
-          if (match(name, ref))
-            list.push({ key: "secret:" + name, title: name, subtitle: ref || "unbound secret", badge: ref !== "" ? "BOUND" : "MISSING", tone: ref !== "" ? Theme.success : Theme.warning, payload: raw, entryKind: "secret", secretName: name })
-        }
+    } else if (section === "secrets") {
+      const secMap = doc.secrets || {}
+      for (const name of Object.keys(secMap).sort()) {
+        const raw = secMap[name]
+        const ref = typeof raw === "string" ? raw : (raw && (raw.uri || raw.key || raw.value) ? String(raw.uri || raw.key || raw.value) : "")
+        if (match(name, ref))
+          list.push({ key: name, title: name, subtitle: ref || "unbound secret", badge: ref !== "" ? "BOUND" : "MISSING", tone: ref !== "" ? Theme.success : Theme.warning, payload: raw, secretName: name })
       }
     } else if (section === "providers") {
       for (const name of allProviderNames) {
@@ -216,11 +241,20 @@ Rectangle {
           list.push({ key: name, title: name, subtitle: sub, badge: kind.toUpperCase(), tone: kind === "oauth-device" ? Theme.primary : Theme.secondary })
       }
     } else if (section === "nodes") {
-      const nodes = Omunculus.registry && Array.isArray(Omunculus.registry.nodes) ? Omunculus.registry.nodes : []
-      for (const n of nodes) {
-        const target = n.kind === "http" ? (n.url || "") : (n.socket || "")
-        if (match(n.id, target))
-          list.push({ key: n.id, title: n.id, subtitle: target || "no target", badge: String(n.kind || "socket").toUpperCase(), tone: n.auth_configured ? Theme.success : Theme.dim, payload: n })
+      for (const n of allNodes) {
+        if (n.isCurrent) {
+          const target = n.kind === "http" ? (n.url || "") : (n.socket || "")
+          const title = n.displayName || "local (this node)"
+          const sub = target || (n.connected ? "connected" : "disconnected")
+          if (match(title, sub) || match("current local", target))
+            list.push({ key: n.id, title: title, subtitle: sub, badge: "CURRENT", tone: n.connected ? Theme.success : Theme.warning, payload: n })
+        } else {
+          const target = n.kind === "http" ? (n.url || "") : (n.socket || "")
+          const labelBadge = n.sameHost ? "SAME HOST" : "REMOTE"
+          const badgeTone = n.sameHost ? Theme.secondary : (n.auth_configured ? Theme.success : Theme.dim)
+          if (match(n.id, target))
+            list.push({ key: n.id, title: n.id, subtitle: target || "no target", badge: labelBadge, tone: badgeTone, payload: n })
+        }
       }
     } else if (section === "projects") {
       const projs = Omunculus.registry && Array.isArray(Omunculus.registry.boardProjects) ? Omunculus.registry.boardProjects : []
@@ -253,26 +287,102 @@ Rectangle {
     } else if (section === "policy") {
       for (const ps of policySubsections) {
         if (match(ps.title, ps.subtitle))
-          list.push({ key: ps.key, title: ps.title, subtitle: ps.subtitle, badge: "POLICY", tone: Theme.primary })
+          list.push({ key: ps.key, title: ps.title, subtitle: ps.subtitle, badge: ps.editable ? "POLICY" : "TOML", tone: ps.editable ? Theme.primary : Theme.dim })
       }
     }
     return list
   }
 
+  readonly property var allNodes: {
+    const list = []
+    const curSock = String(Omunculus.socket || (Omunculus.client ? Omunculus.client.socket : "") || "").trim()
+    if (curSock !== "" || Omunculus.connected) {
+      const curHttp = /^https?:\/\//i.test(curSock)
+      list.push({
+        id: "__current__",
+        displayName: "local (this node)",
+        isCurrent: true,
+        sameHost: true,
+        kind: curHttp ? "http" : "socket",
+        url: curHttp ? curSock : "",
+        socket: curHttp ? "" : curSock,
+        connected: Omunculus.connected,
+        auth_configured: true
+      })
+    }
+    const peers = Omunculus.registry && Array.isArray(Omunculus.registry.nodes) ? Omunculus.registry.nodes : []
+    for (const n of peers) {
+      const enriched = Object.assign({}, n, { isCurrent: false })
+      enriched.sameHost = isSameHostNode(enriched)
+      list.push(enriched)
+    }
+    return list
+  }
+
   readonly property bool sectionSupportsAdd:
-    section === "workflows" || section === "tools" || section === "providers" || section === "projects" || section === "models" || section === "agents"
+    section === "projects" || section === "agents" || section === "workflows" || section === "models" || section === "providers" || section === "secrets" || section === "nodes"
 
   readonly property string addButtonLabel:
-    section === "workflows" ? "+ WORKFLOW"
-    : section === "tools" ? "+ SECRET"
-    : section === "providers" ? "+ PROVIDER"
-    : section === "projects" ? "+ NEW PROJECT"
-    : section === "models" ? "+ MODEL"
-    : section === "agents" ? "+ AGENT"
+    section === "projects" ? "NEW PROJECT"
+    : section === "agents" ? "NEW AGENT"
+    : section === "workflows" ? "NEW WORKFLOW"
+    : section === "models" ? "NEW MODEL"
+    : section === "providers" ? "NEW PROVIDER"
+    : section === "secrets" ? "NEW SECRET"
+    : section === "nodes" ? "NEW NODE"
     : ""
+
+  function isLoopbackUrl(url) {
+    const raw = String(url || "").trim()
+    if (!/^https?:\/\//i.test(raw))
+      return false
+    const withoutProto = raw.replace(/^https?:\/\//i, "")
+    const hostPort = (withoutProto.split("/")[0] || "").toLowerCase()
+    const host = hostPort.startsWith("[")
+      ? (hostPort.slice(1, hostPort.indexOf("]")) || "")
+      : hostPort.split(":")[0]
+    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "0.0.0.0"
+  }
+
+  function isSameHostNode(node) {
+    if (!node)
+      return false
+    if (node.isCurrent)
+      return true
+    const kind = String(node.kind || (node.url ? "http" : "socket")).toLowerCase()
+    if (kind !== "http")
+      return true
+    return isLoopbackUrl(node.url)
+  }
 
   function clone(obj) {
     try { return JSON.parse(JSON.stringify(obj || {})) } catch (e) { return ({}) }
+  }
+
+  function reloadProviderCatalog(socketOverride) {
+    const targetSocket = socketOverride || Omunculus.socket
+    if (!targetSocket)
+      return
+    loadingProviders = true
+    Omunculus.client.http.command(targetSocket, "providers", {}, output => {
+      loadingProviders = false
+      try {
+        const parsed = JSON.parse(output)
+        const list = parsed && Array.isArray(parsed.providers) ? parsed.providers : []
+        providerCatalog = list
+        const nextCache = Object.assign({}, discoveredModelsByProvider)
+        for (const entry of list) {
+          if (entry && entry.id && entry.detected && Array.isArray(entry.models) && entry.models.length > 0) {
+            const key = "p:" + entry.id
+            if (!nextCache[key] || !nextCache[key].items || nextCache[key].items.length === 0)
+              nextCache[key] = { loading: false, error: "", items: entry.models }
+          }
+        }
+        discoveredModelsByProvider = nextCache
+      } catch (e) {}
+    }, () => {
+      loadingProviders = false
+    })
   }
 
   function reloadAll() {
@@ -316,30 +426,31 @@ Rectangle {
     Omunculus.client.http.command(targetSocket, "omapass", {}, output => {
       try { omapass = JSON.parse(output) } catch (e) {}
     }, () => {})
+    reloadProviderCatalog(targetSocket)
   }
 
   function applyPendingTarget() {
     const target = Omunculus.pendingSettingsTarget
     if (!target)
       return
-    const validSection = target.section && root.sections.some(s => s.key === target.section)
+    const legacySecrets = target.section === "tools" && target.subFilter === "secrets"
+    const effectiveSection = legacySecrets ? "secrets" : target.section
+    const effectiveSubFilter = legacySecrets ? "" : target.subFilter
+
+    const validSection = effectiveSection && root.sections.some(s => s.key === effectiveSection)
     if (validSection) {
-      if (root.section !== target.section)
-        root.selectSection(target.section)
+      if (root.section !== effectiveSection)
+        root.selectSection(effectiveSection)
       else
         root.listQuery = ""
     }
-    const validToolFilters = ["all", "tools", "mcp", "skills", "secrets"]
-    if (target.section === "tools" && target.subFilter && validToolFilters.indexOf(target.subFilter) >= 0)
-      root.toolCategory = target.subFilter
+    const validToolFilters = ["all", "tools", "mcp", "skills"]
+    if (effectiveSection === "tools" && effectiveSubFilter && validToolFilters.indexOf(effectiveSubFilter) >= 0)
+      root.toolCategory = effectiveSubFilter
 
     if (target.action === "new") {
-      if (target.section === "tools" && target.subFilter === "secrets") {
-        root.toolCategory = "secrets"
+      if (root.sectionSupportsAdd)
         root.startNewItem()
-      } else if (root.sectionSupportsAdd) {
-        root.startNewItem()
-      }
       Omunculus.pendingSettingsTarget = null
       return
     }
@@ -347,7 +458,7 @@ Rectangle {
     const itemNeedle = String(target.item || "").trim()
     if (itemNeedle !== "") {
       const needsSetup = root.section !== "nodes" && root.section !== "projects"
-      const needsCatalog = root.section === "tools" && root.toolCategory !== "secrets"
+      const needsCatalog = root.section === "tools"
       if ((needsSetup && (!root.fullSetup || root.loadingSetup)) || (needsCatalog && root.loadingCatalog))
         return
       const lower = itemNeedle.toLowerCase()
@@ -425,18 +536,28 @@ Rectangle {
       originalName = key
       draft = stored ? clone(stored) : { steps: clone(setupWf && setupWf.steps ? setupWf.steps : []) }
     } else if (section === "tools") {
-      if (key.startsWith("secret:")) {
-        const sName = key.slice(7)
-        draftName = sName
-        originalName = sName
-        const raw = (doc.secrets || {})[sName]
-        const uri = typeof raw === "string" ? raw : (raw && (raw.uri || raw.key || raw.value) ? String(raw.uri || raw.key || raw.value) : "")
-        draft = { uri: uri }
-      } else {
-        draftName = key
-        originalName = key
-        const entry = masterItems.find(i => i.key === key)
-        draft = entry && entry.payload ? clone(entry.payload) : ({})
+      draftName = key
+      originalName = key
+      const entry = masterItems.find(i => i.key === key)
+      draft = entry && entry.payload ? clone(entry.payload) : ({})
+    } else if (section === "secrets") {
+      draftName = key
+      originalName = key
+      const raw = (doc.secrets || {})[key]
+      const uri = typeof raw === "string" ? raw : (raw && (raw.uri || raw.key || raw.value) ? String(raw.uri || raw.key || raw.value) : "")
+      draft = { uri: uri }
+    } else if (section === "nodes") {
+      const entry = allNodes.find(n => n.id === key)
+      if (entry) {
+        draftName = entry.isCurrent ? "local" : String(entry.id || "")
+        originalName = entry.isCurrent ? "" : String(entry.id || "")
+        draft = {
+          kind: String(entry.kind || "socket"),
+          socket: String(entry.socket || ""),
+          url: String(entry.url || ""),
+          token_env: "",
+          token: ""
+        }
       }
     } else if (section === "providers") {
       draftName = key
@@ -446,9 +567,12 @@ Rectangle {
     } else if (section === "models") {
       draftName = key
       originalName = key
+      modelDiscoveryFilter = ""
       const stored = (doc.models || {})[key]
       const setupM = (fullSetup && Array.isArray(fullSetup.models) ? fullSetup.models : []).find(m => m.name === key)
       draft = stored ? clone(stored) : { api: (setupM && setupM.api) || "openai-completions", provider: (setupM && setupM.provider) || "", model: (setupM && setupM.model) || "" }
+      if (draft.provider || draft.url)
+        fetchProviderModels(draft.provider || "", false)
     } else if (section === "agents") {
       draftName = key
       originalName = key
@@ -476,18 +600,34 @@ Rectangle {
       draftName = "new-workflow"
       selectedKey = "__new__"
       draft = { steps: [{ name: "plan", agent: allAgentNames[0] || "" }] }
-    } else if (section === "tools") {
+    } else if (section === "secrets") {
       draftName = "api_token"
-      selectedKey = "secret:__new__"
+      selectedKey = "__new__"
       draft = { uri: "" }
     } else if (section === "providers") {
-      draftName = "new-provider"
+      draftName = ""
       selectedKey = "__new__"
       draft = { kind: "api_key", key: "" }
     } else if (section === "models") {
       draftName = "new-model"
       selectedKey = "__new__"
-      draft = { api: "openai-completions", provider: allProviderNames[0] || "", model: "", url: "", timeout_ms: 120000 }
+      modelDiscoveryFilter = ""
+      const firstProvider = allProviderNames[0] || ""
+      const tpl = catalogForProvider(firstProvider, (doc.auth || {})[firstProvider])
+      const api = tpl && tpl.default_api ? tpl.default_api : "openai-completions"
+      const initialDraft = { api: api, provider: firstProvider, model: "", url: "", timeout_ms: 120000 }
+      if (api === "anthropic-messages") {
+        const body = tpl && tpl.default_body ? clone(tpl.default_body) : {}
+        if (!body.max_tokens) body.max_tokens = 16384
+        initialDraft.body = body
+      }
+      draft = initialDraft
+      if (firstProvider !== "")
+        fetchProviderModels(firstProvider, false)
+    } else if (section === "nodes") {
+      draftName = ""
+      selectedKey = "__new__"
+      draft = { kind: "socket", socket: "", url: "", token_env: "", token: "" }
     } else if (section === "agents") {
       draftName = "new-agent"
       selectedKey = "__new__"
@@ -533,9 +673,10 @@ Rectangle {
       saving = false
       creatingNew = false
       statusNotice = isDelete ? ("Deleted " + (itemName || configSection)) : ("Saved " + (itemName || configSection))
-      if (!isDelete && itemName)
-        selectedKey = configSection === "secrets" ? ("secret:" + itemName) : itemName
-      if (isDelete)
+      const sameSection = configSection === root.section || (configSection === "auth" && root.section === "providers")
+      if (!isDelete && itemName && sameSection)
+        selectedKey = itemName
+      if (isDelete && sameSection)
         selectedKey = ""
       reloadAll()
       if (doneCb)
@@ -619,25 +760,104 @@ Rectangle {
     })
   }
 
-  function testNodeConnection(node) {
+  function activeServerEndpoint() {
+    return String(Omunculus.socket || (Omunculus.client ? Omunculus.client.socket : "") || "").trim()
+  }
+
+  function saveNode() {
+    const adminEndpoint = activeServerEndpoint()
+    if (adminEndpoint === "") {
+      statusError = "Connect to a local server first."
+      return
+    }
+    const id = String(draftName || "").trim()
+    const kind = String(draft.kind || "socket")
+    const socketPath = String(draft.socket || "").trim()
+    const urlStr = String(draft.url || "").trim()
+    if (id === "") {
+      statusError = "Node id is required."
+      return
+    }
+    const payload = { id: id }
+    if (kind === "http") {
+      if (urlStr === "") {
+        statusError = "Endpoint URL is required for HTTP nodes."
+        return
+      }
+      payload.url = urlStr
+      const tokenEnv = String(draft.token_env || "").trim()
+      const tokenVal = String(draft.token || "").trim()
+      if (tokenEnv !== "")
+        payload.token_env = tokenEnv
+      else if (tokenVal !== "")
+        payload.token = tokenVal
+    } else {
+      if (socketPath === "") {
+        statusError = "Unix socket path is required for local socket nodes."
+        return
+      }
+      payload.socket = socketPath
+    }
+    saving = true
+    statusError = ""
+    statusNotice = ""
+    Omunculus.client.http.call(adminEndpoint, "POST", "/v1/nodes", payload, false, () => {
+      saving = false
+      creatingNew = false
+      selectedKey = id
+      statusNotice = "Saved node " + id
+      if (Omunculus.registry)
+        Omunculus.registry.loadNodes()
+    }, reason => {
+      saving = false
+      statusError = String(reason || "Server rejected node registration")
+    })
+  }
+
+  function deleteNode(nodeId) {
+    const adminEndpoint = activeServerEndpoint()
+    const id = String(nodeId || "").trim()
+    if (adminEndpoint === "" || id === "" || id === "__current__")
+      return
+    saving = true
+    statusError = ""
+    statusNotice = ""
+    Omunculus.client.http.call(adminEndpoint, "DELETE", "/v1/nodes/" + encodeURIComponent(id), null, false, () => {
+      saving = false
+      creatingNew = false
+      selectedKey = "__current__"
+      statusNotice = "Removed node " + id
+      if (Omunculus.registry)
+        Omunculus.registry.loadNodes()
+      ensureSelection()
+    }, reason => {
+      saving = false
+      statusError = String(reason || "Could not remove node")
+    })
+  }
+
+  function testNodeConnection(node, customKey) {
     if (!node)
       return
-    const endpoint = node.kind === "http" ? String(node.url || "") : String(node.socket || "")
-    if (endpoint === "")
+    const testKey = customKey || node.id || "__draft__"
+    const endpoint = node.kind === "http" ? String(node.url || "").trim() : String(node.socket || "").trim()
+    if (endpoint === "") {
+      statusError = "Enter a socket path or endpoint URL first."
       return
+    }
     const started = Date.now()
     const nextPending = Object.assign({}, nodeTests)
-    nextPending[node.id] = { state: "testing", message: "Probing endpoint..." }
+    nextPending[testKey] = { state: "testing", message: "Probing endpoint..." }
     nodeTests = nextPending
     Omunculus.client.http.call(endpoint, "GET", "/v1/identity", null, false, data => {
       const ms = Date.now() - started
       const next = Object.assign({}, nodeTests)
       const subj = data && data.subject ? String(data.subject) : "ok"
-      next[node.id] = { state: "ok", message: "Reachable (" + ms + " ms · " + subj + ")" }
+      next[testKey] = { state: "ok", message: "Reachable (" + ms + " ms · " + subj + ")" }
       nodeTests = next
     }, reason => {
       const next = Object.assign({}, nodeTests)
-      next[node.id] = { state: "error", message: String(reason || "Unreachable") }
+      next[testKey] = { state: "error", message: String(reason || "Unreachable") }
       nodeTests = next
     })
   }
@@ -675,6 +895,170 @@ Rectangle {
       delete next.fallback
     else
       next.fallback = list
+    draft = next
+  }
+
+  function normalizeCatalogUrl(url) {
+    return String(url || "").trim().replace(/\/+$/, "").toLowerCase()
+  }
+
+  function catalogById(id) {
+    const needle = String(id || "").trim().toLowerCase()
+    if (needle === "" || !Array.isArray(providerCatalog))
+      return null
+    return providerCatalog.find(entry => entry && String(entry.id || "").toLowerCase() === needle) || null
+  }
+
+  function catalogByUrl(url) {
+    const needle = normalizeCatalogUrl(url)
+    if (needle === "" || !Array.isArray(providerCatalog))
+      return null
+    return providerCatalog.find(entry => entry && normalizeCatalogUrl(entry.url) === needle) || null
+  }
+
+  function catalogForProvider(providerName, providerTable) {
+    return catalogByUrl(providerTable && providerTable.url) || catalogById(providerName)
+  }
+
+  function applyProviderTemplate(entry) {
+    if (!entry)
+      return
+    draftName = String(entry.id || "")
+    const nextDraft = {
+      kind: String(entry.kind || "api_key"),
+      url: String(entry.url || "")
+    }
+    if (nextDraft.kind === "api_key")
+      nextDraft.key = entry.key_hint ? String(entry.key_hint) : ""
+    draft = nextDraft
+    statusNotice = ""
+    statusError = ""
+  }
+
+  function resetCustomProvider() {
+    draftName = ""
+    draft = { kind: "api_key", key: "" }
+    statusNotice = ""
+    statusError = ""
+  }
+
+  function discoveredCacheKey(providerName, url) {
+    const p = String(providerName || "").trim()
+    if (p !== "")
+      return "p:" + p
+    return "u:" + normalizeCatalogUrl(url)
+  }
+
+  function fetchProviderModels(providerName, force) {
+    const prov = String(providerName || "").trim()
+    const url = String(draft.url || "").trim()
+    if (prov === "" && url === "")
+      return
+    const key = discoveredCacheKey(prov, url)
+    const existing = discoveredModelsByProvider[key]
+    if (!force && existing && (existing.loading || (Array.isArray(existing.items) && existing.items.length > 0)))
+      return
+    if (!Omunculus.socket)
+      return
+
+    const loadingMap = Object.assign({}, discoveredModelsByProvider)
+    loadingMap[key] = { loading: true, error: "", items: existing && existing.items ? existing.items : [] }
+    discoveredModelsByProvider = loadingMap
+
+    const reqArgs = { api: String(draft.api || "") }
+    if (prov !== "") reqArgs.provider = prov
+    if (url !== "") reqArgs.url = url
+
+    Omunculus.client.http.command(Omunculus.socket, "providers", reqArgs, output => {
+      const doneMap = Object.assign({}, discoveredModelsByProvider)
+      try {
+        const parsed = JSON.parse(output)
+        const items = parsed && Array.isArray(parsed.models) ? parsed.models : []
+        doneMap[key] = { loading: false, error: "", items: items }
+      } catch (e) {
+        doneMap[key] = { loading: false, error: "Invalid model catalog payload", items: [] }
+      }
+      discoveredModelsByProvider = doneMap
+    }, reason => {
+      const errMap = Object.assign({}, discoveredModelsByProvider)
+      errMap[key] = { loading: false, error: String(reason || "Could not fetch /models"), items: [] }
+      discoveredModelsByProvider = errMap
+    })
+  }
+
+  function modelAliasFromId(modelId) {
+    const raw = String(modelId || "").trim()
+    if (raw === "")
+      return "model"
+    const seg = raw.split("/").pop() || raw
+    return seg.toLowerCase().replace(/[:\s_]+/g, "-").replace(/[^a-z0-9.-]/g, "") || "model"
+  }
+
+  function applyModelProvider(providerName) {
+    const next = clone(draft)
+    if (!providerName)
+      delete next.provider
+    else
+      next.provider = providerName
+    if (creatingNew && providerName) {
+      const tpl = catalogForProvider(providerName, (doc.auth || {})[providerName])
+      if (tpl) {
+        if (tpl.default_api)
+          next.api = tpl.default_api
+        if (next.api === "anthropic-messages") {
+          if (!next.body || typeof next.body !== "object")
+            next.body = {}
+          if (!next.body.max_tokens)
+            next.body.max_tokens = (tpl.default_body && tpl.default_body.max_tokens) || 16384
+        }
+      }
+    }
+    modelDiscoveryFilter = ""
+    draft = next
+    if (providerName)
+      fetchProviderModels(providerName, false)
+  }
+
+  function applyDiscoveredModel(modelId) {
+    const idStr = String(modelId || "").trim()
+    if (idStr === "")
+      return
+    const next = clone(draft)
+    next.model = idStr
+    if (!next.timeout_ms)
+      next.timeout_ms = 120000
+    if (next.stream === undefined)
+      next.stream = true
+    if (next.api === "anthropic-messages") {
+      if (!next.body || typeof next.body !== "object")
+        next.body = {}
+      if (!next.body.max_tokens) {
+        const tpl = catalogForProvider(next.provider, (doc.auth || {})[next.provider])
+        next.body.max_tokens = (tpl && tpl.default_body && tpl.default_body.max_tokens) || 16384
+      }
+    }
+    draft = next
+    if (creatingNew || draftName === "" || draftName === "new-model")
+      draftName = modelAliasFromId(idStr)
+    statusNotice = ""
+    statusError = ""
+  }
+
+  function setModelMaxTokens(rawText) {
+    const next = clone(draft)
+    const trimmed = String(rawText || "").trim()
+    const parsed = Number(trimmed)
+    if (trimmed === "" || isNaN(parsed) || parsed <= 0) {
+      if (next.body && typeof next.body === "object") {
+        delete next.body.max_tokens
+        if (Object.keys(next.body).length === 0)
+          delete next.body
+      }
+    } else {
+      if (!next.body || typeof next.body !== "object")
+        next.body = {}
+      next.body.max_tokens = Math.floor(parsed)
+    }
     draft = next
   }
 
@@ -735,24 +1119,6 @@ Rectangle {
     else
       next.budget[field] = value
     policyDraft = next
-  }
-
-  function setWorktreeField(field, value) {
-    const next = clone(worktreeDraft)
-    if (value === "" || value === null || value === undefined)
-      delete next[field]
-    else
-      next[field] = value
-    worktreeDraft = next
-  }
-
-  function setStoreField(field, value) {
-    const next = clone(storeDraft)
-    if (value === "" || value === null || value === undefined)
-      delete next[field]
-    else
-      next[field] = value
-    storeDraft = next
   }
 
   function parseCsv(text) {
@@ -885,51 +1251,16 @@ Rectangle {
     anchors.fill: parent
     spacing: 0
 
-    // Top Workbench Header Bar
+    // Slim workbench utility strip (Header above already displays Settings + active project)
     Rectangle {
       Layout.fillWidth: true
-      implicitHeight: Theme.size.topbar
+      implicitHeight: Theme.size.strip
       color: Theme.rail
 
       RowLayout {
         anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset }
         spacing: Theme.space.gap
 
-        RowLayout {
-          Layout.alignment: Qt.AlignVCenter
-          spacing: Theme.space.tight
-
-          Icon {
-            Layout.alignment: Qt.AlignVCenter
-            name: "settings"
-            size: Theme.type.cardBody.size
-            color: Theme.primary
-          }
-          Label {
-            Layout.alignment: Qt.AlignVCenter
-            text: "SETTINGS"
-            color: Theme.foreground
-            font.bold: true
-            font.pixelSize: Theme.type.tab.size
-            font.letterSpacing: Theme.type.section.tracking
-          }
-          Label {
-            visible: !root.narrow && Omunculus.project !== ""
-            Layout.alignment: Qt.AlignVCenter
-            text: "·"
-            color: Theme.faint
-            font.pixelSize: Theme.type.log.size
-          }
-          Label {
-            visible: !root.narrow && Omunculus.project !== ""
-            Layout.alignment: Qt.AlignVCenter
-            Layout.minimumWidth: 0
-            text: Omunculus.project
-            color: Theme.dim
-            font.pixelSize: Theme.type.log.size
-            elide: Text.ElideRight
-          }
-        }
         BadgePill {
           visible: root.revision !== "" && !root.narrow
           Layout.alignment: Qt.AlignVCenter
@@ -963,7 +1294,7 @@ Rectangle {
       }
     }
 
-    // Mobile/Narrow horizontal 8-section switcher strip
+    // Mobile/Narrow horizontal 9-section switcher strip
     Rectangle {
       visible: root.narrow
       Layout.fillWidth: true
@@ -1010,78 +1341,104 @@ Rectangle {
       Layout.fillHeight: true
       spacing: 0
 
-      // COLUMN 1: 8 Settings Sections Navigation Rail (Desktop / Medium)
+      // COLUMN 1: Grouped 9 Settings Sections Navigation Rail (Desktop / Medium)
       Rectangle {
         visible: !root.narrow
         Layout.fillHeight: true
-        Layout.preferredWidth: Theme.size.cardTall + Theme.size.control * 2
+        Layout.preferredWidth: Math.round(Math.min(220, Math.max(188, root.width * 0.15)))
         color: Theme.rail
 
         ColumnLayout {
           anchors { fill: parent; topMargin: Theme.space.inset; bottomMargin: Theme.space.inset; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
           spacing: Theme.space.row
 
-          Item {
+          ScrollPage {
+            id: navScroll
             Layout.fillWidth: true
-            implicitHeight: Theme.size.controlDense
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            contentWidth: width
+            contentHeight: navGroupsCol.implicitHeight + Theme.space.tight
+            flickableDirection: Flickable.VerticalFlick
 
-            Label {
-              anchors { left: parent.left; right: parent.right; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap; verticalCenter: parent.verticalCenter }
-              text: "SECTIONS"
-              color: Theme.faint
-              font.pixelSize: Theme.type.header.size
-              font.letterSpacing: Theme.type.section.tracking
-              elide: Text.ElideRight
-            }
-          }
+            ColumnLayout {
+              id: navGroupsCol
+              width: navScroll.width
+              spacing: Theme.space.row
 
-          Repeater {
-            model: root.sections
-            delegate: Rectangle {
-              id: navRow
-              required property var modelData
-              readonly property bool active: root.section === modelData.key
-
-              Layout.fillWidth: true
-              implicitHeight: Theme.size.strip
-              radius: Theme.radius.ctrl
-              color: active ? Theme.active : (navMouse.containsMouse ? Theme.surface : "transparent")
-              border.color: active ? Theme.rim : "transparent"
-              border.width: 1
-
-              RowLayout {
-                anchors { fill: parent; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap }
-                spacing: Theme.space.gap
-
-                Icon {
-                  Layout.alignment: Qt.AlignVCenter
-                  name: navRow.modelData.icon
-                  size: Theme.type.body.size
-                  color: navRow.active ? Theme.primary : Theme.dim
-                }
-                Label {
+              Repeater {
+                model: root.sectionGroups
+                delegate: ColumnLayout {
+                  id: navGroup
+                  required property int index
+                  required property var modelData
                   Layout.fillWidth: true
-                  Layout.minimumWidth: 0
-                  Layout.alignment: Qt.AlignVCenter
-                  text: navRow.modelData.label
-                  color: navRow.active ? Theme.foreground : Theme.dim
-                  font.bold: navRow.active
-                  font.pixelSize: Theme.type.log.size
-                  elide: Text.ElideRight
-                }
-              }
+                  Layout.topMargin: navGroup.index === 0 ? 0 : Theme.space.gap
+                  spacing: Theme.space.row
 
-              MouseArea {
-                id: navMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.selectSection(navRow.modelData.key)
+                  Item {
+                    Layout.fillWidth: true
+                    implicitHeight: Theme.size.controlDense
+
+                    Label {
+                      anchors { left: parent.left; right: parent.right; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap; verticalCenter: parent.verticalCenter }
+                      text: navGroup.modelData.title
+                      color: Theme.faint
+                      font.pixelSize: Theme.type.header.size
+                      font.letterSpacing: Theme.type.section.tracking
+                      elide: Text.ElideRight
+                    }
+                  }
+
+                  Repeater {
+                    model: navGroup.modelData.items
+                    delegate: Rectangle {
+                      id: navRow
+                      required property var modelData
+                      readonly property bool active: root.section === modelData.key
+
+                      Layout.fillWidth: true
+                      implicitHeight: Theme.size.strip
+                      radius: Theme.radius.ctrl
+                      color: active ? Theme.active : (navMouse.containsMouse ? Theme.surface : "transparent")
+                      border.color: active ? Theme.rim : "transparent"
+                      border.width: 1
+
+                      RowLayout {
+                        anchors { fill: parent; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap }
+                        spacing: Theme.space.gap
+
+                        Icon {
+                          Layout.alignment: Qt.AlignVCenter
+                          name: navRow.modelData.icon
+                          size: Theme.type.body.size
+                          color: navRow.active ? Theme.primary : Theme.dim
+                        }
+                        Label {
+                          Layout.fillWidth: true
+                          Layout.minimumWidth: 0
+                          Layout.alignment: Qt.AlignVCenter
+                          text: navRow.modelData.label
+                          color: navRow.active ? Theme.foreground : Theme.dim
+                          font.bold: navRow.active
+                          font.pixelSize: Theme.type.log.size
+                          elide: Text.ElideRight
+                        }
+                      }
+
+                      MouseArea {
+                        id: navMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.selectSection(navRow.modelData.key)
+                      }
+                    }
+                  }
+                }
               }
             }
           }
-
-          Item { Layout.fillHeight: true }
 
           Label {
             Layout.fillWidth: true
@@ -1108,7 +1465,7 @@ Rectangle {
         visible: !root.narrow || !root.mobileDetail
         Layout.fillHeight: true
         Layout.fillWidth: root.narrow
-        Layout.preferredWidth: root.narrow ? -1 : (Theme.size.cardTall + Theme.size.cardMin)
+        Layout.preferredWidth: root.narrow ? -1 : Math.round(Math.min(380, Math.max(300, root.width * 0.27)))
         color: Theme.surface
 
         ColumnLayout {
@@ -1119,13 +1476,12 @@ Rectangle {
             Layout.fillWidth: true
             Layout.topMargin: Theme.space.inset
             Layout.bottomMargin: Theme.space.gap
-            Layout.leftMargin: Theme.space.gap
-            Layout.rightMargin: Theme.space.gap
-            spacing: Theme.space.tight
+            Layout.leftMargin: Theme.space.inset
+            Layout.rightMargin: Theme.space.inset
+            spacing: Theme.space.gap
 
             RowLayout {
               Layout.fillWidth: true
-              Layout.minimumHeight: Theme.size.controlDense
               spacing: Theme.space.tight
               Label {
                 Layout.fillWidth: true
@@ -1138,14 +1494,24 @@ Rectangle {
                 font.letterSpacing: Theme.type.meta.tracking
                 elide: Text.ElideRight
               }
-              Chip {
-                visible: root.sectionSupportsAdd
+              Label {
                 Layout.alignment: Qt.AlignVCenter
-                tonal: true
-                text: masterColumn.width < 260 ? "+ ADD" : root.addButtonLabel
-                accent: Theme.primary
-                onClicked: root.startNewItem()
+                text: String(root.masterItems.length)
+                color: Theme.faint
+                font.pixelSize: Theme.type.header.size
               }
+            }
+
+            TraceButton {
+              visible: root.sectionSupportsAdd
+              Layout.fillWidth: true
+              maximumWidth: Infinity
+              role: "primary"
+              dense: true
+              icon: "plus"
+              text: root.addButtonLabel
+              enabled: Omunculus.canWrite || root.section === "projects" || (root.section === "nodes" && root.activeServerEndpoint() !== "")
+              onClicked: root.startNewItem()
             }
 
             // Category filter pills for Tools, MCP & Skills
@@ -1158,8 +1524,7 @@ Rectangle {
                   { key: "all", label: "ALL" },
                   { key: "tools", label: "TOOLS" },
                   { key: "mcp", label: "MCP" },
-                  { key: "skills", label: "SKILLS" },
-                  { key: "secrets", label: "SECRETS" }
+                  { key: "skills", label: "SKILLS" }
                 ]
                 delegate: Chip {
                   required property var modelData
@@ -1274,7 +1639,9 @@ Rectangle {
               width: parent.width - Theme.space.page * 2
               horizontalAlignment: Text.AlignHCenter
               wrapMode: Text.WordWrap
-              text: root.section === "nodes" ? "No remote nodes registered." : "No items in this section."
+              text: root.section === "nodes" ? "No nodes connected. Click NEW NODE to register a same-host or remote node."
+                : root.section === "secrets" ? "No secrets configured. Click NEW SECRET to bind an omapass entry or $ENV variable."
+                : "No items in this section."
               color: Theme.dim
               font.pixelSize: Theme.type.log.size
             }
@@ -1378,8 +1745,8 @@ Rectangle {
             ColumnLayout {
               id: editorCol
               x: Theme.space.page
-              y: Theme.space.inset
-              width: Math.max(0, editorScroll.width - Theme.space.page * 2)
+              y: Theme.space.page
+              width: Math.min(Math.max(0, editorScroll.width - Theme.space.page * 2), 820)
               spacing: Theme.space.block
 
               // ============================================================
@@ -1479,8 +1846,10 @@ Rectangle {
                         rowSpacing: Theme.space.gap
 
                         LabeledControl {
+                          Layout.fillWidth: true
                           label: "agent"
                           Dropdown {
+                            Layout.fillWidth: true
                             Layout.alignment: Qt.AlignVCenter
                             options: root.allAgentNames
                             current: stageCard.stepData.agent || ""
@@ -1534,7 +1903,7 @@ Rectangle {
               }
 
               // ============================================================
-              // SECTION 2: TOOLS, MCP & SKILLS
+              // SECTION: TOOLS, MCP & SKILLS
               // ============================================================
               ColumnLayout {
                 id: toolsSection
@@ -1543,83 +1912,16 @@ Rectangle {
                 spacing: Theme.space.block
 
                 readonly property var activeEntry: root.masterItems.find(i => i.key === root.selectedKey) || null
-                readonly property bool editingSecret: root.creatingNew || root.selectedKey.startsWith("secret:")
 
                 Kicker {
                   Layout.fillWidth: true
-                  text: toolsSection.editingSecret ? "SECRET REFERENCE BINDING" : "TOOL / MCP / SKILL INSPECTOR"
+                  text: "TOOL / MCP / SKILL INSPECTOR"
                   tone: Theme.primary
-                }
-
-                // Secret editor with SecretPicker
-                ColumnLayout {
-                  visible: toolsSection.editingSecret
-                  Layout.fillWidth: true
-                  spacing: Theme.space.block
-
-                  Field {
-                    Layout.fillWidth: true
-                    label: "secret name"
-                    value: root.draftName
-                    placeholder: "github_token"
-                    onEdited: text => root.draftName = text.trim()
-                  }
-
-                  ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.space.tight
-                    Caption { text: "SECRET REFERENCE (OMAPASS:// OR $ENV)" }
-                    SecretPicker {
-                      Layout.fillWidth: true
-                      uri: root.draft.uri || ""
-                      entries: root.secretEntries
-                      onSelected: chosen => root.setDraftField("uri", chosen)
-                    }
-                  }
-
-                  Field {
-                    Layout.fillWidth: true
-                    label: "or type reference directly"
-                    value: root.draft.uri || ""
-                    placeholder: "omapass://github or $GITHUB_TOKEN"
-                    onEdited: text => root.setDraftField("uri", text.trim())
-                  }
-
-                  Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "omapass://<account> resolves natively outside the sandbox via omapass — secret values are never stored in config."
-                    color: String(root.draft.uri || "").startsWith("omapass://") ? Theme.success : Theme.dim
-                    font.pixelSize: Theme.type.log.size
-                  }
-
-                  Flow {
-                    Layout.fillWidth: true
-                    spacing: Theme.space.gap
-                    TraceButton {
-                      role: "primary"
-                      dense: true
-                      icon: "check"
-                      text: "SAVE SECRET"
-                      sending: root.saving
-                      enabled: root.draftName !== "" && !root.saving
-                      onClicked: root.saveConfig("secrets", root.draftName, { key: String(root.draft.uri || "").trim() }, root.creatingNew ? null : root.originalName)
-                    }
-                    TraceButton {
-                      visible: !root.creatingNew && root.originalName !== ""
-                      role: "guarded"
-                      dense: true
-                      icon: "trash"
-                      text: "DELETE SECRET"
-                      enabled: !root.saving
-                      onClicked: root.saveConfig("secrets", root.originalName, null, null)
-                    }
-                  }
                 }
 
                 // Tool / MCP / Skill detail card
                 Rectangle {
-                  visible: !toolsSection.editingSecret && toolsSection.activeEntry !== null
+                  visible: toolsSection.activeEntry !== null
                   Layout.fillWidth: true
                   implicitHeight: toolDetailCol.implicitHeight + Theme.space.inset * 2
                   radius: Theme.radius.card
@@ -1744,6 +2046,50 @@ Rectangle {
                 spacing: Theme.space.block
 
                 Kicker { Layout.fillWidth: true; text: root.creatingNew ? "NEW AUTH PROVIDER" : "PROVIDER CONFIGURATION"; tone: Theme.primary }
+
+                ColumnLayout {
+                  visible: root.creatingNew
+                  Layout.fillWidth: true
+                  spacing: Theme.space.tight
+
+                  RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    Caption {
+                      Layout.fillWidth: true
+                      Layout.minimumWidth: 0
+                      Layout.alignment: Qt.AlignVCenter
+                      text: "PROVIDER TEMPLATES"
+                    }
+                    Chip {
+                      Layout.alignment: Qt.AlignVCenter
+                      tonal: true
+                      text: root.loadingProviders ? "SCANNING..." : "REFRESH"
+                      enabled: !root.loadingProviders && !!Omunculus.socket
+                      onClicked: root.reloadProviderCatalog()
+                    }
+                  }
+
+                  Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    Repeater {
+                      model: Array.isArray(root.providerCatalog) ? root.providerCatalog : []
+                      delegate: Chip {
+                        required property var modelData
+                        readonly property var matchedUrlTpl: typeof root.draft.url === "string" && root.draft.url !== "" ? root.catalogByUrl(root.draft.url) : null
+                        text: modelData.detected ? (modelData.label + " · LIVE") : String(modelData.label || modelData.id || "")
+                        checked: root.draftName.toLowerCase() === String(modelData.id || "").toLowerCase() || !!(matchedUrlTpl && matchedUrlTpl.id === modelData.id)
+                        onClicked: root.applyProviderTemplate(modelData)
+                      }
+                    }
+                    Chip {
+                      text: "Custom"
+                      checked: !root.catalogById(root.draftName) && !(typeof root.draft.url === "string" && root.draft.url !== "" && root.catalogByUrl(root.draft.url))
+                      onClicked: root.resetCustomProvider()
+                    }
+                  }
+                }
 
                 Field {
                   Layout.fillWidth: true
@@ -2051,7 +2397,123 @@ Rectangle {
               }
 
               // ============================================================
-              // SECTION 4: NODES
+              // SECTION: SECRETS (OMAPASS VAULT, $ENV & SECRET BINDINGS)
+              // ============================================================
+              ColumnLayout {
+                id: secretsSection
+                visible: root.section === "secrets"
+                Layout.fillWidth: true
+                spacing: Theme.space.block
+
+                Kicker {
+                  Layout.fillWidth: true
+                  text: root.creatingNew ? "NEW SECRET BINDING" : "SECRET REFERENCE BINDING"
+                  tone: Theme.primary
+                }
+
+                SurfaceFrame {
+                  Layout.fillWidth: true
+                  implicitHeight: secretsVaultCol.implicitHeight + Theme.space.inset * 2
+
+                  ColumnLayout {
+                    id: secretsVaultCol
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
+                    spacing: Theme.space.row
+
+                    FactLine {
+                      key: "omapass vault"
+                      val: root.omapass === null ? "checking" : (root.omapass.installed ? ((root.omapass.accounts || []).length + " accounts") : "not installed")
+                      tone: root.omapass && root.omapass.installed ? Theme.success : Theme.dim
+                    }
+                    FactLine {
+                      key: "configured bindings"
+                      val: String(Object.keys(root.doc.secrets || {}).length)
+                    }
+                    FactLine {
+                      key: "resolved refs"
+                      val: String(root.secretEntries.filter(e => e.bound === true).length)
+                      tone: Theme.secondary
+                    }
+                  }
+                }
+
+                ColumnLayout {
+                  visible: root.creatingNew || root.selectedKey !== ""
+                  Layout.fillWidth: true
+                  spacing: Theme.space.block
+
+                  Field {
+                    Layout.fillWidth: true
+                    label: "secret name"
+                    value: root.draftName
+                    placeholder: "github_token"
+                    onEdited: text => root.draftName = text.trim()
+                  }
+
+                  ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    Caption { text: "SECRET REFERENCE (OMAPASS:// OR $ENV)" }
+                    SecretPicker {
+                      Layout.fillWidth: true
+                      uri: root.draft.uri || ""
+                      entries: root.secretEntries
+                      onSelected: chosen => root.setDraftField("uri", chosen)
+                    }
+                  }
+
+                  Field {
+                    Layout.fillWidth: true
+                    label: "or type reference directly"
+                    value: root.draft.uri || ""
+                    placeholder: "omapass://github or $GITHUB_TOKEN"
+                    onEdited: text => root.setDraftField("uri", text.trim())
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "omapass://<account> resolves natively outside the sandbox via omapass — secret values are never stored in config."
+                    color: String(root.draft.uri || "").startsWith("omapass://") ? Theme.success : Theme.dim
+                    font.pixelSize: Theme.type.log.size
+                  }
+
+                  Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.gap
+                    TraceButton {
+                      role: "primary"
+                      dense: true
+                      icon: "check"
+                      text: "SAVE SECRET"
+                      sending: root.saving
+                      enabled: root.draftName !== "" && !root.saving
+                      onClicked: root.saveConfig("secrets", root.draftName, { key: String(root.draft.uri || "").trim() }, root.creatingNew ? null : root.originalName)
+                    }
+                    TraceButton {
+                      visible: !root.creatingNew && root.originalName !== ""
+                      role: "guarded"
+                      dense: true
+                      icon: "trash"
+                      text: "DELETE SECRET"
+                      enabled: !root.saving
+                      onClicked: root.saveConfig("secrets", root.originalName, null, null)
+                    }
+                  }
+                }
+
+                Label {
+                  visible: !root.creatingNew && root.selectedKey === ""
+                  Layout.fillWidth: true
+                  wrapMode: Text.WordWrap
+                  text: "Select a secret from the list or click NEW SECRET to bind an omapass:// entry or $ENV reference."
+                  color: Theme.dim
+                  font.pixelSize: Theme.type.body.size
+                }
+              }
+
+              // ============================================================
+              // SECTION: NODES
               // ============================================================
               ColumnLayout {
                 id: nodesSection
@@ -2059,25 +2521,30 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: Theme.space.block
 
-                readonly property var activeNode: (Omunculus.registry && Array.isArray(Omunculus.registry.nodes) ? Omunculus.registry.nodes : []).find(n => n.id === root.selectedKey) || null
-                readonly property var testResult: activeNode ? (root.nodeTests[activeNode.id] || null) : null
-                readonly property var hostedProjects: activeNode && Omunculus.registry && Omunculus.registry.remoteProjectsByNode
-                  ? (Omunculus.registry.remoteProjectsByNode[activeNode.id] || [])
+                readonly property var activeNode: root.allNodes.find(n => n.id === root.selectedKey) || null
+                readonly property string activeTestKey: root.creatingNew ? "__new__" : (activeNode ? activeNode.id : "")
+                readonly property var testResult: activeTestKey !== "" ? (root.nodeTests[activeTestKey] || null) : null
+                readonly property var hostedProjects: activeNode
+                  ? (activeNode.isCurrent
+                      ? (Omunculus.registry && Array.isArray(Omunculus.registry.localProjects) ? Omunculus.registry.localProjects : [])
+                      : (Omunculus.registry && Omunculus.registry.remoteProjectsByNode ? (Omunculus.registry.remoteProjectsByNode[activeNode.id] || []) : []))
                   : []
 
-                Kicker { Layout.fillWidth: true; text: "REMOTE NODE INSPECTOR"; tone: Theme.primary }
-
-                Rectangle {
-                  visible: nodesSection.activeNode !== null
+                Kicker {
                   Layout.fillWidth: true
-                  implicitHeight: nodeCardCol.implicitHeight + Theme.space.inset * 2
-                  radius: Theme.radius.card
-                  color: Theme.surface
-                  border.color: Theme.rim
-                  border.width: 1
+                  text: root.creatingNew ? "REGISTER NODE"
+                    : (nodesSection.activeNode && nodesSection.activeNode.isCurrent ? "CURRENT NODE (CONNECTED)" : "NODE CONFIGURATION")
+                  tone: Theme.primary
+                }
+
+                // Current connected node view
+                SurfaceFrame {
+                  visible: !root.creatingNew && nodesSection.activeNode !== null && nodesSection.activeNode.isCurrent
+                  Layout.fillWidth: true
+                  implicitHeight: currentNodeCol.implicitHeight + Theme.space.inset * 2
 
                   ColumnLayout {
-                    id: nodeCardCol
+                    id: currentNodeCol
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                     spacing: Theme.space.gap
 
@@ -2089,7 +2556,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.alignment: Qt.AlignVCenter
-                        text: nodesSection.activeNode ? nodesSection.activeNode.id : ""
+                        text: nodesSection.activeNode ? (nodesSection.activeNode.displayName || "local (this node)") : ""
                         color: Theme.foreground
                         font.bold: true
                         font.pixelSize: Theme.type.cardBody.size
@@ -2097,21 +2564,35 @@ Rectangle {
                       }
                       BadgePill {
                         Layout.alignment: Qt.AlignVCenter
-                        text: nodesSection.activeNode ? String(nodesSection.activeNode.kind || "socket").toUpperCase() : ""
+                        text: "CURRENT"
+                        tone: Omunculus.connected ? Theme.success : Theme.warning
+                      }
+                      BadgePill {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "SAME HOST"
                         tone: Theme.secondary
                       }
                       BadgePill {
                         Layout.alignment: Qt.AlignVCenter
-                        text: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? "AUTH READY" : "NO AUTH"
-                        tone: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? Theme.success : Theme.warning
+                        text: nodesSection.activeNode ? String(nodesSection.activeNode.kind || "socket").toUpperCase() : "SOCKET"
+                        tone: Theme.dim
                       }
                     }
 
+                    FactLine {
+                      key: "status"
+                      val: Omunculus.connected ? "connected" : "offline"
+                      tone: Omunculus.connected ? Theme.success : Theme.warning
+                    }
                     FactLine {
                       key: "target"
                       val: nodesSection.activeNode
                         ? (nodesSection.activeNode.kind === "http" ? String(nodesSection.activeNode.url || "") : String(nodesSection.activeNode.socket || ""))
                         : ""
+                    }
+                    FactLine {
+                      key: "local projects"
+                      val: String(nodesSection.hostedProjects.length)
                     }
 
                     Flow {
@@ -2129,7 +2610,15 @@ Rectangle {
                         role: "action"
                         dense: true
                         text: "REFRESH NODES"
-                        onClicked: Omunculus.registry.loadNodes()
+                        onClicked: { if (Omunculus.registry) Omunculus.registry.loadNodes() }
+                      }
+                      TraceButton {
+                        role: "action"
+                        dense: true
+                        icon: "plus"
+                        text: "ADD NODE"
+                        enabled: root.activeServerEndpoint() !== ""
+                        onClicked: root.startNewItem()
                       }
                     }
 
@@ -2175,13 +2664,205 @@ Rectangle {
                   }
                 }
 
-                Label {
-                  visible: nodesSection.activeNode === null
+                // Register new node / edit peer or extra same-host node
+                ColumnLayout {
+                  visible: root.creatingNew || (nodesSection.activeNode !== null && !nodesSection.activeNode.isCurrent)
                   Layout.fillWidth: true
-                  text: "No peer nodes returned by /v1/nodes. Configure remote HTTP or socket nodes in the server registry to inspect and test them here."
-                  color: Theme.dim
-                  font.pixelSize: Theme.type.body.size
-                  wrapMode: Text.WordWrap
+                  spacing: Theme.space.block
+
+                  RowLayout {
+                    visible: !root.creatingNew && nodesSection.activeNode !== null
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    BadgePill {
+                      text: root.isSameHostNode({ kind: root.draft.kind || "socket", url: root.draft.url || "" }) ? "SAME HOST" : "REMOTE"
+                      tone: root.isSameHostNode({ kind: root.draft.kind || "socket", url: root.draft.url || "" }) ? Theme.secondary : Theme.primary
+                    }
+                    BadgePill {
+                      text: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? "AUTH READY" : "NO AUTH"
+                      tone: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? Theme.success : Theme.dim
+                    }
+                    Item { Layout.fillWidth: true }
+                    TraceButton {
+                      role: "action"
+                      dense: true
+                      text: "REFRESH NODES"
+                      onClicked: { if (Omunculus.registry) Omunculus.registry.loadNodes() }
+                    }
+                  }
+
+                  Field {
+                    visible: root.creatingNew
+                    Layout.fillWidth: true
+                    label: "node id"
+                    value: root.draftName
+                    placeholder: "local-worker or gpu-node"
+                    onEdited: text => root.draftName = text.trim()
+                  }
+
+                  FactLine {
+                    visible: !root.creatingNew
+                    key: "node id"
+                    val: root.draftName
+                  }
+
+                  ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    Caption { text: "TRANSPORT" }
+                    Flow {
+                      Layout.fillWidth: true
+                      spacing: Theme.space.tight
+                      Chip {
+                        text: "LOCAL SOCKET"
+                        checked: (root.draft.kind || "socket") !== "http"
+                        onClicked: root.setDraftField("kind", "socket")
+                      }
+                      Chip {
+                        text: "HTTP / HTTPS"
+                        checked: root.draft.kind === "http"
+                        onClicked: root.setDraftField("kind", "http")
+                      }
+                    }
+                  }
+
+                  Field {
+                    visible: (root.draft.kind || "socket") !== "http"
+                    Layout.fillWidth: true
+                    label: "unix socket path"
+                    value: String(root.draft.socket || "")
+                    placeholder: "/run/omunculus/worker.sock"
+                    onEdited: text => root.setDraftField("socket", text.trim())
+                  }
+
+                  Field {
+                    visible: root.draft.kind === "http"
+                    Layout.fillWidth: true
+                    label: "endpoint url"
+                    value: String(root.draft.url || "")
+                    placeholder: "http://127.0.0.1:4001 or https://gpu.example.com"
+                    onEdited: text => root.setDraftField("url", text.trim())
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: (root.draft.kind || "socket") !== "http"
+                      ? "Unix socket — automatically recognized as another node on this machine."
+                      : (root.isLoopbackUrl(root.draft.url)
+                          ? "Loopback URL — automatically recognized as another node on this machine."
+                          : "Remote HTTP(S) node endpoint.")
+                    color: root.isSameHostNode({ kind: root.draft.kind || "socket", url: root.draft.url || "" }) ? Theme.success : Theme.dim
+                    font.pixelSize: Theme.type.log.size
+                  }
+
+                  GridLayout {
+                    visible: root.draft.kind === "http"
+                    Layout.fillWidth: true
+                    columns: editorCol.width < 420 ? 1 : 2
+                    columnSpacing: Theme.space.gap
+                    rowSpacing: Theme.space.gap
+
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "bearer token env var (optional)"
+                      value: String(root.draft.token_env || "")
+                      placeholder: "OMUNCULUS_PEER_TOKEN"
+                      onEdited: text => root.setDraftField("token_env", text.trim())
+                    }
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "bearer token literal (optional)"
+                      value: String(root.draft.token || "")
+                      placeholder: nodesSection.activeNode && nodesSection.activeNode.auth_configured ? "(unchanged)" : "token..."
+                      onEdited: text => root.setDraftField("token", text.trim())
+                    }
+                  }
+
+                  Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.gap
+                    TraceButton {
+                      role: "primary"
+                      dense: true
+                      icon: "check"
+                      text: "SAVE NODE"
+                      sending: root.saving
+                      enabled: root.draftName !== "" && !root.saving
+                      onClicked: root.saveNode()
+                    }
+                    TraceButton {
+                      role: "action"
+                      dense: true
+                      icon: "play"
+                      text: "TEST CONNECTION"
+                      busy: !!(nodesSection.testResult && nodesSection.testResult.state === "testing")
+                      onClicked: root.testNodeConnection({
+                        kind: root.draft.kind || "socket",
+                        socket: root.draft.socket || "",
+                        url: root.draft.url || ""
+                      }, nodesSection.activeTestKey)
+                    }
+                    TraceButton {
+                      visible: !root.creatingNew && nodesSection.activeNode !== null && !nodesSection.activeNode.isCurrent
+                      role: "guarded"
+                      dense: true
+                      icon: "trash"
+                      text: "DELETE NODE"
+                      enabled: !root.saving
+                      onClicked: root.deleteNode(nodesSection.activeNode.id)
+                    }
+                  }
+
+                  Label {
+                    visible: nodesSection.testResult !== null
+                    Layout.fillWidth: true
+                    text: nodesSection.testResult ? nodesSection.testResult.message : ""
+                    color: nodesSection.testResult && nodesSection.testResult.state === "ok" ? Theme.success
+                      : nodesSection.testResult && nodesSection.testResult.state === "error" ? Theme.error
+                      : Theme.dim
+                    font.pixelSize: Theme.type.log.size
+                    wrapMode: Text.WordWrap
+                  }
+
+                  SurfaceFrame {
+                    visible: !root.creatingNew && nodesSection.hostedProjects.length > 0
+                    Layout.fillWidth: true
+                    implicitHeight: peerProjectsCol.implicitHeight + Theme.space.inset * 2
+
+                    ColumnLayout {
+                      id: peerProjectsCol
+                      anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
+                      spacing: Theme.space.gap
+
+                      Kicker { Layout.fillWidth: true; text: "HOSTED PROJECTS" }
+                      Repeater {
+                        model: nodesSection.hostedProjects
+                        delegate: RowLayout {
+                          required property var modelData
+                          Layout.fillWidth: true
+                          spacing: Theme.space.gap
+                          Label {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignVCenter
+                            text: modelData.id || ""
+                            color: Theme.foreground
+                            font.pixelSize: Theme.type.body.size
+                            elide: Text.ElideRight
+                          }
+                          Chip {
+                            Layout.alignment: Qt.AlignVCenter
+                            tonal: true
+                            text: "OPEN"
+                            onClicked: Omunculus.pick(modelData.id)
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               }
 
@@ -2197,19 +2878,7 @@ Rectangle {
                 readonly property var activeProj: (Omunculus.registry && Array.isArray(Omunculus.registry.boardProjects) ? Omunculus.registry.boardProjects : []).find(p => p.id === root.selectedKey) || null
                 readonly property bool isCurrent: activeProj !== null && activeProj.id === Omunculus.project
 
-                RowLayout {
-                  Layout.fillWidth: true
-                  spacing: Theme.space.gap
-                  Kicker { Layout.fillWidth: true; Layout.alignment: Qt.AlignVCenter; text: "PROJECT BASE SETTINGS"; tone: Theme.primary }
-                  TraceButton {
-                    Layout.alignment: Qt.AlignVCenter
-                    role: "primary"
-                    dense: true
-                    icon: "plus"
-                    text: "NEW PROJECT"
-                    onClicked: newProjectDialog.open()
-                  }
-                }
+                Kicker { Layout.fillWidth: true; text: "PROJECT BASE SETTINGS"; tone: Theme.primary }
 
                 Rectangle {
                   visible: projectsSection.activeProj !== null
@@ -2373,7 +3042,11 @@ Rectangle {
                         required property string modelData
                         text: modelData
                         checked: (root.draft.api || "") === modelData
-                        onClicked: root.setDraftField("api", modelData)
+                        onClicked: {
+                          root.setDraftField("api", modelData)
+                          if (modelData === "anthropic-messages" && !(root.draft.body && root.draft.body.max_tokens))
+                            root.setModelMaxTokens("16384")
+                        }
                       }
                     }
                   }
@@ -2385,13 +3058,15 @@ Rectangle {
                   columnSpacing: Theme.space.gap
                   rowSpacing: Theme.space.gap
                   LabeledControl {
+                    Layout.fillWidth: true
                     label: "provider"
                     Dropdown {
+                      Layout.fillWidth: true
                       Layout.alignment: Qt.AlignVCenter
                       options: [""].concat(root.allProviderNames)
                       current: String(root.draft.provider || "")
                       describe: v => v === "" ? "none" : v
-                      onPicked: v => root.setDraftField("provider", v)
+                      onPicked: v => root.applyModelProvider(v)
                     }
                   }
                   Field {
@@ -2401,6 +3076,95 @@ Rectangle {
                     value: String(root.draft.model || "")
                     placeholder: "claude-sonnet-4-5"
                     onEdited: text => root.setDraftField("model", text.trim())
+                  }
+                }
+
+                ColumnLayout {
+                  id: discoveredModelsBox
+                  readonly property string cacheKey: root.discoveredCacheKey(root.draft.provider, root.draft.url)
+                  readonly property var state: root.discoveredModelsByProvider[cacheKey] || null
+                  readonly property var allItems: state && Array.isArray(state.items) ? state.items : []
+                  readonly property var filteredItems: {
+                    const q = root.modelDiscoveryFilter.trim().toLowerCase()
+                    const matched = q === ""
+                      ? allItems
+                      : allItems.filter(m => String(m.id || "").toLowerCase().indexOf(q) >= 0 || String(m.label || "").toLowerCase().indexOf(q) >= 0)
+                    return matched.slice(0, 16)
+                  }
+                  visible: String(root.draft.provider || "").trim() !== "" || String(root.draft.url || "").trim() !== ""
+                  Layout.fillWidth: true
+                  spacing: Theme.space.tight
+
+                  RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    Caption {
+                      Layout.alignment: Qt.AlignVCenter
+                      text: "AVAILABLE MODELS"
+                    }
+                    BadgePill {
+                      visible: discoveredModelsBox.allItems.length > 0
+                      Layout.alignment: Qt.AlignVCenter
+                      text: String(discoveredModelsBox.allItems.length)
+                      tone: Theme.secondary
+                    }
+                    Item { Layout.fillWidth: true }
+                    Chip {
+                      Layout.alignment: Qt.AlignVCenter
+                      tonal: true
+                      text: discoveredModelsBox.state && discoveredModelsBox.state.loading ? "FETCHING..."
+                        : (discoveredModelsBox.allItems.length > 0 ? "REFRESH" : "FETCH MODELS")
+                      enabled: !(discoveredModelsBox.state && discoveredModelsBox.state.loading) && !!Omunculus.socket
+                      onClicked: root.fetchProviderModels(root.draft.provider || "", true)
+                    }
+                  }
+
+                  FilterBox {
+                    visible: discoveredModelsBox.allItems.length > 8
+                    Layout.fillWidth: true
+                    dense: true
+                    placeholderText: "Filter discovered models..."
+                    onApplied: value => root.modelDiscoveryFilter = value
+                  }
+
+                  Label {
+                    visible: !!(discoveredModelsBox.state && discoveredModelsBox.state.loading)
+                    Layout.fillWidth: true
+                    text: "Querying provider /models..."
+                    color: Theme.dim
+                    font.pixelSize: Theme.type.log.size
+                  }
+
+                  Label {
+                    visible: !!(discoveredModelsBox.state && !discoveredModelsBox.state.loading && discoveredModelsBox.state.error !== "")
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: (discoveredModelsBox.state ? discoveredModelsBox.state.error : "") + " — you can still type any model ID above."
+                    color: Theme.warning
+                    font.pixelSize: Theme.type.log.size
+                  }
+
+                  Flow {
+                    visible: discoveredModelsBox.filteredItems.length > 0
+                    Layout.fillWidth: true
+                    spacing: Theme.space.tight
+                    Repeater {
+                      model: discoveredModelsBox.filteredItems
+                      delegate: Chip {
+                        required property var modelData
+                        text: String(modelData.id || "")
+                        checked: String(root.draft.model || "") === String(modelData.id || "")
+                        onClicked: root.applyDiscoveredModel(modelData.id)
+                      }
+                    }
+                  }
+
+                  Label {
+                    visible: discoveredModelsBox.allItems.length > discoveredModelsBox.filteredItems.length
+                    Layout.fillWidth: true
+                    text: "Showing " + discoveredModelsBox.filteredItems.length + " of " + discoveredModelsBox.allItems.length + " models — filter above to narrow."
+                    color: Theme.faint
+                    font.pixelSize: Theme.type.log.size
                   }
                 }
 
@@ -2430,6 +3194,15 @@ Rectangle {
                       onClicked: root.setDraftField("stream", root.draft.stream ? null : true)
                     }
                   }
+                }
+
+                Field {
+                  visible: root.draft.api === "anthropic-messages"
+                  Layout.fillWidth: true
+                  label: "max_tokens (anthropic-messages required)"
+                  value: root.draft.body && root.draft.body.max_tokens !== undefined ? String(root.draft.body.max_tokens) : ""
+                  placeholder: "16384"
+                  onEdited: text => root.setModelMaxTokens(text)
                 }
 
                 // Fallback Chain
@@ -2658,173 +3431,230 @@ Rectangle {
               }
 
               // ============================================================
-              // SECTION 8: POLICY ([policy], [policy.budget], [worktree], [store])
+              // SECTION: POLICY ([policy], [policy.budget], [worktree], [store])
               // ============================================================
               ColumnLayout {
+                id: policySection
                 visible: root.section === "policy"
                 Layout.fillWidth: true
                 spacing: Theme.space.block
 
-                // 8a. Core [policy]
-                Kicker { Layout.fillWidth: true; text: "[POLICY] EXECUTION & RETRIES"; tone: Theme.primary }
-                GridLayout {
-                  Layout.fillWidth: true
-                  columns: editorCol.width < 420 ? 1 : 2
-                  columnSpacing: Theme.space.gap
-                  rowSpacing: Theme.space.gap
+                readonly property string activeSubsection: root.selectedKey || "core"
 
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "max_retries"
-                    value: root.policyDraft.max_retries !== undefined ? String(root.policyDraft.max_retries) : ""
-                    placeholder: "2"
-                    onEdited: text => root.setPolicyField("max_retries", text.trim())
-                  }
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "max_reopens"
-                    value: root.policyDraft.max_reopens !== undefined ? String(root.policyDraft.max_reopens) : ""
-                    placeholder: "no limit"
-                    onEdited: text => root.setPolicyField("max_reopens", text.trim())
-                  }
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "assemble tool"
-                    value: String(root.policyDraft.assemble || "")
-                    placeholder: "default prompt assembler"
-                    onEdited: text => root.setPolicyField("assemble", text.trim())
-                  }
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "memory_bytes"
-                    value: root.policyDraft.memory_bytes !== undefined ? String(root.policyDraft.memory_bytes) : ""
-                    placeholder: "32768"
-                    onEdited: text => root.setPolicyField("memory_bytes", text.trim())
-                  }
-                }
-
-                // 8b. [policy.budget]
-                Kicker { Layout.fillWidth: true; text: "[POLICY.BUDGET] SPEND GUARDRAILS"; tone: Theme.secondary }
-                GridLayout {
-                  Layout.fillWidth: true
-                  columns: editorCol.width < 420 ? 1 : 2
-                  columnSpacing: Theme.space.gap
-                  rowSpacing: Theme.space.gap
-
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "limit_usd (cap)"
-                    value: root.policyDraft.budget && root.policyDraft.budget.limit_usd !== undefined ? String(root.policyDraft.budget.limit_usd) : ""
-                    placeholder: "50.00"
-                    onEdited: text => root.setBudgetField("limit_usd", text.trim())
-                  }
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "warn_pct (1-100)"
-                    value: root.policyDraft.budget && root.policyDraft.budget.warn_pct !== undefined ? String(root.policyDraft.budget.warn_pct) : ""
-                    placeholder: "80"
-                    onEdited: text => root.setBudgetField("warn_pct", text.trim())
-                  }
-                }
-
-                Flow {
+                // a. Core [policy]
+                ColumnLayout {
+                  visible: policySection.activeSubsection === "core"
                   Layout.fillWidth: true
                   spacing: Theme.space.block
-                  LabeledControl {
-                    label: "on exceed"
-                    Chip {
-                      Layout.alignment: Qt.AlignVCenter
-                      text: "BLOCK"
-                      checked: !root.policyDraft.budget || (root.policyDraft.budget.on_exceed || "block") === "block"
-                      onClicked: root.setBudgetField("on_exceed", "block")
+
+                  Kicker { Layout.fillWidth: true; text: "[POLICY] EXECUTION & RETRIES"; tone: Theme.primary }
+                  GridLayout {
+                    Layout.fillWidth: true
+                    columns: editorCol.width < 420 ? 1 : 2
+                    columnSpacing: Theme.space.gap
+                    rowSpacing: Theme.space.gap
+
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "max_retries"
+                      value: root.policyDraft.max_retries !== undefined ? String(root.policyDraft.max_retries) : ""
+                      placeholder: "2"
+                      onEdited: text => root.setPolicyField("max_retries", text.trim())
                     }
-                    Chip {
-                      Layout.alignment: Qt.AlignVCenter
-                      text: "FALLBACK LOCAL"
-                      checked: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
-                      onClicked: root.setBudgetField("on_exceed", "fallback_local")
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "max_reopens"
+                      value: root.policyDraft.max_reopens !== undefined ? String(root.policyDraft.max_reopens) : ""
+                      placeholder: "no limit"
+                      onEdited: text => root.setPolicyField("max_reopens", text.trim())
+                    }
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "assemble tool"
+                      value: String(root.policyDraft.assemble || "")
+                      placeholder: "default prompt assembler"
+                      onEdited: text => root.setPolicyField("assemble", text.trim())
+                    }
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "memory_bytes"
+                      value: root.policyDraft.memory_bytes !== undefined ? String(root.policyDraft.memory_bytes) : ""
+                      placeholder: "32768"
+                      onEdited: text => root.setPolicyField("memory_bytes", text.trim())
                     }
                   }
-                  LabeledControl {
-                    visible: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
-                    label: "fallback model"
-                    Dropdown {
-                      Layout.alignment: Qt.AlignVCenter
-                      options: [""].concat(root.allModelNames)
-                      current: String((root.policyDraft.budget && root.policyDraft.budget.fallback_model) || "")
-                      describe: v => v === "" ? "choose model" : v
-                      onPicked: m => root.setBudgetField("fallback_model", m)
-                    }
+
+                  TraceButton {
+                    role: "primary"
+                    dense: true
+                    icon: "check"
+                    text: "SAVE POLICY"
+                    sending: root.saving
+                    enabled: !root.saving
+                    tip: "PUT /v1/projects/:id/config/policy"
+                    onClicked: root.savePolicySection()
                   }
                 }
 
-                TraceButton {
-                  role: "primary"
-                  dense: true
-                  icon: "check"
-                  text: "SAVE POLICY"
-                  sending: root.saving
-                  enabled: !root.saving
-                  tip: "PUT /v1/projects/:id/config/policy"
-                  onClicked: root.savePolicySection()
-                }
-
-                // 8c. [worktree]
-                Kicker { Layout.fillWidth: true; text: "[WORKTREE] ISOLATION"; tone: Theme.secondary }
-                GridLayout {
+                // b. [policy.budget]
+                ColumnLayout {
+                  visible: policySection.activeSubsection === "budget"
                   Layout.fillWidth: true
-                  columns: editorCol.width < 420 ? 1 : 2
-                  columnSpacing: Theme.space.gap
-                  rowSpacing: Theme.space.gap
+                  spacing: Theme.space.block
 
-                  Field {
+                  Kicker { Layout.fillWidth: true; text: "[POLICY.BUDGET] SPEND GUARDRAILS"; tone: Theme.secondary }
+                  GridLayout {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "prefix"
-                    value: String(root.worktreeDraft.prefix || "")
-                    placeholder: "work/"
-                    onEdited: text => root.setWorktreeField("prefix", text.trim())
+                    columns: editorCol.width < 420 ? 1 : 2
+                    columnSpacing: Theme.space.gap
+                    rowSpacing: Theme.space.gap
+
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "limit_usd (cap)"
+                      value: root.policyDraft.budget && root.policyDraft.budget.limit_usd !== undefined ? String(root.policyDraft.budget.limit_usd) : ""
+                      placeholder: "50.00"
+                      onEdited: text => root.setBudgetField("limit_usd", text.trim())
+                    }
+                    Field {
+                      Layout.fillWidth: true
+                      Layout.alignment: Qt.AlignTop
+                      label: "warn_pct (1-100)"
+                      value: root.policyDraft.budget && root.policyDraft.budget.warn_pct !== undefined ? String(root.policyDraft.budget.warn_pct) : ""
+                      placeholder: "80"
+                      onEdited: text => root.setBudgetField("warn_pct", text.trim())
+                    }
                   }
-                  Field {
+
+                  Flow {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "setup_hook"
-                    value: String(root.worktreeDraft.setup_hook || "")
-                    placeholder: "scripts/worktree-setup"
-                    onEdited: text => root.setWorktreeField("setup_hook", text.trim())
+                    spacing: Theme.space.block
+                    LabeledControl {
+                      label: "on exceed"
+                      Chip {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "BLOCK"
+                        checked: !root.policyDraft.budget || (root.policyDraft.budget.on_exceed || "block") === "block"
+                        onClicked: root.setBudgetField("on_exceed", "block")
+                      }
+                      Chip {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "FALLBACK LOCAL"
+                        checked: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
+                        onClicked: root.setBudgetField("on_exceed", "fallback_local")
+                      }
+                    }
+                    LabeledControl {
+                      visible: !!(root.policyDraft.budget && root.policyDraft.budget.on_exceed === "fallback_local")
+                      label: "fallback model"
+                      Dropdown {
+                        Layout.alignment: Qt.AlignVCenter
+                        options: [""].concat(root.allModelNames)
+                        current: String((root.policyDraft.budget && root.policyDraft.budget.fallback_model) || "")
+                        describe: v => v === "" ? "choose model" : v
+                        onPicked: m => root.setBudgetField("fallback_model", m)
+                      }
+                    }
                   }
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "port_start"
-                    value: root.worktreeDraft.port_start !== undefined ? String(root.worktreeDraft.port_start) : ""
-                    placeholder: "4100"
-                    onEdited: text => root.setWorktreeField("port_start", text.trim() === "" ? null : Number(text.trim()))
-                  }
-                  Field {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    label: "port_end"
-                    value: root.worktreeDraft.port_end !== undefined ? String(root.worktreeDraft.port_end) : ""
-                    placeholder: "4199"
-                    onEdited: text => root.setWorktreeField("port_end", text.trim() === "" ? null : Number(text.trim()))
+
+                  TraceButton {
+                    role: "primary"
+                    dense: true
+                    icon: "check"
+                    text: "SAVE POLICY"
+                    sending: root.saving
+                    enabled: !root.saving
+                    tip: "PUT /v1/projects/:id/config/policy"
+                    onClicked: root.savePolicySection()
                   }
                 }
 
-                // 8d. [store]
-                Kicker { Layout.fillWidth: true; text: "[STORE] ARTIFACT RETENTION"; tone: Theme.secondary }
-                Field {
+                // c. [worktree] (read-only mirror from project config)
+                ColumnLayout {
+                  visible: policySection.activeSubsection === "worktree"
                   Layout.fillWidth: true
-                  label: "temp_ttl_days"
-                  value: root.storeDraft.temp_ttl_days !== undefined ? String(root.storeDraft.temp_ttl_days) : ""
-                  placeholder: "7"
-                  onEdited: text => root.setStoreField("temp_ttl_days", text.trim() === "" ? null : Number(text.trim()))
+                  spacing: Theme.space.block
+
+                  Kicker { Layout.fillWidth: true; text: "[WORKTREE] ISOLATION"; tone: Theme.secondary }
+
+                  SurfaceFrame {
+                    Layout.fillWidth: true
+                    implicitHeight: worktreeCol.implicitHeight + Theme.space.inset * 2
+
+                    ColumnLayout {
+                      id: worktreeCol
+                      anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
+                      spacing: Theme.space.row
+
+                      FactLine {
+                        key: "prefix"
+                        val: root.worktreeDraft.prefix ? String(root.worktreeDraft.prefix) : "not set"
+                        tone: root.worktreeDraft.prefix ? Theme.foreground : Theme.dim
+                      }
+                      FactLine {
+                        key: "setup_hook"
+                        val: root.worktreeDraft.setup_hook ? String(root.worktreeDraft.setup_hook) : "not set"
+                        tone: root.worktreeDraft.setup_hook ? Theme.foreground : Theme.dim
+                      }
+                      FactLine {
+                        key: "port_start"
+                        val: root.worktreeDraft.port_start !== undefined ? String(root.worktreeDraft.port_start) : "not set"
+                        tone: root.worktreeDraft.port_start !== undefined ? Theme.foreground : Theme.dim
+                      }
+                      FactLine {
+                        key: "port_end"
+                        val: root.worktreeDraft.port_end !== undefined ? String(root.worktreeDraft.port_end) : "not set"
+                        tone: root.worktreeDraft.port_end !== undefined ? Theme.foreground : Theme.dim
+                      }
+                    }
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Configured on the server under [worktree]. Host paths and setup hooks are read-only over the config API."
+                    color: Theme.dim
+                    font.pixelSize: Theme.type.log.size
+                  }
+                }
+
+                // d. [store] (read-only mirror from project config)
+                ColumnLayout {
+                  visible: policySection.activeSubsection === "store"
+                  Layout.fillWidth: true
+                  spacing: Theme.space.block
+
+                  Kicker { Layout.fillWidth: true; text: "[STORE] ARTIFACT RETENTION"; tone: Theme.secondary }
+
+                  SurfaceFrame {
+                    Layout.fillWidth: true
+                    implicitHeight: storeCol.implicitHeight + Theme.space.inset * 2
+
+                    ColumnLayout {
+                      id: storeCol
+                      anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
+                      spacing: Theme.space.row
+
+                      FactLine {
+                        key: "temp_ttl_days"
+                        val: root.storeDraft.temp_ttl_days !== undefined ? String(root.storeDraft.temp_ttl_days) : "not set"
+                        tone: root.storeDraft.temp_ttl_days !== undefined ? Theme.foreground : Theme.dim
+                      }
+                    }
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Configured on the server under [store]. Storage paths and retention are read-only over the config API."
+                    color: Theme.dim
+                    font.pixelSize: Theme.type.log.size
+                  }
                 }
               }
             }
@@ -2872,7 +3702,8 @@ Rectangle {
             FactLine { key: "agents"; val: String(root.allAgentNames.length) }
             FactLine { key: "models"; val: String(root.allModelNames.length) }
             FactLine { key: "providers"; val: String(root.allProviderNames.length) }
-            FactLine { key: "nodes"; val: String(Omunculus.registry && Array.isArray(Omunculus.registry.nodes) ? Omunculus.registry.nodes.length : 0) }
+            FactLine { key: "secrets"; val: String(Object.keys(root.doc.secrets || {}).length) }
+            FactLine { key: "nodes"; val: String(root.allNodes.length) }
             FactLine { key: "projects"; val: String(Omunculus.registry && Array.isArray(Omunculus.registry.boardProjects) ? Omunculus.registry.boardProjects.length : 0) }
 
             Kicker { Layout.fillWidth: true; text: "SECRETS & VAULT" }

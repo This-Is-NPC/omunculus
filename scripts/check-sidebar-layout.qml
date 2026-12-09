@@ -17,9 +17,10 @@ import "kit/ui"
 // and a composer's `/job` opens the job form over it. The screens also prove
 // the v2 controls: a second chat is picked and a new one started, a done work
 // is iterated on and the composer restores the whole chat, exchanges stay off
-// until turned on, Settings opens and closes at both widths, and TREE's DONE
-// fold survives the panel closing. scripts/check-list-layout fails on any QML
-// error in the log. A view that needs more state feeds it in `depth()` below.
+// until turned on, Settings opens and closes at both widths, TREE's DONE
+// fold survives the panel closing, and the Codec view loads, writes, and tunes
+// a parallel work channel. scripts/check-list-layout fails on any QML error in
+// the log. A view that needs more state feeds it in `depth()` below.
 ShellRoot {
   FloatingWindow {
     id: win
@@ -200,6 +201,7 @@ ShellRoot {
     }
     property int stage: 0
     property string secondChatId: ""
+    property string codecTargetId: ""
 
     // The registry as one project with works at three depths, runs and prompts
     // read (and a second quiet project to exercise project switching): the
@@ -310,6 +312,20 @@ ShellRoot {
       const kids = item.data || []
       for (let i = 0; i < kids.length; i++) {
         const found = findNamed(kids[i], name)
+        if (found)
+          return found
+      }
+      return null
+    }
+
+    function findVisibleNamed(item, name) {
+      if (!item)
+        return null
+      if (item.objectName === name && item.visible)
+        return item
+      const kids = item.data || []
+      for (let i = 0; i < kids.length; i++) {
+        const found = findVisibleNamed(kids[i], name)
         if (found)
           return found
       }
@@ -743,6 +759,12 @@ ShellRoot {
         win.moreDone()
         Omunculus.togglePanel("tree")
       } else if (at === 29) {
+        const bar = win.findVisibleNamed(screenWin.contentItem, "panelFrameBar")
+        const chatHeader = win.findNamed(screenWin.contentItem, "chatHeader")
+        if (!bar || !chatHeader || Math.abs(bar.height - chatHeader.height) > 1 || Math.abs(bar.mapToItem(null, 0, 0).y - chatHeader.mapToItem(null, 0, 0).y) > 1) {
+          win.faults++
+          console.log("FAULT docked panel bar and chat header mismatch:", bar ? bar.height : "missing", chatHeader ? chatHeader.height : "missing")
+        }
         const panel = win.findNamed(screenWin.contentItem, "panelTree")
         if (!panel || panel.all) {
           win.faults++
@@ -870,6 +892,104 @@ ShellRoot {
           console.log("FAULT Artifacts BY NAME mode did not activate:", art ? art.by : "no art")
         }
         Omunculus.closePanel()
+      } else if (at === 42) {
+        resize(1240)
+        Omunculus.pick(win.depthId)
+        feed()
+        Omunculus.toggleCodec()
+      } else if (at === 43) {
+        const sidebarTopbar = win.findNamed(screenWin.contentItem, "sidebarTopbar")
+        const chatHeader = win.findNamed(screenWin.contentItem, "chatHeader")
+        const searchBox = win.findNamed(screenWin.contentItem, "sidebarSearch")
+        const navRow = win.findNamed(screenWin.contentItem, "sidebarNavRow")
+        if (!sidebarTopbar || !chatHeader || Math.abs(sidebarTopbar.height - chatHeader.height) > 1) {
+          win.faults++
+          console.log("FAULT Sidebar topbar and chat header heights mismatch:", sidebarTopbar ? sidebarTopbar.height : "missing", chatHeader ? chatHeader.height : "missing")
+        } else if (Math.abs(sidebarTopbar.mapToItem(null, 0, 0).y - chatHeader.mapToItem(null, 0, 0).y) > 1) {
+          win.faults++
+          console.log("FAULT Sidebar topbar and chat header vertical origins mismatch")
+        }
+        if (!searchBox || !navRow || Math.abs(searchBox.mapToItem(null, 0, 0).x - navRow.mapToItem(null, 0, 0).x) > 1 || Math.abs(searchBox.width - navRow.width) > 1) {
+          win.faults++
+          console.log("FAULT Sidebar search and nav rows horizontal alignment mismatch:", searchBox ? searchBox.width : "missing", navRow ? navRow.width : "missing")
+        }
+        const codecView = win.findNamed(screenWin.contentItem, "codecView")
+        if (!codecView || !codecView.visible || !codecView.current) {
+          win.faults++
+          console.log("FAULT Codec view did not load with an active channel:", !!codecView, codecView ? codecView.visible : false)
+        } else {
+          const rail = win.findNamed(codecView, "codecRail")
+          const railHeader = win.findNamed(codecView, "codecRailHeader")
+          const trio = win.findNamed(codecView, "codecTrio")
+          const box = win.findNamed(codecView, "codecBox")
+          if (!rail || !rail.visible || !railHeader || railHeader.y > 24) {
+            win.faults++
+            console.log("FAULT Codec rail header drifted or stayed hidden:", rail ? rail.visible : "missing", railHeader ? railHeader.y : "missing")
+          }
+          if (!trio || !box || Math.abs(trio.width - box.width) > 2) {
+            win.faults++
+            console.log("FAULT Codec trio/box widths mismatch:", trio ? trio.width : "none", box ? box.width : "none")
+          }
+          if (box && box.width < Math.min(codecView.width - 321 - 48, 1040) * 0.9) {
+            win.faults++
+            console.log("FAULT Codec box failed to fill stage width:", box.width, codecView.width)
+          }
+          if (box && box.height < 200) {
+            win.faults++
+            console.log("FAULT Codec box is too short:", box.height)
+          }
+          if (codecView.parallel.length === 0) {
+            win.faults++
+            console.log("FAULT Codec parallel rail has no handed-down works")
+          }
+          if (codecView.totalMessages > 1) {
+            codecView.historyBack = 1
+            if (!codecView.viewingHistory) {
+              win.faults++
+              console.log("FAULT Codec failed to step to older transmission")
+            }
+          }
+          if (codecView.writing) {
+            win.faults++
+            console.log("FAULT Codec composer should start hidden")
+          }
+          codecView.startWriting()
+          if (!codecView.writing) {
+            win.faults++
+            console.log("FAULT Codec startWriting() did not open composer")
+          }
+        }
+      } else if (at === 44) {
+        const codecView = win.findNamed(screenWin.contentItem, "codecView")
+        const composer = codecView ? win.findNamed(codecView, "codecComposer") : null
+        const writeBtn = codecView ? win.findNamed(codecView, "codecWriteButton") : null
+        if (composer && writeBtn && Math.abs(writeBtn.height - composer.height) > 2) {
+          win.faults++
+          console.log("FAULT Codec write button and composer heights mismatch:", writeBtn.height, composer.height)
+        }
+        if (codecView && codecView.parallel.length > 0) {
+          win.codecTargetId = codecView.parallel[0].id
+          Omunculus.tuneCodec(win.codecTargetId)
+        }
+      } else if (at === 45) {
+        const codecView = win.findNamed(screenWin.contentItem, "codecView")
+        if (!codecView || codecView.currentId !== win.codecTargetId || codecView.writing || codecView.historyBack !== 0) {
+          win.faults++
+          console.log("FAULT Codec did not tune target or reset state:", codecView ? codecView.currentId : "none", win.codecTargetId, codecView ? codecView.writing : false, codecView ? codecView.historyBack : -1)
+        }
+        Omunculus.pick(win.otherId)
+      } else if (at === 46) {
+        const codecView = win.findNamed(screenWin.contentItem, "codecView")
+        const rail = codecView ? win.findNamed(codecView, "codecRail") : null
+        if (!codecView || (codecView.parallel.length === 0 && rail && rail.visible)) {
+          win.faults++
+          console.log("FAULT Codec rail stayed visible when no parallel works exist")
+        }
+        Omunculus.toggleCodec()
+        if (Omunculus.codecMode) {
+          win.faults++
+          console.log("FAULT Codec mode did not toggle off")
+        }
       }
     }
 
@@ -882,6 +1002,6 @@ ShellRoot {
     Timer { id: second; interval: 250; onTriggered: win.change() }
     Timer { id: third; interval: 400; onTriggered: win.change() }
     Timer { id: settle; interval: 1100; onTriggered: win.inspect() }
-    Timer { interval: 40000; running: true; onTriggered: { if (win.unreadRows === 0) { win.faults++; console.log("FAULT no unread row rendered") } console.log("RESULT", win.checked, win.faults); Qt.quit() } }
+    Timer { interval: 45000; running: true; onTriggered: { if (win.unreadRows === 0) { win.faults++; console.log("FAULT no unread row rendered") } console.log("RESULT", win.checked, win.faults); Qt.quit() } }
   }
 }

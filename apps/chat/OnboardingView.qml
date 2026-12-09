@@ -180,7 +180,7 @@ Item {
           }
 
           Chip {
-            Layout.alignment: Qt.AlignTop
+            Layout.alignment: Qt.AlignVCenter
             tonal: true
             text: "PLAIN CHAT"
             tip: "hide onboarding cards for this project"
@@ -207,6 +207,7 @@ Item {
             // 1. Workspace detected
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, wsCol.implicitHeight + Theme.space.inset * 2)
@@ -218,7 +219,9 @@ Item {
               ColumnLayout {
                 id: wsCol
                 anchors {
-                  fill: parent
+                  left: parent.left
+                  right: parent.right
+                  top: parent.top
                   margins: Theme.space.inset
                 }
                 spacing: Theme.space.tight
@@ -228,7 +231,7 @@ Item {
                   spacing: Theme.space.tight
                   Icon {
                     name: root.workspaceReady ? "check" : "folder"
-                    size: 13
+                    size: Theme.type.body.size
                     color: root.workspaceReady ? Theme.success : Theme.warning
                   }
                   Label {
@@ -267,6 +270,7 @@ Item {
             // 2. Server & Nodes status
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, srvCol.implicitHeight + Theme.space.inset * 2)
@@ -278,7 +282,9 @@ Item {
               ColumnLayout {
                 id: srvCol
                 anchors {
-                  fill: parent
+                  left: parent.left
+                  right: parent.right
+                  top: parent.top
                   margins: Theme.space.inset
                 }
                 spacing: Theme.space.tight
@@ -288,7 +294,7 @@ Item {
                   spacing: Theme.space.tight
                   Icon {
                     name: "server"
-                    size: 13
+                    size: Theme.type.body.size
                     color: Omunculus.connected ? Theme.success : Theme.error
                   }
                   Label {
@@ -327,6 +333,7 @@ Item {
             // 3. Configured agents & models
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, agCol.implicitHeight + Theme.space.inset * 2)
@@ -338,7 +345,9 @@ Item {
               ColumnLayout {
                 id: agCol
                 anchors {
-                  fill: parent
+                  left: parent.left
+                  right: parent.right
+                  top: parent.top
                   margins: Theme.space.inset
                 }
                 spacing: Theme.space.tight
@@ -348,7 +357,7 @@ Item {
                   spacing: Theme.space.tight
                   Icon {
                     name: "cpu"
-                    size: 13
+                    size: Theme.type.body.size
                     color: root.agents.length > 0 ? Theme.primary : Theme.warning
                   }
                   Label {
@@ -411,6 +420,7 @@ Item {
                 readonly property bool hovered: cardArea.containsMouse
 
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 Layout.minimumWidth: 0
                 clip: true
                 implicitHeight: Math.max(Theme.size.cardMin, cardBody.implicitHeight + Theme.space.inset * 2)
@@ -428,7 +438,9 @@ Item {
                 ColumnLayout {
                   id: cardBody
                   anchors {
-                    fill: parent
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
                     margins: Theme.space.inset
                   }
                   spacing: Theme.space.tight
@@ -439,7 +451,7 @@ Item {
 
                     Icon {
                       name: card.modelData.icon
-                      size: 14
+                      size: Theme.type.input.chevron
                       color: card.hovered ? Theme.primary : Theme.secondary
                     }
 

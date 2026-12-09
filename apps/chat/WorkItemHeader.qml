@@ -113,42 +113,43 @@ ColumnLayout {
   }
 
   // Hairline telemetry strip: AGENT · WORKSPACE · RUNS · SUB-WORKS
-  Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+  Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
   Flow {
     Layout.fillWidth: true
     spacing: Theme.space.gap
 
     Row {
       spacing: Theme.space.line
-      Label { text: "AGENT"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-      Label { text: header.agent || "—"; color: header.talk.toneOf(header.agent); font.bold: true; font.pixelSize: Theme.type.log.size }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: "AGENT"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: header.agent || "—"; color: header.talk.toneOf(header.agent); font.bold: true; font.pixelSize: Theme.type.log.size }
     }
     Row {
       visible: header.workspace.root !== ""
       spacing: Theme.space.line
-      Label { text: "WORKSPACE"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-      Label { text: header.workspace.name || header.workspace.root; color: Theme.dim; font.pixelSize: Theme.type.log.size }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: "WORKSPACE"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: header.workspace.name || header.workspace.root; color: Theme.dim; font.pixelSize: Theme.type.log.size }
     }
     Row {
       spacing: Theme.space.line
-      Label { text: "RUNS"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-      Label { text: String(header.workRuns.length); color: Theme.foreground; font.pixelSize: Theme.type.log.size }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: "RUNS"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: String(header.workRuns.length); color: Theme.foreground; font.pixelSize: Theme.type.log.size }
     }
     Row {
       visible: header.subWorks.length > 0
       spacing: Theme.space.line
-      Label { text: "SUB-WORKS"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
-      Label { text: String(header.subWorks.length); color: Theme.foreground; font.pixelSize: Theme.type.log.size }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: "SUB-WORKS"; color: Theme.faint; font.pixelSize: Theme.type.header.size; font.letterSpacing: Theme.type.header.tracking }
+      Label { anchors.verticalCenter: parent.verticalCenter; text: String(header.subWorks.length); color: Theme.foreground; font.pixelSize: Theme.type.log.size }
     }
   }
 
-  // Goal (collapsible when long)
+  // Goal (collapsible when long; click to expand/collapse)
   ColumnLayout {
     visible: header.work !== null && String(header.work.goal || "").trim() !== ""
     Layout.fillWidth: true
     spacing: Theme.space.line
 
     Label {
+      id: goalLabel
       Layout.fillWidth: true
       text: header.work ? String(header.work.goal || "").trim() : ""
       color: Theme.dim
@@ -156,6 +157,13 @@ ColumnLayout {
       wrapMode: Text.Wrap
       maximumLineCount: header.goalExpanded ? 20 : 2
       elide: Text.ElideRight
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: goalLabel.truncated || header.goalExpanded
+        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: header.goalExpanded = !header.goalExpanded
+      }
     }
   }
 
@@ -177,5 +185,5 @@ ColumnLayout {
     }
   }
 
-  Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+  Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
 }

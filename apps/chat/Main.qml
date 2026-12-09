@@ -156,6 +156,10 @@ Rectangle {
   }
 
   function fillActiveComposer(prompt) {
+    if (codecLoader.item && codecLoader.visible && typeof codecLoader.item.fillComposer === "function") {
+      codecLoader.item.fillComposer(prompt)
+      return true
+    }
     if (onboardingLoader.item && onboardingLoader.visible && typeof onboardingLoader.item.fillComposer === "function") {
       onboardingLoader.item.fillComposer(prompt)
       return true
@@ -217,6 +221,9 @@ Rectangle {
     } else if (item.kind === "new-chat") {
       Omunculus.navigate("chat")
       Omunculus.startChat()
+    } else if (item.kind === "toggle-codec") {
+      Omunculus.navigate("chat")
+      Omunculus.toggleCodec()
     }
   }
 
@@ -260,15 +267,25 @@ Rectangle {
           id: threadLoader
           anchors.fill: parent
           active: main.inChat && Omunculus.project !== ""
-          visible: active && !main.showOnboarding && (!Omunculus.phone || Omunculus.panelTab === "")
+          visible: active && !main.showOnboarding && !Omunculus.codecMode && (!Omunculus.phone || Omunculus.panelTab === "")
           source: "Thread.qml"
+        }
+
+        // The Codec: the conversation as portraits, a signal and a message box,
+        // with the works that run beside it.
+        Loader {
+          id: codecLoader
+          anchors.fill: parent
+          active: main.inChat && Omunculus.project !== "" && Omunculus.codecMode
+          visible: active && (!Omunculus.phone || Omunculus.panelTab === "")
+          source: "CodecView.qml"
         }
 
         // First-run onboarding view for empty projects (keeps Composer live).
         Loader {
           id: onboardingLoader
           anchors.fill: parent
-          active: main.showOnboarding && (!Omunculus.phone || Omunculus.panelTab === "")
+          active: main.showOnboarding && !Omunculus.codecMode && (!Omunculus.phone || Omunculus.panelTab === "")
           visible: active
           source: "OnboardingView.qml"
         }
@@ -303,18 +320,22 @@ Rectangle {
             color: Theme.foreground
             font.pixelSize: Theme.type.cardBody.size
           }
-          Flow {
+          Row {
             Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: parent.width
             Layout.topMargin: Theme.space.tight
             spacing: Theme.space.gap
 
-            Chip {
+            TraceButton {
+              role: "primary"
+              dense: true
+              maximumWidth: Infinity
               text: "COMMAND PALETTE  Ctrl+K"
               onClicked: main.openCommandPalette()
             }
-            Chip {
-              tonal: true
+            TraceButton {
+              role: "action"
+              dense: true
+              maximumWidth: Infinity
               icon: "plus"
               text: "NEW PROJECT"
               enabled: Omunculus.connected

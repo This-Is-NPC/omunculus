@@ -8,8 +8,9 @@ import "kit/ui"
 // BranchFlowStrip and action-first toolbar (Accept Current, Accept Incoming,
 // Accept Both, Commit, Abort Merge, Ask Agent to Rebase), and a hunk-by-hunk
 // viewer (`<<<<<<< current` / `=======` / `>>>>>>> incoming`) on the right.
-Item {
+Rectangle {
   id: root
+  color: Theme.canvas
 
   property bool phone: Omunculus.phone
   readonly property bool compactLayout: phone || width < 760
@@ -124,7 +125,7 @@ Item {
     Icon {
       Layout.alignment: Qt.AlignHCenter
       name: root.busy ? "spinner" : (root.errorText !== "" ? "warning" : "check")
-      size: 20
+      size: Theme.size.avatarSm
       color: root.errorText !== "" ? Theme.error : (root.busy ? Theme.primary : Theme.success)
     }
 
@@ -253,7 +254,7 @@ Item {
 
             width: filesList.width - Theme.space.gap * 2
             height: Theme.size.row
-            radius: Theme.radius.ctrl
+            radius: Theme.radius.card
             color: selected ? Theme.active : hovered ? Theme.elevated : Theme.surface
             border.color: selected ? Theme.rimStrong : Theme.rim
             border.width: 1
@@ -278,7 +279,7 @@ Item {
 
                 Icon {
                   name: "file"
-                  size: 12
+                  size: Theme.type.body.size
                   color: fileRow.chosen !== "" ? Theme.success : Theme.error
                 }
 
@@ -406,10 +407,10 @@ Item {
           }
         }
 
-        // Action-first buttons bar
+        // Action-first buttons bar: file picks separated from merge-level actions
         Flow {
           Layout.fillWidth: true
-          spacing: Theme.space.tight
+          spacing: Theme.space.gap
 
           Chip {
             icon: "check"
@@ -436,6 +437,12 @@ Item {
             checked: root.activeStrategy === "both"
             enabled: !root.busy && root.activePath !== ""
             onClicked: root.applyStrategyAndAdvance("both")
+          }
+
+          Rectangle {
+            width: 1
+            height: Theme.size.chip
+            color: Theme.rim
           }
 
           Chip {
@@ -491,7 +498,7 @@ Item {
         ColumnLayout {
           id: hunkColumn
           x: Theme.space.page
-          y: Theme.space.inset
+          y: Theme.space.page
           width: Math.max(0, hunkScroll.width - Theme.space.page * 2)
           spacing: Theme.space.block
 
@@ -567,34 +574,20 @@ Item {
                 }
                 spacing: Theme.space.line
 
-                RowLayout {
+                Label {
                   Layout.fillWidth: true
-                  spacing: Theme.space.gap
-
-                  Label {
-                    Layout.fillWidth: true
-                    text: "HUNK #" + ((hunkCard.modelData.index !== undefined ? Number(hunkCard.modelData.index) : hunkCard.index) + 1)
-                    color: Theme.faint
-                    font.bold: true
-                    font.pixelSize: Theme.type.header.size
-                    font.letterSpacing: Theme.type.header.tracking
-                  }
-
-                  Label {
-                    visible: root.activeStrategy !== ""
-                    text: root.activeStrategy === "both" ? "KEEPING BOTH" : ("KEEPING " + root.activeStrategy.toUpperCase())
-                    color: Theme.success
-                    font.bold: true
-                    font.pixelSize: Theme.type.header.size
-                    font.letterSpacing: Theme.type.header.tracking
-                  }
+                  text: "HUNK #" + ((hunkCard.modelData.index !== undefined ? Number(hunkCard.modelData.index) : hunkCard.index) + 1)
+                  color: Theme.faint
+                  font.bold: true
+                  font.pixelSize: Theme.type.header.size
+                  font.letterSpacing: Theme.type.header.tracking
                 }
 
                 // <<<<<<< current block
                 Rectangle {
                   Layout.fillWidth: true
                   implicitHeight: currentCol.implicitHeight + Theme.space.gap * 2
-                  radius: Theme.radius.ctrl
+                  radius: Theme.radius.card
                   color: Qt.alpha(Theme.secondary, hunkCard.keepCurrent ? 0.12 : 0.04)
                   border.color: Qt.alpha(Theme.secondary, hunkCard.keepCurrent ? 0.45 : 0.18)
                   border.width: 1
@@ -645,7 +638,7 @@ Item {
                 Rectangle {
                   Layout.fillWidth: true
                   implicitHeight: incomingCol.implicitHeight + Theme.space.gap * 2
-                  radius: Theme.radius.ctrl
+                  radius: Theme.radius.card
                   color: Qt.alpha(Theme.warning, hunkCard.keepIncoming ? 0.12 : 0.04)
                   border.color: Qt.alpha(Theme.warning, hunkCard.keepIncoming ? 0.45 : 0.18)
                   border.width: 1
