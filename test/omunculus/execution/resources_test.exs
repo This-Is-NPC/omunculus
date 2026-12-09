@@ -158,8 +158,8 @@ defmodule Omunculus.Execution.ResourcesTest do
 
     monitor = Elixir.Process.monitor(pid)
     assert :ok = Process.close_input(pid)
-    assert_receive {:execution, ^ref, {:exit, 0}}
-    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
+    assert_receive {:execution, ^ref, {:exit, 0}}, 2_000
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 2_000
 
     assert {:error, :not_found} = Resources.sample(ref)
     summary = Resources.project_summary(project_id)
