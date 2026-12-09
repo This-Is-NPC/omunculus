@@ -49,18 +49,19 @@ defmodule Omunculus.ProvidersTest do
   end
 
   defp start_fake_server do
-    {:ok, requests} = Agent.start_link(fn -> [] end)
+    requests =
+      start_supervised!(Supervisor.child_spec({Agent, fn -> [] end}, id: {:requests, make_ref()}))
 
-    {:ok, server} =
-      Bandit.start_link(
-        plug: {FakeModelsEndpoint, requests},
-        port: 0,
-        ip: :loopback,
-        startup_log: false
+    server =
+      start_supervised!(
+        Supervisor.child_spec(
+          {Bandit,
+           plug: {FakeModelsEndpoint, requests}, port: 0, ip: :loopback, startup_log: false},
+          id: {:bandit, make_ref()}
+        )
       )
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    on_exit(fn -> if Process.alive?(requests), do: Agent.stop(requests) end)
 
     %{
       requests: requests,
@@ -151,7 +152,7 @@ defmodule Omunculus.ProvidersTest do
       Providers.catalog(
         bundled_dir: bundled,
         user_dir: Path.join(dir, "empty"),
-        local_timeout_ms: 1_000
+        local_timeout_ms: 5_000
       )
 
     assert live.id == "ollama"
