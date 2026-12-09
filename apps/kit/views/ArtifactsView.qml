@@ -459,7 +459,7 @@ FocusScope {
         Rectangle {
           anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight }
           visible: !item.work && ((ListView.isCurrentItem && list.activeFocus) || (view.pickedEntry && view.pickedEntry.key === item.modelData.key))
-          radius: Theme.space.row
+          radius: Theme.radius.ctrl
           color: Theme.highlight
         }
         LineageRow {

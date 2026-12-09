@@ -72,8 +72,10 @@ Item {
     popup.close()
   }
 
+  readonly property real chevronRoom: compact ? Theme.size.chip : Theme.size.formControl
+
   implicitWidth: Theme.size.modalWidth / 2
-  implicitHeight: compact ? Theme.size.controlDense : Theme.size.control
+  implicitHeight: compact ? Theme.size.controlDense : Theme.size.formControl
   activeFocusOnTab: !off
 
   Keys.onReturnPressed: open()
@@ -85,62 +87,78 @@ Item {
     anchors.fill: parent
     clip: true
     radius: Theme.radius.ctrl
-    color: picker.hovered ? Theme.elevated : Theme.surface
-    border.color: popup.opened ? Theme.primary : (picker.hovered ? Theme.rimStrong : Theme.rim)
-    border.width: 1
+    color: popup.opened || picker.hovered ? Theme.active : Theme.elevated
+    border.color: popup.opened ? Theme.primary : (picker.hovered ? Theme.foreground : Theme.rimStrong)
+    border.width: popup.opened ? 2 : 1
     opacity: picker.off ? 0.45 : 1
 
     Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
     Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
 
     RowLayout {
-      anchors {
-        fill: parent
-        leftMargin: picker.compact ? Theme.space.gap : Theme.space.inset
-        rightMargin: picker.compact ? Theme.space.gap : Theme.space.inset
-      }
-      spacing: Theme.space.gap
+      anchors.fill: parent
+      spacing: 0
 
-      Icon {
-        name: "key"
-        size: picker.compact ? 12 : 14
-        color: picker.bound ? Theme.primary : Theme.dim
-      }
-
-      Label {
+      RowLayout {
         Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        text: picker.uri.length > 0 ? picker.uri : picker.placeholder
-        color: picker.uri.length > 0 ? Theme.foreground : Theme.placeholder
-        font.pixelSize: picker.compact ? Theme.type.log.size : Theme.type.body.size
-        elide: Text.ElideMiddle
-      }
+        Layout.fillHeight: true
+        Layout.leftMargin: picker.compact ? Theme.space.gap : Theme.space.inset
+        Layout.rightMargin: Theme.space.gap
+        spacing: Theme.space.gap
 
-      Rectangle {
-        implicitWidth: pillLabel.implicitWidth + Theme.space.gap
-        implicitHeight: Theme.size.mark + Theme.space.line
-        radius: Theme.radius.tag
-        color: Qt.alpha(picker.statusTone, 0.14)
-        border.color: Qt.alpha(picker.statusTone, 0.45)
-        border.width: 1
+        Icon {
+          name: "key"
+          size: picker.compact ? Theme.type.log.size : Theme.type.input.chevron
+          color: picker.bound ? Theme.primary : Theme.dim
+        }
 
         Label {
-          id: pillLabel
-          anchors.centerIn: parent
-          text: picker.statusText
-          color: picker.statusTone
-          font.pixelSize: Theme.type.header.size
-          font.letterSpacing: Theme.type.header.tracking
-          font.bold: true
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          text: picker.uri.length > 0 ? picker.uri : picker.placeholder
+          color: picker.uri.length > 0 ? Theme.foreground : Theme.placeholder
+          font.pixelSize: picker.compact ? Theme.type.log.size : Theme.type.body.size
+          elide: Text.ElideMiddle
+        }
+
+        Rectangle {
+          implicitWidth: pillLabel.implicitWidth + Theme.space.gap
+          implicitHeight: Theme.size.mark + Theme.space.line
+          radius: Theme.radius.tag
+          color: Qt.alpha(picker.statusTone, 0.14)
+          border.color: Qt.alpha(picker.statusTone, 0.45)
+          border.width: 1
+
+          Label {
+            id: pillLabel
+            anchors.centerIn: parent
+            text: picker.statusText
+            color: picker.statusTone
+            font.pixelSize: Theme.type.header.size
+            font.letterSpacing: Theme.type.header.tracking
+            font.bold: true
+          }
         }
       }
 
-      Icon {
-        name: "chevron-down"
-        size: 11
-        color: picker.hovered || popup.opened ? Theme.foreground : Theme.dim
-        rotation: popup.opened ? 180 : 0
-        Behavior on rotation { NumberAnimation { duration: Theme.reducedMotion ? 0 : 140; easing.type: Easing.OutCubic } }
+      Rectangle {
+        Layout.fillHeight: true
+        width: 1
+        color: Theme.rim
+      }
+
+      Item {
+        Layout.preferredWidth: picker.chevronRoom
+        Layout.fillHeight: true
+
+        Icon {
+          anchors.centerIn: parent
+          name: "chevron-down"
+          size: Theme.type.log.size
+          color: picker.hovered || popup.opened ? Theme.primary : Theme.dim
+          rotation: popup.opened ? 180 : 0
+          Behavior on rotation { NumberAnimation { duration: Theme.reducedMotion ? 0 : 140; easing.type: Easing.OutCubic } }
+        }
       }
     }
 

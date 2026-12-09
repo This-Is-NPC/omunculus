@@ -16,7 +16,7 @@ C.Popup {
   onHeldChanged: if (!held) close()
   y: parent.height + 4
   margins: 8
-  background: Rectangle { color: Theme.background; border.color: Theme.line }
+  background: Rectangle { radius: Theme.radius.panel; color: Theme.elevated; border.color: Theme.rimStrong }
   enter: Transition {
     NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.reducedMotion ? 0 : 110 }
     NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.reducedMotion ? 0 : 110; easing.type: Easing.OutCubic }

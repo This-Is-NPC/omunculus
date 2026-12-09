@@ -44,17 +44,17 @@ Rectangle {
   activeFocusOnTab: !off
   radius: tonal ? Theme.radius.tag : Theme.radius.ctrl
   color: tonal
-    ? (checked ? Qt.alpha(Theme.foreground, 0.10) : (hovered ? Qt.alpha(Theme.foreground, 0.05) : "transparent"))
+    ? (checked ? Theme.active : (hovered ? Theme.surface : "transparent"))
     : (checked ? Qt.alpha(accent, 0.12) : (hovered ? Qt.alpha(accent, 0.05) : "transparent"))
-  border.color: tonal ? "transparent" : (checked ? accent : (hovered ? Theme.dim : Theme.line))
+  border.color: tonal ? "transparent" : (checked ? accent : (hovered ? Theme.dim : Theme.rim))
   opacity: off ? 0.35 : (dim && !alert && !hovered ? 0.6 : 1)
   scale: mouse.pressed && !off ? 0.96 : 1
   transform: Translate { id: nudge }
 
-  Behavior on color { ColorAnimation { duration: 140 } }
-  Behavior on border.color { ColorAnimation { duration: 140 } }
-  Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
-  Behavior on opacity { NumberAnimation { duration: 140 } }
+  Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 140 } }
+  Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 140 } }
+  Behavior on scale { NumberAnimation { duration: Theme.reducedMotion ? 0 : 90; easing.type: Easing.OutCubic } }
+  Behavior on opacity { ColorAnimation { duration: Theme.reducedMotion ? 0 : 140 } }
 
   Keys.onReturnPressed: press()
   Keys.onSpacePressed: press()
@@ -64,7 +64,7 @@ Rectangle {
   property color ink: tonal
     ? (chip.alert ? chip.accent : (chip.checked || chip.hovered ? Theme.foreground : chip.restInk))
     : (chip.checked || chip.alert ? chip.accent : (chip.hovered ? Theme.foreground : chip.restInk))
-  Behavior on ink { ColorAnimation { duration: 140 } }
+  Behavior on ink { ColorAnimation { duration: Theme.reducedMotion ? 0 : 140 } }
 
   Row {
     id: content
@@ -76,7 +76,7 @@ Rectangle {
       visible: chip.swatch.a > 0
       width: 6
       height: 6
-      radius: 1
+      radius: Theme.radius.tag > 0 ? 1 : 0
       color: chip.swatch
     }
     Icon {
@@ -94,8 +94,8 @@ Rectangle {
       text: chip.text
       color: chip.ink
       font.bold: chip.tonal && chip.checked
-      font.pixelSize: 11
-      font.letterSpacing: 1.5
+      font.pixelSize: Theme.type.log.size
+      font.letterSpacing: Theme.type.header.tracking
     }
   }
 
@@ -105,7 +105,7 @@ Rectangle {
     height: 1
     width: chip.hovered || chip.checked ? Math.max(0, parent.width - chip.radius * 2) : 0
     color: chip.accent
-    Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    Behavior on width { NumberAnimation { duration: Theme.reducedMotion ? 0 : 200; easing.type: Easing.OutCubic } }
   }
 
   MouseArea {

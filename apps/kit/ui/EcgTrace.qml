@@ -15,6 +15,8 @@ Item {
   id: trace
 
   property color tone: Theme.primary
+  // Whether it is written: a still one draws a quiet line and runs no timer.
+  property bool active: true
   // The colour behind the trace, which the left edge fades into.
   property color backdrop: Theme.background
   // One sample per frame, about five seconds kept.
@@ -188,12 +190,12 @@ Item {
   Timer {
     interval: trace.frameMs
     repeat: true
-    running: true
+    running: trace.active
     onTriggered: trace.push()
   }
 
   FrameAnimation {
-    running: trace.visible
+    running: trace.active && trace.visible
     onTriggered: {
       trace.drawnAt = Date.now()
       if (trace.stale) {
@@ -204,8 +206,17 @@ Item {
     }
   }
 
+  Rectangle {
+    visible: !trace.active
+    anchors.verticalCenter: parent.verticalCenter
+    width: parent.width
+    height: 1
+    color: Theme.rim
+  }
+
   Item {
     id: strip
+    visible: trace.active
     anchors.fill: parent
     transform: Translate { x: trace.shift }
   }
@@ -233,6 +244,7 @@ Item {
 
   // The older end fades into what lies behind.
   Rectangle {
+    visible: trace.active
     width: parent.width * 0.45
     height: parent.height
     gradient: Gradient {
@@ -244,6 +256,7 @@ Item {
 
   // The writing head.
   Rectangle {
+    visible: trace.active
     x: trace.width - 3 - width / 2
     y: trace.headY - height / 2
     width: 12

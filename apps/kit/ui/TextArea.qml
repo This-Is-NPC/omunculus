@@ -42,7 +42,7 @@ ColumnLayout {
       ? (input.contentHeight / input.lineCount)
       : metrics.lineSpacing
     implicitHeight: Math.min(
-      Math.max(Math.ceil(input.contentHeight) + padY * 2, area.dense ? (Theme.size.controlDense + Theme.space.row) : Theme.size.control),
+      Math.max(Math.ceil(input.contentHeight) + padY * 2, area.dense ? Theme.size.formControl : Theme.size.control),
       Math.ceil(lineStep * area.maxLines) + padY * 2
     )
 
@@ -50,11 +50,14 @@ ColumnLayout {
       visible: area.framed
       anchors.fill: parent
       focused: input.activeFocus
+      hovered: areaPointer.containsMouse
       invalid: area.invalid
     }
 
     MouseArea {
+      id: areaPointer
       anchors.fill: parent
+      hoverEnabled: true
       cursorShape: area.sending ? Qt.ArrowCursor : Qt.IBeamCursor
       onClicked: input.forceActiveFocus()
     }

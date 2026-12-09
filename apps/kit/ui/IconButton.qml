@@ -30,8 +30,9 @@ Rectangle {
   Accessible.role: Accessible.Button
   Accessible.name: tip
   Accessible.onPressAction: press()
+  radius: Theme.radius.ctrl
   color: hovered || highlighted ? Qt.alpha(tone, 0.1) : "transparent"
-  border.color: hovered || highlighted ? tone : quiet ? "transparent" : Theme.line
+  border.color: hovered || highlighted ? tone : quiet ? "transparent" : Theme.rim
   opacity: off ? 0.35 : 1
   scale: pointer.pressed && !off ? 0.9 : 1
 

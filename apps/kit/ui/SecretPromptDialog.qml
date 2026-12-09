@@ -385,16 +385,9 @@ Item {
             text: root.errorText
           }
 
-          DialogFooter {
-            cancelText: "CANCEL"
-            primaryText: root.sending ? "SENDING..." : "PROVIDE SECRET"
-            primaryIcon: "key"
-            primaryEnabled: root.valid && !root.sending
-            onCancelled: {
-              root.clearSecret()
-              modal.close()
-            }
-            onAccepted: root.submitCurrent()
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.space.gap
 
             TraceButton {
               role: "guarded"
@@ -406,6 +399,26 @@ Item {
                 root.clearSecret()
                 root.denied()
               }
+            }
+            Item { Layout.fillWidth: true }
+            TraceButton {
+              role: "action"
+              dense: true
+              text: "CANCEL"
+              onClicked: {
+                root.clearSecret()
+                modal.close()
+              }
+            }
+            TraceButton {
+              role: "primary"
+              dense: true
+              filled: root.valid && !root.sending
+              icon: "key"
+              text: root.sending ? "SENDING..." : "PROVIDE SECRET"
+              sending: root.sending
+              enabled: root.valid && !root.sending
+              onClicked: root.submitCurrent()
             }
           }
         }

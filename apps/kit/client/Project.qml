@@ -73,6 +73,22 @@ QtObject {
     call("POST", "/v1/projects", { id: id, config: config }, false, done, failed)
   }
 
+  // Lists bundled project presets available on the local server.
+  function listProjectPresets(done, failed) {
+    call("GET", "/v1/projects/presets", null, false, done, failed)
+  }
+
+  // Lists GitHub repositories from an authenticated host gh CLI when available.
+  function listGitHubRepos(done, failed) {
+    call("GET", "/v1/projects/github-repos", null, false, done, failed)
+  }
+
+  // Scaffolds or clones a project directory, bootstraps access, and registers
+  // it live on the local server.
+  function createProject(payload, done, failed) {
+    call("POST", "/v1/projects/create", payload || {}, false, done, failed)
+  }
+
   function tell(text, isError) { notices.tell(text, isError) }
 
   // One HTTP request on the project's socket, as `Http.call` makes it.
