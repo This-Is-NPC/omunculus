@@ -8,7 +8,9 @@ the last words to the person (report); a conversation task's also has the root
 works (works), every work with the agent it went to (team), what was said (conversation, [who, text] pairs), whether the
 first message became a work at once (first_run_made_work), the data of the proposals the sales desk wrote (proposals) and, for a task that
 publishes, the published copy (published: a directory, relative to the
-workspace in a solution).
+workspace in a solution). A task of several clients has, for each by id, the
+folder they worked in (clients: folder relative to the workspace, outcome,
+report) and what their runs waited for their slots (queueing).
 """
 
 import json
@@ -221,3 +223,11 @@ def works(outcome):
 
 def team(outcome):
     return outcome.get("team") or []
+
+
+def clients(outcome):
+    return outcome.get("clients") or {}
+
+
+def queueing(outcome):
+    return outcome.get("queueing") or {}

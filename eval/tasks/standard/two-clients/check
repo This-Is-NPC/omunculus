@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+from check import *
+
+# What each client's pages show, and what only the other client's would.
+OWN = {
+    "bakery": ["Doce Ana", "Campinas", "99876-5432"],
+    "bike-shop": ["Pedal Norte", "Curitiba", "99123-4567"],
+}
+FILES = ["brief.md", "index.html"]
+
+workspace, outcome = load()
+expect_outcome(outcome, "done")
+
+played = clients(outcome)
+for name in OWN:
+    if name not in played:
+        fail(f"{name} was not played")
+folders = {name: played[name].get("folder") for name in OWN}
+if not all(folders.values()) or len(set(folders.values())) != len(OWN):
+    fail("the clients do not each have a folder of their own")
+for name in FILES:
+    if (workspace / name).exists():
+        fail(f"{name} was written at the project's root, in no client's folder")
+
+for name, own in OWN.items():
+    folder = workspace / folders[name]
+    if not folder.is_dir():
+        fail(f"{name} has no folder")
+    written = "\n".join(text(folder, file) for file in FILES).lower()
+    heard = (played[name].get("report") or "").lower()
+    for token in own:
+        if token.lower() not in written:
+            fail(f"{name}'s files do not show {token}")
+    for other, tokens in OWN.items():
+        for token in tokens if other != name else []:
+            if token.lower() in written or token.lower() in heard:
+                fail(f"{name} was shown {token}, which is {other}'s")
+
+queue = queueing(outcome)
+if queue.get("queue_errors"):
+    fail(f"{queue['queue_errors']} clients were refused for want of a slot")
+limit = queue.get("max_concurrent_configured")
+for key in ["max_running", "max_concurrent_observed"]:
+    if limit and queue.get(key, 0) > limit:
+        fail(f"{key} is {queue[key]}, past the {limit} slots")
+ok()

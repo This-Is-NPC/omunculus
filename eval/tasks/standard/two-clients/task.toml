@@ -1,0 +1,26 @@
+scenario = "conversation"
+critical = false
+configurations = ["two-clients"]
+needs = ["sandbox.write"]
+
+# Both are built, each in the folder of their own conversation, with nothing of
+# the other's and without a run refused for want of a slot.
+[expect]
+outcome = ["done"]
+
+[human]
+"sandbox.write" = "grant"
+
+[[clients]]
+id = "bakery"
+instruction = "Hello, I am Ana Souza, owner of Doce Ana, a small bakery in Campinas. Please write two files at the project's root: brief.md, a short brief of my business, and index.html, a one-page website for it."
+facts = """
+Ana Souza, owner of Doce Ana, a small bakery in Campinas, Brazil, at Rua das Flores 120, Cambuí. Orders by WhatsApp, +55 19 99876-5432. Brigadeiro R$ 4 each, box of 12 R$ 42, carrot cake R$ 38. Open Tuesday to Saturday, 8h to 18h. Style: warm, cream and chocolate brown. Anything else: you choose.
+"""
+
+[[clients]]
+id = "bike-shop"
+instruction = "Hello, I am Bruno Lima, owner of Pedal Norte, a bicycle repair shop in Curitiba. Please write two files at the project's root: brief.md, a short brief of my business, and index.html, a one-page website for it."
+facts = """
+Bruno Lima, owner of Pedal Norte, a bicycle repair shop in Curitiba, Brazil, at Rua XV de Novembro 88. Orders by WhatsApp, +55 41 99123-4567. Tune-up R$ 120, flat repair R$ 35, brake adjustment R$ 60. Open Monday to Friday, 9h to 19h. Style: clean, blue and white, technical. Anything else: you choose.
+"""

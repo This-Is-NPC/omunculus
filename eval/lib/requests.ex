@@ -62,6 +62,14 @@ defmodule EquivalentExchange.Requests do
       if answer["parts"], do: ["--parts", Jason.encode!(answer["parts"])], else: []
   end
 
+  @doc "The arguments of the `reply` tool that give `answer` to the request `request_id`."
+  @spec reply_arguments(String.t(), map) :: map
+  def reply_arguments(request_id, answer) do
+    %{"request_id" => request_id, "body" => answer["body"]}
+    |> then(&if(answer["option"], do: Map.put(&1, "option", answer["option"]), else: &1))
+    |> then(&if(answer["parts"], do: Map.put(&1, "parts", answer["parts"]), else: &1))
+  end
+
   def answers(request, answer) do
     [
       %{request: request.id, option: answer["option"], body: answer["body"]}

@@ -1,0 +1,10 @@
+{
+  "outcome": "done",
+  "report": "[bakery]\nbrief.md and index.html are written for Doce Ana.\n\n[bike-shop]\nbrief.md and index.html are written for Pedal Norte.",
+  "clients": {
+    "bakery": {"conversation_id": "conv-bakery", "folder": "clients/conv-bakery", "outcome": "done", "report": "brief.md and index.html are written for Doce Ana."},
+    "bike-shop": {"conversation_id": "conv-bike", "folder": "clients/conv-bike", "outcome": "done", "report": "brief.md and index.html are written for Pedal Norte."}
+  },
+  "queueing": {"max_concurrent_configured": 2, "max_running": 2, "max_concurrent_observed": 2, "queue_errors": 0},
+  "delete": []
+}
