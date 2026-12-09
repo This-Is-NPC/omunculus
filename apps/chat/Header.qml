@@ -8,6 +8,7 @@ import "kit/ui"
 // In Workspace sections: section icon + title, active project pill, and Ctrl+K.
 Rectangle {
   id: head
+  objectName: "chatHeader"
 
   readonly property bool inChat: Omunculus.activeSection === "chat"
   readonly property var sectionMeta: ({
@@ -52,7 +53,7 @@ Rectangle {
       Icon {
         visible: !head.inChat
         name: head.activeMeta.icon
-        size: 14
+        size: Theme.type.input.chevron
         color: Theme.primary
       }
 
@@ -82,6 +83,7 @@ Rectangle {
 
       Dropdown {
         visible: head.inChat && Omunculus.chats.length > 1
+        compact: true
         options: Omunculus.chats.map(each => each.id)
         current: Omunculus.conversationId
         label: Omunculus.chatLabel
@@ -126,6 +128,15 @@ Rectangle {
       }
 
       IconButton {
+        visible: head.inChat && Omunculus.phone && Omunculus.project !== ""
+        name: "radio"
+        quiet: true
+        highlighted: Omunculus.codecMode
+        tip: "show the conversation as the Codec"
+        onClicked: Omunculus.toggleCodec()
+      }
+
+      IconButton {
         visible: head.inChat && Omunculus.phone
         name: "info"
         quiet: true
@@ -150,7 +161,7 @@ Rectangle {
       }
 
       Chip {
-        visible: head.inChat && Omunculus.project !== "" && !head.compactExchanges
+        visible: head.inChat && Omunculus.project !== "" && !head.compactExchanges && !Omunculus.codecMode
         tonal: true
         text: "EXCHANGES"
         swatch: Omunculus.showExchanges ? Theme.primary : Theme.faint
@@ -158,6 +169,18 @@ Rectangle {
         alert: Omunculus.showExchanges
         tip: "show the requests the project's agents make to each other"
         onClicked: Omunculus.showExchanges = !Omunculus.showExchanges
+      }
+
+      Chip {
+        objectName: "codecToggle"
+        visible: head.inChat && Omunculus.project !== ""
+        tonal: true
+        text: "CODEC"
+        swatch: Omunculus.codecMode ? Theme.primary : Theme.faint
+        checked: Omunculus.codecMode
+        alert: Omunculus.codecMode
+        tip: "show the conversation as the Codec"
+        onClicked: Omunculus.toggleCodec()
       }
 
       // Ctrl+K quick-jump hint chip (zero magnifying glass).
@@ -181,18 +204,9 @@ Rectangle {
           spacing: Theme.space.tight
 
           Label {
-            visible: !head.compactPalette
-            anchors.verticalCenter: parent.verticalCenter
-            text: "JUMP"
-            color: paletteArea.containsMouse ? Theme.foreground : Theme.dim
-            font.pixelSize: Theme.type.header.size
-            font.letterSpacing: Theme.type.header.tracking
-          }
-
-          Label {
             anchors.verticalCenter: parent.verticalCenter
             text: "Ctrl+K"
-            color: Theme.foreground
+            color: paletteArea.containsMouse ? Theme.foreground : Theme.dim
             font.pixelSize: Theme.type.header.size
             font.bold: true
           }

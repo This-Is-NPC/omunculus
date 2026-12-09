@@ -10,8 +10,9 @@ import "kit/ui"
 // left, and an action-first detail pane on the right with Approve / Deny
 // controls, optional deny rationale input, BranchFlowStrip, and work changes
 // / diff preview.
-Item {
+Rectangle {
   id: root
+  color: Theme.canvas
 
   property bool phone: Omunculus.phone
   readonly property bool compactLayout: phone || width < 760
@@ -259,8 +260,8 @@ Item {
           Flickable {
             anchors {
               fill: parent
-              leftMargin: Theme.space.inset
-              rightMargin: Theme.space.inset
+              leftMargin: Theme.space.gap
+              rightMargin: Theme.space.gap
             }
             clip: true
             contentWidth: filterRow.implicitWidth
@@ -338,7 +339,7 @@ Item {
 
               Icon {
                 name: card.modelData.shapeIcon || "approvals"
-                size: 14
+                size: Theme.type.input.chevron
                 color: card.tone
               }
 
@@ -481,45 +482,12 @@ Item {
             }
 
             Chip {
-              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending"
+              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus === "pending" && !root.isSecretSelected
               icon: "close"
               text: "DENY"
               accent: Theme.error
               enabled: !root.submitting
               onClicked: root.submitDecision(root.selectedItem, true)
-            }
-
-            // Resolved status indicator
-            Rectangle {
-              visible: root.selectedItem !== null && root.selectedItem.resolvedStatus !== "pending"
-              implicitWidth: resolvedLabel.implicitWidth + Theme.space.inset
-              implicitHeight: Theme.size.chip
-              radius: Theme.radius.tag
-              color: Qt.alpha(root.selectedItem && root.selectedItem.resolvedStatus === "denied" ? Theme.error : Theme.success, 0.14)
-              border.color: Qt.alpha(root.selectedItem && root.selectedItem.resolvedStatus === "denied" ? Theme.error : Theme.success, 0.45)
-              border.width: 1
-
-              Label {
-                id: resolvedLabel
-                anchors.centerIn: parent
-                text: root.selectedItem ? root.selectedItem.resolvedStatus.toUpperCase() : ""
-                color: root.selectedItem && root.selectedItem.resolvedStatus === "denied" ? Theme.error : Theme.success
-                font.bold: true
-                font.pixelSize: Theme.type.header.size
-                font.letterSpacing: Theme.type.header.tracking
-              }
-            }
-
-            Chip {
-              visible: root.selectedItem !== null && root.selectedItem.request && !!root.selectedItem.request.work_id
-              tonal: true
-              icon: "conflict"
-              text: "CONFLICTS"
-              tip: "inspect merge conflicts for this work"
-              onClicked: {
-                if (root.selectedItem && root.selectedItem.request && root.selectedItem.request.work_id)
-                  Omunculus.openConflicts(root.selectedItem.request.work_id, root.selectedItem.projectId)
-              }
             }
 
             Chip {
@@ -802,7 +770,7 @@ Item {
 
                   Icon {
                     name: root.selectedItem ? (root.selectedItem.shapeIcon || "approvals") : "approvals"
-                    size: 14
+                    size: Theme.type.input.chevron
                     color: Theme.primary
                   }
 
@@ -834,7 +802,7 @@ Item {
                   Layout.fillWidth: true
                   implicitHeight: heldCol.implicitHeight + Theme.space.inset * 2
                   radius: Theme.radius.ctrl
-                  color: Theme.canvas
+                  color: Theme.rail
                   border.color: Theme.rim
                   border.width: 1
 
@@ -917,7 +885,7 @@ Item {
 
                   Icon {
                     name: "compare"
-                    size: 14
+                    size: Theme.type.input.chevron
                     color: Theme.secondary
                   }
 
@@ -995,7 +963,7 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: filePreviewCol.implicitHeight + Theme.space.gap * 2
                     radius: Theme.radius.ctrl
-                    color: Theme.canvas
+                    color: Theme.rail
                     border.color: Theme.rim
                     border.width: 1
 
@@ -1063,7 +1031,7 @@ Item {
         Icon {
           Layout.alignment: Qt.AlignHCenter
           name: "approvals"
-          size: 20
+          size: Theme.size.avatarSm
           color: Theme.faint
         }
 

@@ -120,14 +120,15 @@ Rectangle {
     property string labelText: ""
     property string iconName: ""
     property int badgeCount: 0
+    property real edgeMargin: Theme.space.gap
     readonly property bool active: Omunculus.activeSection === sectionKey
     readonly property bool hovered: navPointer.containsMouse
 
     signal activated()
 
     Layout.fillWidth: true
-    Layout.leftMargin: Theme.space.tight
-    Layout.rightMargin: Theme.space.tight
+    Layout.leftMargin: edgeMargin
+    Layout.rightMargin: edgeMargin
     implicitHeight: Theme.size.controlDense
     radius: Theme.radius.ctrl
     color: active ? Theme.active : hovered ? Theme.surface : "transparent"
@@ -195,29 +196,37 @@ Rectangle {
   }
 
   ColumnLayout {
-    anchors { fill: parent; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
+    anchors.fill: parent
     visible: !sidebar.strip
-    spacing: Theme.space.tight
+    spacing: 0
 
-    RowLayout {
+    Item {
+      objectName: "sidebarTopbar"
       Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.inset
-      Layout.rightMargin: Theme.space.gap
-      spacing: Theme.space.line
-      Label { Layout.fillWidth: true; text: "omunculus"; font.bold: true; font.pixelSize: Theme.type.cardBody.size }
-      IconButton {
-        name: "plus"
-        quiet: true
-        tip: "new project"
-        enabled: Omunculus.connected
-        onClicked: sidebar.newProject()
-      }
-      IconButton {
-        visible: !Omunculus.phone
-        name: "chevron-left"
-        quiet: true
-        tip: "fold the sidebar  ctrl+b"
-        onClicked: Omunculus.sidebarFolded = true
+      implicitHeight: Theme.size.topbar
+
+      RowLayout {
+        anchors {
+          fill: parent
+          leftMargin: Theme.space.gap
+          rightMargin: Theme.space.gap
+        }
+        spacing: Theme.space.line
+        Label { Layout.fillWidth: true; text: "omunculus"; font.bold: true; font.pixelSize: Theme.type.cardBody.size }
+        IconButton {
+          name: "plus"
+          quiet: true
+          tip: "new project"
+          enabled: Omunculus.connected
+          onClicked: sidebar.newProject()
+        }
+        IconButton {
+          visible: !Omunculus.phone
+          name: "chevron-left"
+          quiet: true
+          tip: "fold the sidebar  ctrl+b"
+          onClicked: Omunculus.sidebarFolded = true
+        }
       }
     }
     Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
@@ -225,13 +234,16 @@ Rectangle {
     // Top Workspace Navigation
     ColumnLayout {
       Layout.fillWidth: true
-      Layout.topMargin: Theme.space.line
+      Layout.topMargin: Theme.space.gap
+      Layout.bottomMargin: Theme.space.gap
       spacing: Theme.space.row
 
       Repeater {
         model: sidebar.navItems
         delegate: NavRow {
           required property var modelData
+          required property int index
+          objectName: index === 0 ? "sidebarNavRow" : ""
           sectionKey: modelData.key
           labelText: modelData.label
           iconName: modelData.icon
@@ -243,22 +255,35 @@ Rectangle {
 
     Rectangle {
       Layout.fillWidth: true
-      Layout.topMargin: Theme.space.line
       height: 1
       color: Theme.rim
+    }
+
+    FilterBox {
+      id: searchBox
+      objectName: "sidebarSearch"
+      Layout.fillWidth: true
+      Layout.leftMargin: Theme.space.gap
+      Layout.rightMargin: Theme.space.gap
+      Layout.topMargin: Theme.space.gap
+      Layout.bottomMargin: Theme.space.tight
+      dense: !Omunculus.phone
+      placeholderText: "search projects  /"
+      onApplied: value => Omunculus.query = value.trim()
+      onLeave: list.forceActiveFocus()
     }
 
     // PINNED projects section (defaults to `central`, customizable for any project)
     ColumnLayout {
       visible: sidebar.pinnedEntries.length > 0
       Layout.fillWidth: true
-      Layout.topMargin: Theme.space.line
+      Layout.topMargin: Theme.space.tight
       spacing: Theme.space.row
 
       RowLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: Theme.space.inset
-        Layout.rightMargin: Theme.space.inset
+        Layout.leftMargin: Theme.space.gap
+        Layout.rightMargin: Theme.space.gap
         spacing: Theme.space.tight
 
         Label {
@@ -294,9 +319,10 @@ Rectangle {
     // PROJECTS section heading
     RowLayout {
       Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.inset
-      Layout.rightMargin: Theme.space.inset
-      Layout.topMargin: Theme.space.line
+      Layout.leftMargin: Theme.space.gap
+      Layout.rightMargin: Theme.space.gap
+      Layout.topMargin: Theme.space.gap
+      Layout.bottomMargin: Theme.space.row
       spacing: Theme.space.tight
 
       Label {
@@ -313,17 +339,6 @@ Rectangle {
         color: Theme.faint
         font.pixelSize: Theme.type.section.size
       }
-    }
-
-    FilterBox {
-      id: searchBox
-      Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.inset
-      Layout.rightMargin: Theme.space.inset
-      dense: !Omunculus.phone
-      placeholderText: "search projects  /"
-      onApplied: value => Omunculus.query = value.trim()
-      onLeave: list.forceActiveFocus()
     }
 
     ScrollPage {
@@ -348,7 +363,7 @@ Rectangle {
               width: parent.width
               height: Theme.size.rule + Theme.space.gap
               Label {
-                anchors { left: parent.left; leftMargin: Theme.space.inset; bottom: parent.bottom; bottomMargin: Theme.space.line }
+                anchors { left: parent.left; leftMargin: Theme.space.gap; bottom: parent.bottom; bottomMargin: Theme.space.line }
                 text: group.modelData.label
                 color: group.modelData.name === "needs-you" ? Theme.primary : Theme.dim
                 font.pixelSize: Theme.type.section.size
@@ -356,7 +371,7 @@ Rectangle {
                 font.bold: true
               }
               Label {
-                anchors { right: parent.right; rightMargin: Theme.space.inset; bottom: parent.bottom; bottomMargin: Theme.space.line }
+                anchors { right: parent.right; rightMargin: Theme.space.gap; bottom: parent.bottom; bottomMargin: Theme.space.line }
                 text: group.modelData.entries.length
                 color: group.modelData.name === "needs-you" ? Theme.primary : Theme.dim
                 font.pixelSize: Theme.type.section.size
@@ -394,11 +409,15 @@ Rectangle {
 
     RowLayout {
       Layout.fillWidth: true
-      Layout.rightMargin: Theme.space.tight
+      Layout.leftMargin: Theme.space.gap
+      Layout.rightMargin: Theme.space.gap
+      Layout.topMargin: Theme.space.tight
+      Layout.bottomMargin: Theme.space.tight
       spacing: Theme.space.line
 
       NavRow {
         Layout.fillWidth: true
+        edgeMargin: 0
         sectionKey: "settings"
         labelText: "Settings"
         iconName: "settings"
@@ -417,165 +436,182 @@ Rectangle {
     Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
     Account {
       Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.inset
-      Layout.rightMargin: Theme.space.inset
+      Layout.leftMargin: Theme.space.gap
+      Layout.rightMargin: Theme.space.gap
+      Layout.topMargin: Theme.space.gap
+      Layout.bottomMargin: Theme.space.gap
     }
   }
 
   // Folded: workspace icons and one mark per project.
   ColumnLayout {
-    anchors { fill: parent; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
+    anchors.fill: parent
     visible: sidebar.strip
-    spacing: Theme.space.tight
+    spacing: 0
 
-    IconButton {
-      Layout.alignment: Qt.AlignHCenter
-      name: "chevron-right"
-      tip: "unfold the sidebar  ctrl+b"
-      onClicked: Omunculus.sidebarFolded = false
-    }
-    IconButton {
-      Layout.alignment: Qt.AlignHCenter
-      name: "plus"
-      tip: "new project"
-      enabled: Omunculus.connected
-      onClicked: sidebar.newProject()
-    }
-    IconButton {
-      Layout.alignment: Qt.AlignHCenter
-      name: "search"
-      tip: "search projects  /"
-      onClicked: sidebar.search()
-    }
-    Rectangle {
+    Item {
       Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.gap
-      Layout.rightMargin: Theme.space.gap
-      height: 1
-      color: Theme.rim
-    }
-    Repeater {
-      model: sidebar.navItems
-      delegate: IconButton {
-        required property var modelData
-        Layout.alignment: Qt.AlignHCenter
-        name: modelData.icon
-        quiet: Omunculus.activeSection !== modelData.key
-        tip: modelData.key === "approvals" && Omunculus.pendingApprovalsCount > 0
-          ? modelData.label + " (" + Omunculus.pendingApprovalsCount + ")"
-          : modelData.label
-        onClicked: Omunculus.navigate(modelData.key)
+      implicitHeight: Theme.size.topbar
+
+      IconButton {
+        anchors.centerIn: parent
+        name: "chevron-right"
+        tip: "unfold the sidebar  ctrl+b"
+        onClicked: Omunculus.sidebarFolded = false
       }
     }
-    Rectangle {
-      Layout.fillWidth: true
-      Layout.leftMargin: Theme.space.gap
-      Layout.rightMargin: Theme.space.gap
-      height: 1
-      color: Theme.rim
-    }
-    ScrollPage {
-      id: marksPage
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
+
+    ColumnLayout {
       Layout.fillWidth: true
       Layout.fillHeight: true
-      contentHeight: marksColumn.implicitHeight
+      Layout.topMargin: Theme.space.gap
+      Layout.bottomMargin: Theme.space.gap
+      spacing: Theme.space.tight
 
-      Column {
-        id: marksColumn
-        width: marksPage.width
-        spacing: Theme.space.tight
+      IconButton {
+        Layout.alignment: Qt.AlignHCenter
+        name: "plus"
+        tip: "new project"
+        enabled: Omunculus.connected
+        onClicked: sidebar.newProject()
+      }
+      IconButton {
+        Layout.alignment: Qt.AlignHCenter
+        name: "search"
+        tip: "search projects  /"
+        onClicked: sidebar.search()
+      }
+      Rectangle {
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.space.gap
+        Layout.rightMargin: Theme.space.gap
+        height: 1
+        color: Theme.rim
+      }
+      Repeater {
+        model: sidebar.navItems
+        delegate: IconButton {
+          required property var modelData
+          Layout.alignment: Qt.AlignHCenter
+          name: modelData.icon
+          quiet: Omunculus.activeSection !== modelData.key
+          tip: modelData.key === "approvals" && Omunculus.pendingApprovalsCount > 0
+            ? modelData.label + " (" + Omunculus.pendingApprovalsCount + ")"
+            : modelData.label
+          onClicked: Omunculus.navigate(modelData.key)
+        }
+      }
+      Rectangle {
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.space.gap
+        Layout.rightMargin: Theme.space.gap
+        height: 1
+        color: Theme.rim
+      }
+      ScrollPage {
+        id: marksPage
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentHeight: marksColumn.implicitHeight
 
-        Repeater {
-          model: sidebar.pinnedMarks
-          delegate: Rectangle {
-            id: pinnedMark
-            required property var modelData
-            readonly property bool selected: Omunculus.project === modelData.id
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Theme.size.control
-            height: Theme.size.control
-            radius: Theme.radius.ctrl
-            color: selected ? Qt.alpha(Theme.primary, 0.16) : (pinnedMarkPointer.containsMouse ? Theme.surface : Qt.alpha(Theme.primary, 0.06))
-            border.color: selected ? Qt.alpha(Theme.primary, 0.55) : Qt.alpha(Theme.primary, 0.3)
-            border.width: 1
-            activeFocusOnTab: true
-            Keys.onReturnPressed: Omunculus.pick(modelData.id)
-            Keys.onSpacePressed: Omunculus.pick(modelData.id)
+        Column {
+          id: marksColumn
+          width: marksPage.width
+          spacing: Theme.space.tight
 
-            Label {
-              anchors.centerIn: parent
-              text: pinnedMark.modelData.short
-              color: Theme.primary
-              font.bold: true
-              font.pixelSize: Theme.type.body.size
+          Repeater {
+            model: sidebar.pinnedMarks
+            delegate: Rectangle {
+              id: pinnedMark
+              required property var modelData
+              readonly property bool selected: Omunculus.project === modelData.id
+              anchors.horizontalCenter: parent.horizontalCenter
+              width: Theme.size.control
+              height: Theme.size.control
+              radius: Theme.radius.ctrl
+              color: selected ? Qt.alpha(Theme.primary, 0.16) : (pinnedMarkPointer.containsMouse ? Theme.surface : Qt.alpha(Theme.primary, 0.06))
+              border.color: selected ? Qt.alpha(Theme.primary, 0.55) : Qt.alpha(Theme.primary, 0.3)
+              border.width: 1
+              activeFocusOnTab: true
+              Keys.onReturnPressed: Omunculus.pick(modelData.id)
+              Keys.onSpacePressed: Omunculus.pick(modelData.id)
+
+              Label {
+                anchors.centerIn: parent
+                text: pinnedMark.modelData.short
+                color: Theme.primary
+                font.bold: true
+                font.pixelSize: Theme.type.body.size
+              }
+              ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: pinnedMark.modelData.mark }
+              FocusRing {}
+              MouseArea {
+                id: pinnedMarkPointer
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Omunculus.pick(pinnedMark.modelData.id)
+              }
+              Hint { active: pinnedMarkPointer.containsMouse; text: pinnedMark.modelData.id + " (pinned)" }
             }
-            ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: pinnedMark.modelData.mark }
-            FocusRing {}
-            MouseArea {
-              id: pinnedMarkPointer
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: Omunculus.pick(pinnedMark.modelData.id)
-            }
-            Hint { active: pinnedMarkPointer.containsMouse; text: pinnedMark.modelData.id + " (pinned)" }
           }
-        }
 
-        Rectangle {
-          visible: sidebar.pinnedMarks.length > 0 && sidebar.unpinnedMarks.length > 0
-          anchors.horizontalCenter: parent.horizontalCenter
-          width: Theme.size.control
-          height: 1
-          color: Theme.rim
-        }
-
-        Repeater {
-          model: sidebar.unpinnedMarks
-          delegate: Rectangle {
-            id: mark
-            required property var modelData
-            readonly property bool selected: Omunculus.project === modelData.id
+          Rectangle {
+            visible: sidebar.pinnedMarks.length > 0 && sidebar.unpinnedMarks.length > 0
             anchors.horizontalCenter: parent.horizontalCenter
             width: Theme.size.control
-            height: Theme.size.control
-            radius: Theme.radius.ctrl
-            color: selected ? Theme.active : markPointer.containsMouse ? Theme.surface : "transparent"
-            border.color: selected ? Theme.rim : "transparent"
-            activeFocusOnTab: true
-            Keys.onReturnPressed: Omunculus.pick(modelData.id)
-            Keys.onSpacePressed: Omunculus.pick(modelData.id)
+            height: 1
+            color: Theme.rim
+          }
 
-            Label {
-              anchors.centerIn: parent
-              text: mark.modelData.short
-              font.bold: true
-              font.pixelSize: Theme.type.body.size
+          Repeater {
+            model: sidebar.unpinnedMarks
+            delegate: Rectangle {
+              id: mark
+              required property var modelData
+              readonly property bool selected: Omunculus.project === modelData.id
+              anchors.horizontalCenter: parent.horizontalCenter
+              width: Theme.size.control
+              height: Theme.size.control
+              radius: Theme.radius.ctrl
+              color: selected ? Theme.active : markPointer.containsMouse ? Theme.surface : "transparent"
+              border.color: selected ? Theme.rim : "transparent"
+              activeFocusOnTab: true
+              Keys.onReturnPressed: Omunculus.pick(modelData.id)
+              Keys.onSpacePressed: Omunculus.pick(modelData.id)
+
+              Label {
+                anchors.centerIn: parent
+                text: mark.modelData.short
+                font.bold: true
+                font.pixelSize: Theme.type.body.size
+              }
+              ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: mark.modelData.mark }
+              FocusRing {}
+              MouseArea {
+                id: markPointer
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Omunculus.pick(mark.modelData.id)
+              }
+              Hint { active: markPointer.containsMouse; text: mark.modelData.id }
             }
-            ProjectMark { anchors.right: parent.right; anchors.top: parent.top; kind: mark.modelData.mark }
-            FocusRing {}
-            MouseArea {
-              id: markPointer
-              anchors.fill: parent
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: Omunculus.pick(mark.modelData.id)
-            }
-            Hint { active: markPointer.containsMouse; text: mark.modelData.id }
           }
         }
       }
-    }
-    IconButton {
-      Layout.alignment: Qt.AlignHCenter
-      name: "settings"
-      quiet: Omunculus.activeSection !== "settings"
-      tip: "Settings"
-      onClicked: Omunculus.navigate("settings")
-    }
-    Account {
-      Layout.alignment: Qt.AlignHCenter
-      compact: true
+      IconButton {
+        Layout.alignment: Qt.AlignHCenter
+        name: "settings"
+        quiet: Omunculus.activeSection !== "settings"
+        tip: "Settings"
+        onClicked: Omunculus.navigate("settings")
+      }
+      Account {
+        Layout.alignment: Qt.AlignHCenter
+        compact: true
+      }
     }
   }
 }

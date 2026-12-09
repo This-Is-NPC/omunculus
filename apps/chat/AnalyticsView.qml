@@ -6,7 +6,8 @@ import "kit/client/Usage.js" as Usage
 import "kit/ui"
 
 // AnalyticsView is the configurable Cross-Project Analytics Dashboard:
-// - Top bar with range chips (7d, 30d, 90d), project selector, Refresh, and
+// - Top bar with range chips (7d, 30d, 90d), node selector (All nodes,
+//   local (this node), or registered peer), project selector, Refresh, and
 //   Configure Layout toggle.
 // - KPI summary strip (Total Spend USD, Total Runs/Works, Commits & LOC,
 //   Artifacts Saved/Temp).
@@ -52,6 +53,7 @@ Rectangle {
   readonly property real highMemoryCritBytes: 1073741824
 
   property int selectedDays: analyticsClient.days || 7
+  property string selectedNode: analyticsClient.nodeFilter || ""
   property string selectedProject: analyticsClient.projectFilter || ""
   property bool editMode: false
   property string activePreset: "overview"
@@ -104,19 +106,60 @@ Rectangle {
     return widgetCatalog.filter(spec => !active.has(spec.id))
   }
 
+  readonly property var nodeOptions: {
+    const ids = new Set()
+    const nodes = (Omunculus.registry && Array.isArray(Omunculus.registry.nodes)) ? Omunculus.registry.nodes : []
+    for (const n of nodes) {
+      if (n && n.id)
+        ids.add(String(n.id))
+    }
+    return ["", "__current__"].concat(Array.from(ids).sort((a, b) => a.localeCompare(b)))
+  }
+
+  function describeNode(id) {
+    if (id === "")
+      return "All nodes"
+    if (id === "__current__")
+      return "local (this node)"
+    return String(id)
+  }
+
   readonly property var projectOptions: {
     const ids = new Set()
-    const board = (Omunculus.registry && Omunculus.registry.boardProjects) ? Omunculus.registry.boardProjects : []
-    for (const p of board) {
-      if (p && p.id)
-        ids.add(p.id)
+    const reg = Omunculus.registry
+    if (selectedNode === "__current__") {
+      const localList = (reg && Array.isArray(reg.localProjects)) ? reg.localProjects : []
+      for (const p of localList) {
+        if (p && p.id)
+          ids.add(p.id)
+      }
+      if (Omunculus.project && Omunculus.project !== "") {
+        const board = (reg && Array.isArray(reg.boardProjects)) ? reg.boardProjects : []
+        const cur = board.find(p => p && p.id === Omunculus.project)
+        if (!cur || !cur.nodeId)
+          ids.add(Omunculus.project)
+      }
+    } else if (selectedNode !== "") {
+      const remoteList = (reg && reg.remoteProjectsByNode && Array.isArray(reg.remoteProjectsByNode[selectedNode]))
+        ? reg.remoteProjectsByNode[selectedNode]
+        : []
+      for (const p of remoteList) {
+        if (p && p.id)
+          ids.add(p.id)
+      }
+    } else {
+      const board = (reg && Array.isArray(reg.boardProjects)) ? reg.boardProjects : []
+      for (const p of board) {
+        if (p && p.id)
+          ids.add(p.id)
+      }
+      if (Omunculus.project && Omunculus.project !== "")
+        ids.add(Omunculus.project)
     }
     for (const p of topProjects) {
       if (p && p.project_id)
         ids.add(p.project_id)
     }
-    if (Omunculus.project && Omunculus.project !== "")
-      ids.add(Omunculus.project)
     return [""].concat(Array.from(ids).sort((a, b) => a.localeCompare(b)))
   }
 
@@ -177,19 +220,69 @@ Rectangle {
     return board.length > 0 ? (board[0].socket || "") : ""
   }
 
+  function nodeTargets() {
+    const targets = []
+    const localEp = String(analyticsEndpoint() || "").trim()
+    const hasLocal = localEp !== "" && !localEp.startsWith("/none/")
+    const peers = (Omunculus.registry && Array.isArray(Omunculus.registry.nodes)) ? Omunculus.registry.nodes : []
+
+    if (selectedNode === "__current__") {
+      if (hasLocal)
+        targets.push({ nodeId: "", endpoint: localEp, token: "" })
+      return targets
+    }
+
+    if (selectedNode !== "") {
+      const peer = peers.find(n => n && n.id === selectedNode)
+      if (peer) {
+        const ep = peer.kind === "http" ? String(peer.url || "").trim() : String(peer.socket || "").trim()
+        if (ep !== "" && !ep.startsWith("/none/"))
+          targets.push({ nodeId: String(peer.id), endpoint: ep, token: "" })
+      }
+      return targets
+    }
+
+    const seenEndpoints = {}
+    if (hasLocal) {
+      seenEndpoints[localEp] = true
+      targets.push({ nodeId: "", endpoint: localEp, token: "" })
+    }
+    for (const peer of peers) {
+      if (!peer)
+        continue
+      const ep = peer.kind === "http" ? String(peer.url || "").trim() : String(peer.socket || "").trim()
+      if (ep !== "" && !ep.startsWith("/none/") && !seenEndpoints[ep]) {
+        seenEndpoints[ep] = true
+        targets.push({ nodeId: String(peer.id || ""), endpoint: ep, token: "" })
+      }
+    }
+    return targets
+  }
+
   function refreshData() {
     analyticsClient.days = selectedDays
     analyticsClient.projectFilter = selectedProject
-    const endpoint = analyticsEndpoint()
-    if (!endpoint || endpoint.startsWith("/none/"))
+    analyticsClient.nodeFilter = selectedNode
+    const targets = nodeTargets()
+    if (targets.length === 0)
       return
-    analyticsClient.refresh(endpoint, "")
+    analyticsClient.refreshMany(targets)
   }
 
   function setRange(days) {
     if (selectedDays === days)
       return
     selectedDays = days
+    hoveredDailyIndex = -1
+    refreshData()
+  }
+
+  function setNode(nodeId) {
+    if (selectedNode === nodeId)
+      return
+    selectedNode = nodeId
+    if (selectedProject !== "" && projectOptions.indexOf(selectedProject) < 0)
+      selectedProject = ""
     hoveredDailyIndex = -1
     refreshData()
   }
@@ -270,6 +363,29 @@ Rectangle {
         dashboard.refreshData()
     }
   }
+  Connections {
+    target: dashboard.analyticsClient
+    ignoreUnknownSignals: true
+    function onNodeFilterChanged() {
+      if (dashboard.selectedNode !== dashboard.analyticsClient.nodeFilter) {
+        dashboard.selectedNode = dashboard.analyticsClient.nodeFilter
+        if (dashboard.selectedProject !== "" && dashboard.projectOptions.indexOf(dashboard.selectedProject) < 0)
+          dashboard.selectedProject = ""
+        dashboard.hoveredDailyIndex = -1
+        dashboard.refreshData()
+      }
+    }
+  }
+  Connections {
+    target: Omunculus.registry
+    ignoreUnknownSignals: true
+    function onNodesChanged() {
+      if (dashboard.selectedNode !== "" && dashboard.nodeOptions.indexOf(dashboard.selectedNode) < 0) {
+        dashboard.selectedNode = ""
+        dashboard.refreshData()
+      }
+    }
+  }
 
   ColumnLayout {
     anchors.fill: parent
@@ -279,60 +395,50 @@ Rectangle {
     Rectangle {
       Layout.fillWidth: true
       clip: true
-      implicitHeight: Math.max(Theme.size.topbar, topBarFlow.implicitHeight + Theme.space.gap * 2)
+      implicitHeight: Math.max(Theme.size.strip, topBarRow.implicitHeight + Theme.space.gap * 2)
       color: Theme.surface
 
-      Flow {
-        id: topBarFlow
-        readonly property real itemHeight: Math.max(Theme.size.controlDense, refreshBtn.implicitHeight, projectDrop.implicitHeight)
+      RowLayout {
+        id: topBarRow
         anchors {
           left: parent.left
           right: parent.right
           verticalCenter: parent.verticalCenter
-          leftMargin: Theme.space.inset
-          rightMargin: Theme.space.inset
+          leftMargin: Theme.space.page
+          rightMargin: Theme.space.page
         }
         spacing: Theme.space.gap
 
-        Row {
-          height: topBarFlow.itemHeight
-          spacing: Theme.space.tight
-          Icon { anchors.verticalCenter: parent.verticalCenter; name: "analytics"; size: Theme.type.input.size; color: Theme.primary }
-          Label {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "ANALYTICS"
-            color: Theme.foreground
-            font.bold: true
-            font.pixelSize: Theme.type.tab.size
-            font.letterSpacing: Theme.type.section.tracking
-          }
-        }
+        Flow {
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          spacing: Theme.space.gap
 
-        // Range chips: 7d, 30d, 90d
-        Row {
-          height: topBarFlow.itemHeight
-          spacing: Theme.space.line
-          Repeater {
-            model: [7, 30, 90]
-            delegate: Chip {
-              required property int modelData
-              anchors.verticalCenter: parent.verticalCenter
-              tonal: true
-              text: modelData + "d"
-              checked: dashboard.selectedDays === modelData
-              tip: "last " + modelData + " days"
-              onClicked: dashboard.setRange(modelData)
+          Row {
+            height: Theme.size.controlDense
+            spacing: Theme.space.line
+            Repeater {
+              model: [7, 30, 90]
+              delegate: Chip {
+                required property int modelData
+                anchors.verticalCenter: parent.verticalCenter
+                tonal: true
+                text: modelData + "d"
+                checked: dashboard.selectedDays === modelData
+                tip: "last " + modelData + " days"
+                onClicked: dashboard.setRange(modelData)
+              }
             }
           }
-        }
 
-        // Project selector
-        Item {
-          width: projectDrop.implicitWidth
-          height: topBarFlow.itemHeight
           Dropdown {
-            id: projectDrop
-            anchors.verticalCenter: parent.verticalCenter
+            options: dashboard.nodeOptions
+            current: dashboard.selectedNode
+            describe: id => dashboard.describeNode(id)
+            onPicked: id => dashboard.setNode(id)
+          }
+
+          Dropdown {
             options: dashboard.projectOptions
             current: dashboard.selectedProject
             describe: id => id === "" ? "All projects" : id
@@ -340,12 +446,11 @@ Rectangle {
           }
         }
 
-        // Refresh + Configure Layout toggle
-        Item {
-          width: refreshBtn.implicitWidth
-          height: topBarFlow.itemHeight
+        Row {
+          Layout.alignment: Qt.AlignVCenter
+          spacing: Theme.space.tight
+
           TraceButton {
-            id: refreshBtn
             anchors.verticalCenter: parent.verticalCenter
             dense: true
             role: "action"
@@ -356,13 +461,8 @@ Rectangle {
             tip: "reload cross-project analytics"
             onClicked: dashboard.refreshData()
           }
-        }
 
-        Item {
-          width: configureBtn.implicitWidth
-          height: topBarFlow.itemHeight
           TraceButton {
-            id: configureBtn
             anchors.verticalCenter: parent.verticalCenter
             dense: true
             role: dashboard.editMode ? "primary" : "action"
@@ -464,9 +564,9 @@ Rectangle {
 
         ColumnLayout {
           id: mainColumn
-          x: Theme.space.inset
-          y: Theme.space.inset
-          width: mainScroll.width - Theme.space.inset * 2
+          x: Theme.space.page
+          y: Theme.space.page
+          width: mainScroll.width - Theme.space.page * 2
           spacing: Theme.space.block
 
           // Error banner when analytics endpoint fails
@@ -508,6 +608,7 @@ Rectangle {
             // KPI 1: Total Spend USD
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiSpendCol.implicitHeight + Theme.space.inset * 2)
@@ -517,7 +618,7 @@ Rectangle {
 
               ColumnLayout {
                 id: kpiSpendCol
-                anchors { fill: parent; margins: Theme.space.inset }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                 spacing: Theme.space.line
 
                 RowLayout {
@@ -556,6 +657,7 @@ Rectangle {
             // KPI 2: Total Runs / Works
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiRunsCol.implicitHeight + Theme.space.inset * 2)
@@ -565,7 +667,7 @@ Rectangle {
 
               ColumnLayout {
                 id: kpiRunsCol
-                anchors { fill: parent; margins: Theme.space.inset }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                 spacing: Theme.space.line
 
                 RowLayout {
@@ -604,6 +706,7 @@ Rectangle {
             // KPI 3: Commits & LOC
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiGitCol.implicitHeight + Theme.space.inset * 2)
@@ -613,7 +716,7 @@ Rectangle {
 
               ColumnLayout {
                 id: kpiGitCol
-                anchors { fill: parent; margins: Theme.space.inset }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                 spacing: Theme.space.line
 
                 RowLayout {
@@ -665,6 +768,7 @@ Rectangle {
             // KPI 4: Artifacts Saved / Temp
             Rectangle {
               Layout.fillWidth: true
+              Layout.fillHeight: true
               Layout.minimumWidth: 0
               clip: true
               implicitHeight: Math.max(Theme.size.cardMin, kpiArtCol.implicitHeight + Theme.space.inset * 2)
@@ -674,7 +778,7 @@ Rectangle {
 
               ColumnLayout {
                 id: kpiArtCol
-                anchors { fill: parent; margins: Theme.space.inset }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                 spacing: Theme.space.line
 
                 RowLayout {
@@ -746,9 +850,9 @@ Rectangle {
                 readonly property var meta: dashboard.widgetMeta(modelData.id)
 
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 Layout.minimumWidth: 0
                 Layout.columnSpan: dashboard.singleColumn ? 1 : modelData.span
-                Layout.alignment: Qt.AlignTop
                 clip: true
                 implicitHeight: Math.max(Theme.size.cardTall, cardColumn.implicitHeight + Theme.space.inset * 2)
                 radius: Theme.radius.card
@@ -757,7 +861,7 @@ Rectangle {
 
                 ColumnLayout {
                   id: cardColumn
-                  anchors { fill: parent; margins: Theme.space.inset }
+                  anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                   spacing: Theme.space.gap
 
                   // Widget header + Edit mode controls (Up/Down, 1x1/2x1, Remove)
@@ -829,7 +933,7 @@ Rectangle {
                     }
                   }
 
-                  Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line }
+                  Rectangle { Layout.fillWidth: true; height: 1; color: Theme.rim }
 
                   // WIDGET 1: TOP AGENTS
                   ColumnLayout {
@@ -1020,20 +1124,11 @@ Rectangle {
                             font.pixelSize: Theme.type.log.size
                             elide: Text.ElideRight
                           }
-                          Rectangle {
-                            implicitWidth: cacheBadgeLbl.implicitWidth + Theme.space.tight * 2
-                            implicitHeight: cacheBadgeLbl.implicitHeight + Theme.space.row * 2
-                            radius: Theme.radius.tag
-                            color: Qt.alpha(Theme.secondary, 0.14)
-                            border.color: Qt.alpha(Theme.secondary, 0.35)
-                            Label {
-                              id: cacheBadgeLbl
-                              anchors.centerIn: parent
-                              text: modelRow.cachePct + "% cache"
-                              color: Theme.secondary
-                              font.bold: true
-                              font.pixelSize: Theme.type.header.size
-                            }
+                          Label {
+                            text: modelRow.cachePct + "% cache"
+                            color: Theme.secondary
+                            font.bold: true
+                            font.pixelSize: Theme.type.header.size
                           }
                           Label {
                             text: Usage.money(Number(modelRow.modelData.spend_usd) || 0)
@@ -1085,8 +1180,13 @@ Rectangle {
                       clip: true
                       implicitHeight: dailyReadout.implicitHeight + Theme.space.tight * 2
                       radius: Theme.radius.ctrl
-                      color: Theme.elevated
-                      border.color: Theme.rim
+                      color: Theme.rail
+
+                      Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: 1
+                        color: Theme.rim
+                      }
 
                       Flow {
                         id: dailyReadout
@@ -1173,8 +1273,8 @@ Rectangle {
                                 color: barSlot.hovered ? Theme.primary : Qt.alpha(Theme.primary, 0.55)
                                 border.color: barSlot.hovered ? Theme.foreground : "transparent"
 
-                                Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Behavior on height { NumberAnimation { duration: Theme.reducedMotion ? 0 : 180; easing.type: Easing.OutCubic } }
+                                Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
                               }
                             }
 
@@ -1346,8 +1446,13 @@ Rectangle {
                         clip: true
                         implicitHeight: resCol.implicitHeight + Theme.space.gap * 2
                         radius: Theme.radius.ctrl
-                        color: highMem ? Qt.alpha(tone, 0.10) : Theme.elevated
-                        border.color: highMem ? Qt.alpha(tone, 0.55) : Theme.line
+                        color: highMem ? Qt.alpha(tone, 0.08) : Theme.rail
+
+                        Rectangle {
+                          anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                          height: 1
+                          color: resCard.highMem ? Qt.alpha(resCard.tone, 0.45) : Theme.rim
+                        }
 
                         ColumnLayout {
                           id: resCol
@@ -1374,22 +1479,13 @@ Rectangle {
                               elide: Text.ElideRight
                             }
 
-                            Rectangle {
+                            Label {
                               visible: resCard.highMem
-                              implicitWidth: warnMemLbl.implicitWidth + Theme.space.tight * 2
-                              implicitHeight: warnMemLbl.implicitHeight + Theme.space.row * 2
-                              radius: Theme.radius.tag
-                              color: Qt.alpha(resCard.tone, 0.18)
-                              border.color: Qt.alpha(resCard.tone, 0.55)
-                              Label {
-                                id: warnMemLbl
-                                anchors.centerIn: parent
-                                text: resCard.severity === "critical" ? "CRITICAL RAM" : "HIGH RAM"
-                                color: resCard.tone
-                                font.bold: true
-                                font.pixelSize: Theme.type.header.size
-                                font.letterSpacing: Theme.type.header.tracking
-                              }
+                              text: resCard.severity === "critical" ? "CRITICAL RAM" : "HIGH RAM"
+                              color: resCard.tone
+                              font.bold: true
+                              font.pixelSize: Theme.type.header.size
+                              font.letterSpacing: Theme.type.header.tracking
                             }
 
                             Label {
@@ -1411,7 +1507,7 @@ Rectangle {
                               Layout.minimumWidth: Theme.size.mark
                               height: Theme.size.progress
                               radius: Theme.radius.tag
-                              color: Theme.surface
+                              color: Theme.elevated
                               // Peak RSS track
                               Rectangle {
                                 width: parent.width * resCard.peakRatio
@@ -1565,7 +1661,7 @@ Rectangle {
 
                   ColumnLayout {
                     id: hiddenCol
-                    anchors { fill: parent; margins: Theme.space.inset }
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.space.inset }
                     spacing: Theme.space.tight
 
                     RowLayout {

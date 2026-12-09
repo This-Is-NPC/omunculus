@@ -24,12 +24,12 @@ Item {
   Keys.onSpacePressed: row.chosen()
 
   Rectangle {
-    anchors { fill: parent; leftMargin: Theme.space.tight; rightMargin: Theme.space.tight; topMargin: 1; bottomMargin: 1 }
-    radius: Theme.space.row
+    anchors { fill: parent; leftMargin: Theme.space.gap; rightMargin: Theme.space.gap; topMargin: 1; bottomMargin: 1 }
+    radius: Theme.radius.ctrl
     color: row.selected
-      ? (row.pinned ? Qt.alpha(Theme.primary, 0.14) : Theme.highlight)
+      ? (row.pinned ? Qt.alpha(Theme.primary, 0.14) : Theme.active)
       : row.hovered
-        ? (row.pinned ? Theme.elevated : Qt.alpha(Theme.foreground, 0.04))
+        ? (row.pinned ? Theme.elevated : Theme.surface)
         : (row.pinned ? Qt.alpha(Theme.primary, 0.05) : "transparent")
     border.color: row.pinned
       ? (row.selected ? Qt.alpha(Theme.primary, 0.55) : (row.entry.group === "needs-you" ? Qt.alpha(Theme.primary, 0.4) : Theme.rim))
@@ -48,7 +48,7 @@ Item {
   }
 
   RowLayout {
-    anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset }
+    anchors { fill: parent; leftMargin: Theme.space.gap * 2; rightMargin: Theme.space.gap * 2 }
     spacing: Theme.space.gap
 
     ColumnLayout {

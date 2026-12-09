@@ -253,7 +253,7 @@ Item {
                 icon: "conflict"
                 accent: Theme.warning
                 alert: true
-                text: "! CONFLICT · " + String(modelData.work_id || "").slice(0, 8)
+                text: "! CONFLICT" + Theme.type.meta.separator + String(modelData.work_id || "").slice(0, 8)
                 tip: "open merge conflict resolver"
                 onClicked: page.openConflictView(modelData.work_id)
               }
@@ -403,6 +403,7 @@ Item {
             elide: Text.ElideRight
           }
           Label {
+            visible: page.pickedBranch === ""
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             text: page.pickedWork ? String(page.pickedWork.state || "").toUpperCase() : "another conversation"

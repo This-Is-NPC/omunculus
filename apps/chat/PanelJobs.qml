@@ -132,6 +132,7 @@ Item {
         }
         Chip {
           visible: Omunculus.canWrite
+          tonal: true
           icon: "plus"
           text: "NEW JOB"
           tip: "make a job that sends on a schedule"
@@ -291,7 +292,7 @@ Item {
               value: panel.draft.name
               placeholder: "morning-news"
               enabled: !panel.editing
-              opacity: enabled ? 1 : 0.6
+              opacity: enabled ? 1 : 0.35
               onEdited: text => panel.set("name", text)
             }
 

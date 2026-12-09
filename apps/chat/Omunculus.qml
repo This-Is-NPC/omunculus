@@ -142,7 +142,15 @@ Singleton {
     if (target === "analytics") {
       const endpoint = socket !== "" ? socket : connection.socket
       if (endpoint !== "") {
-        analyticsClientItem.refresh(endpoint)
+        const nf = String(analyticsClientItem.nodeFilter || "").trim()
+        if (nf === "" || nf === "__current__")
+          analyticsClientItem.refresh(endpoint)
+        else {
+          const peer = (listing.nodes || []).find(n => n && n.id === nf)
+          const peerEp = peer ? (peer.kind === "http" ? String(peer.url || "") : String(peer.socket || "")) : ""
+          if (peerEp !== "")
+            analyticsClientItem.refresh(peerEp)
+        }
         if (project !== "")
           analyticsClientItem.fetchProjectResources(endpoint, project)
       }
@@ -192,12 +200,11 @@ Singleton {
     if (!rest || rest.length === 0)
       return { valid: true, target: null }
     const aliases = {
-      secrets: { section: "tools", subFilter: "secrets" },
       mcp: { section: "tools", subFilter: "mcp" },
       skills: { section: "tools", subFilter: "skills" },
       auth: { section: "providers", subFilter: "" }
     }
-    const validSections = ["workflows", "tools", "providers", "nodes", "projects", "models", "agents", "policy"]
+    const validSections = ["projects", "agents", "workflows", "models", "tools", "providers", "secrets", "nodes", "policy"]
     const rawFirst = String(rest[0] || "").toLowerCase()
     let section = rawFirst
     let tail = rest.slice(1)
@@ -217,9 +224,17 @@ Singleton {
         return { valid: true, target: { section: "tools", subFilter: "", item: "", action: "" } }
       const first = String(tail[0] || "")
       const firstLower = first.toLowerCase()
+      if (firstLower === "secrets") {
+        const next = tail.length >= 2 ? String(tail[1] || "") : ""
+        if (next === "")
+          return { valid: true, target: { section: "secrets", subFilter: "", item: "", action: "" } }
+        if (next.toLowerCase() === "new")
+          return { valid: true, target: { section: "secrets", subFilter: "", item: "", action: "new" } }
+        return { valid: true, target: { section: "secrets", subFilter: "", item: next, action: "" } }
+      }
       if (firstLower === "new")
         return { valid: true, target: { section: "tools", subFilter: "", item: "", action: "new" } }
-      if (firstLower === "all" || firstLower === "secrets" || firstLower === "mcp" || firstLower === "skills") {
+      if (firstLower === "all" || firstLower === "tools" || firstLower === "mcp" || firstLower === "skills") {
         const next = tail.length >= 2 ? String(tail[1] || "") : ""
         if (next === "")
           return { valid: true, target: { section: "tools", subFilter: firstLower, item: "", action: "" } }
@@ -349,6 +364,9 @@ Singleton {
       return true
     }
     if (head === "analytics") {
+      const queryNode = String(params.node || "").trim()
+      if (queryNode !== "")
+        analyticsClientItem.nodeFilter = queryNode
       if (queryProject !== "")
         analyticsClientItem.projectFilter = queryProject
       navigate("analytics")
@@ -419,6 +437,7 @@ Singleton {
   readonly property var setup: listing.boardSetups[project] || null
   onProjectChanged: {
     focusId = ""
+    codecChannelId = ""
     panelTab = ""
     selectedChat = ""
     fresh = false
@@ -474,7 +493,11 @@ Singleton {
   // When the chat on screen began: the listed conversation's stamp, or the
   // made chat's as the window saw it made; "" before either is known.
   readonly property string chatStartedAt: fresh ? "" : chat.conversation && chat.conversation.id === conversationId ? chat.conversation.created_at : madeAt
-  onConversationIdChanged: { Qt.callLater(follow); Qt.callLater(armAgent) }
+  onConversationIdChanged: {
+    codecChannelId = ""
+    Qt.callLater(follow)
+    Qt.callLater(armAgent)
+  }
   // The made chat is listed: the registry holds it from here on.
   onConversationsChanged: {
     if (madeId !== "" && conversations.some(each => each.id === madeId)) {
@@ -895,6 +918,18 @@ Singleton {
       icon: "clock",
       kind: "job"
     })
+    if (project !== "") {
+      out.push({
+        id: "action:codec",
+        group: "Actions",
+        title: codecMode ? "Exit Codec View" : "Open Codec View",
+        subtitle: "Switch between the thread and the visual Codec stage",
+        badge: codecMode ? "ACTIVE" : "",
+        shortcut: "",
+        icon: "radio",
+        kind: "toggle-codec"
+      })
+    }
     out.push({
       id: "action:new-project",
       group: "Actions",
@@ -959,6 +994,15 @@ Singleton {
   // Whether the thread shows the requests the project's agents make to each
   // other; off by default.
   property bool showExchanges: false
+  // Whether the chat shows the Codec in place of the thread, and the channel
+  // it is tuned to: "" is the direct one, else a work's id.
+  property bool codecMode: false
+  property string codecChannelId: ""
+  function toggleCodec() {
+    codecMode = !codecMode
+    codecChannelId = ""
+  }
+  function tuneCodec(id) { codecChannelId = String(id || "") }
   // Whether the project's settings dialog is open.
   property bool settingsOpen: false
   function openSettings() { settingsOpen = true }

@@ -685,19 +685,10 @@ Rectangle {
             height: Theme.size.masterCard
             radius: Theme.radius.card
             color: isSelected ? Theme.active : cardHover.containsMouse ? Theme.elevated : Theme.surface
-            border.color: isSelected ? Qt.alpha(Theme.primary, 0.55) : Theme.rim
+            border.color: isSelected ? Theme.rimStrong : Theme.rim
 
-            Behavior on color { ColorAnimation { duration: 120 } }
-            Behavior on border.color { ColorAnimation { duration: 120 } }
-
-            // Active selection left indicator bar
-            Rectangle {
-              visible: card.isSelected
-              anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: Theme.space.tight }
-              width: Theme.space.row
-              radius: Theme.radius.tag
-              color: Theme.primary
-            }
+            Behavior on color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
+            Behavior on border.color { ColorAnimation { duration: Theme.reducedMotion ? 0 : 120 } }
 
             ColumnLayout {
               anchors {
@@ -717,7 +708,7 @@ Rectangle {
                   Layout.fillWidth: true
                   Layout.minimumWidth: 0
                   text: card.modelData.name
-                  color: card.isSelected ? Theme.foreground : Theme.foreground
+                  color: Theme.foreground
                   font.bold: true
                   font.pixelSize: Theme.type.body.size
                   elide: Text.ElideRight
@@ -991,48 +982,44 @@ Rectangle {
             anchors { fill: parent; margins: Theme.space.gap }
             spacing: Theme.space.gap
 
-            Row {
-              spacing: Theme.space.tight
-              Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "BASE"
-                color: Theme.faint
-                font.pixelSize: Theme.type.header.size
-                font.letterSpacing: Theme.type.header.tracking
+            Label {
+              height: Theme.size.chip
+              verticalAlignment: Text.AlignVCenter
+              text: "BASE"
+              color: Theme.faint
+              font.pixelSize: Theme.type.header.size
+              font.letterSpacing: Theme.type.header.tracking
+            }
+            Dropdown {
+              options: workbench.selected ? workbench.selected.versions.map(v => String(v.version)) : []
+              current: workbench.leftVersion ? String(workbench.leftVersion.version) : ""
+              describe: v => "v" + v
+              onPicked: v => {
+                workbench.leftVersionNumber = parseInt(v, 10) || 0
+                workbench.ensureVisibleContentLoaded()
               }
-              Dropdown {
-                anchors.verticalCenter: parent.verticalCenter
-                options: workbench.selected ? workbench.selected.versions.map(v => String(v.version)) : []
-                current: workbench.leftVersion ? String(workbench.leftVersion.version) : ""
-                describe: v => "v" + v
-                onPicked: v => {
-                  workbench.leftVersionNumber = parseInt(v, 10) || 0
-                  workbench.ensureVisibleContentLoaded()
-                }
-              }
-              IconButton {
-                anchors.verticalCenter: parent.verticalCenter
-                name: "compare"
-                quiet: true
-                tip: "swap left and right versions"
-                onClicked: workbench.swapCompareVersions()
-              }
-              Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "TARGET"
-                color: Theme.faint
-                font.pixelSize: Theme.type.header.size
-                font.letterSpacing: Theme.type.header.tracking
-              }
-              Dropdown {
-                anchors.verticalCenter: parent.verticalCenter
-                options: workbench.selected ? workbench.selected.versions.map(v => String(v.version)) : []
-                current: workbench.rightVersion ? String(workbench.rightVersion.version) : ""
-                describe: v => "v" + v
-                onPicked: v => {
-                  workbench.rightVersionNumber = parseInt(v, 10) || 0
-                  workbench.ensureVisibleContentLoaded()
-                }
+            }
+            IconButton {
+              name: "compare"
+              quiet: true
+              tip: "swap left and right versions"
+              onClicked: workbench.swapCompareVersions()
+            }
+            Label {
+              height: Theme.size.chip
+              verticalAlignment: Text.AlignVCenter
+              text: "TARGET"
+              color: Theme.faint
+              font.pixelSize: Theme.type.header.size
+              font.letterSpacing: Theme.type.header.tracking
+            }
+            Dropdown {
+              options: workbench.selected ? workbench.selected.versions.map(v => String(v.version)) : []
+              current: workbench.rightVersion ? String(workbench.rightVersion.version) : ""
+              describe: v => "v" + v
+              onPicked: v => {
+                workbench.rightVersionNumber = parseInt(v, 10) || 0
+                workbench.ensureVisibleContentLoaded()
               }
             }
 
@@ -1517,144 +1504,49 @@ Rectangle {
           }
         }
 
-        // PROVENANCE METADATA FOOTER (SHA-256, author agent, work, retention policy)
+        // Compact horizontal provenance metadata strip (SHA-256 · author · retention · media type)
         Rectangle {
           Layout.fillWidth: true
-          implicitHeight: provCol.implicitHeight + Theme.space.gap * 2
-          radius: Theme.radius.card
-          color: Theme.surface
+          implicitHeight: provFlow.implicitHeight + Theme.space.gap * 2
+          radius: Theme.radius.ctrl
+          color: Theme.rail
           border.color: Theme.rim
           clip: true
 
-          ColumnLayout {
-            id: provCol
-            anchors { fill: parent; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset; topMargin: Theme.space.gap; bottomMargin: Theme.space.gap }
-            spacing: Theme.space.tight
+          Flow {
+            id: provFlow
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: Theme.space.inset; rightMargin: Theme.space.inset }
+            spacing: Theme.space.block
 
             Label {
-              text: "PROVENANCE & RETENTION"
-              color: Theme.faint
+              readonly property string sha: workbench.activeVersion ? String(workbench.activeVersion.sha256 || "") : ""
+              text: "SHA-256 " + (sha !== "" ? sha.slice(0, 12) + "…" : "—")
+              color: Theme.dim
+              font.pixelSize: Theme.type.header.size
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: parent.sha !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: if (parent.sha !== "") Omunculus.talk.copy(parent.sha)
+              }
+            }
+            Label {
+              readonly property string author: workbench.activeVersion ? String(workbench.activeVersion.by || "") : ""
+              text: "BY " + (author !== "" ? author : "unknown")
+              color: author !== "" && workbench.selected ? Omunculus.talk.toneOf(author, workbench.selected.projectId) : Theme.dim
               font.bold: true
               font.pixelSize: Theme.type.header.size
-              font.letterSpacing: Theme.type.section.tracking
             }
-
-            Flow {
-              id: provFlow
-              Layout.fillWidth: true
-              spacing: Theme.space.section
-
-              // SHA-256
-              Column {
-                spacing: Theme.space.row
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: "SHA-256"
-                  color: Theme.faint
-                  font.pixelSize: Theme.type.header.size
-                  font.letterSpacing: Theme.type.header.tracking
-                  elide: Text.ElideRight
-                }
-                Label {
-                  readonly property string sha: workbench.activeVersion ? String(workbench.activeVersion.sha256 || "") : ""
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: sha !== "" ? sha.slice(0, 16) + "…" : "—"
-                  color: Theme.foreground
-                  font.pixelSize: Theme.type.log.size
-                  elide: Text.ElideRight
-                  MouseArea {
-                    anchors.fill: parent
-                    cursorShape: parent.sha !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: if (parent.sha !== "") Omunculus.talk.copy(parent.sha)
-                  }
-                }
-              }
-
-              // Author agent
-              Column {
-                spacing: Theme.space.row
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: "AUTHOR AGENT"
-                  color: Theme.faint
-                  font.pixelSize: Theme.type.header.size
-                  font.letterSpacing: Theme.type.header.tracking
-                  elide: Text.ElideRight
-                }
-                Label {
-                  readonly property string author: workbench.activeVersion ? String(workbench.activeVersion.by || "") : ""
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: author !== "" ? author : "unknown"
-                  color: author !== "" && workbench.selected ? Omunculus.talk.toneOf(author, workbench.selected.projectId) : Theme.dim
-                  font.bold: true
-                  font.pixelSize: Theme.type.log.size
-                  elide: Text.ElideRight
-                }
-              }
-
-              // Work
-              Column {
-                spacing: Theme.space.row
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: "WORK"
-                  color: Theme.faint
-                  font.pixelSize: Theme.type.header.size
-                  font.letterSpacing: Theme.type.header.tracking
-                  elide: Text.ElideRight
-                }
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: workbench.selected && workbench.activeVersion
-                    ? workbench.workTitleFor(workbench.selected.projectId, workbench.activeVersion.work_id)
-                    : "—"
-                  color: Theme.foreground
-                  font.pixelSize: Theme.type.log.size
-                  elide: Text.ElideRight
-                }
-              }
-
-              // Retention policy
-              Column {
-                spacing: Theme.space.row
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: "RETENTION POLICY"
-                  color: Theme.faint
-                  font.pixelSize: Theme.type.header.size
-                  font.letterSpacing: Theme.type.header.tracking
-                  elide: Text.ElideRight
-                }
-                Label {
-                  readonly property string policy: workbench.activeVersion ? workbench.activeVersion.retention : "saved"
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: policy === "temp" ? "TEMP · eligible for GC cleanup" : "SAVED · kept permanently"
-                  color: workbench.retentionTone(policy)
-                  font.bold: true
-                  font.pixelSize: Theme.type.log.size
-                  elide: Text.ElideRight
-                }
-              }
-
-              // Media type
-              Column {
-                spacing: Theme.space.row
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: "MEDIA TYPE"
-                  color: Theme.faint
-                  font.pixelSize: Theme.type.header.size
-                  font.letterSpacing: Theme.type.header.tracking
-                  elide: Text.ElideRight
-                }
-                Label {
-                  width: Math.min(implicitWidth, provFlow.width)
-                  text: workbench.activeVersion && workbench.activeVersion.media_type ? workbench.activeVersion.media_type : "—"
-                  color: Theme.dim
-                  font.pixelSize: Theme.type.log.size
-                  elide: Text.ElideRight
-                }
-              }
+            Label {
+              readonly property string policy: workbench.activeVersion ? workbench.activeVersion.retention : "saved"
+              text: policy === "temp" ? "TEMP · GC" : "SAVED"
+              color: workbench.retentionTone(policy)
+              font.bold: true
+              font.pixelSize: Theme.type.header.size
+            }
+            Label {
+              text: workbench.activeVersion && workbench.activeVersion.media_type ? workbench.activeVersion.media_type : "—"
+              color: Theme.faint
+              font.pixelSize: Theme.type.header.size
             }
           }
         }

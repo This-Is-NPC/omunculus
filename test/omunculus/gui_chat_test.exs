@@ -14,7 +14,9 @@ defmodule Omunculus.GuiChatTest do
     "Pending",
     "Chat",
     "Tree",
-    "Projects"
+    "Projects",
+    "Codec",
+    "Analytics"
   ]
 
   # The snapshot the probe recorded: a concierge root work (depth 0), a
@@ -265,6 +267,97 @@ defmodule Omunculus.GuiChatTest do
     check(Tree.kids(part.roots[0]).some(node => node.work === checker), "its works below stay", "");
     check(part.flat === whole.flat && whole.roots.length === 1, "the whole is not changed", whole.roots.length);
     check(Tree.within(null, [root]) === null, "no progress, none", "");
+    """)
+  end
+
+  test "the Codec's direct channel shows the last words, a turn being written first" do
+    run!("""
+    const said = (who, text, extra) => Object.assign({kind: "speech", who, text, stamp: "09:00", at: 1, streaming: false, partial: "", note: false}, extra || {});
+    const input = entries => ({works: [], runs: [], requests: [], me: human, rootAgent: "concierge", entriesOf: key => key === "" ? entries : [], now: Date.parse("2026-11-02T12:00:00Z")});
+    const quiet = Codec.channels(input([said("you", "fix it"), said("concierge", "on it"), said("harness", "a note", {note: true})]));
+    check(quiet.length === 1 && quiet[0].id === "" && quiet[0].frequency === "140.85", "the direct channel alone", quiet);
+    check(quiet[0].text === "on it" && quiet[0].prevText === "You: fix it" && quiet[0].right === "concierge", "last words and the line before", quiet[0]);
+    check(quiet[0].messages.length === 2 && quiet[0].messages[0].text === "fix it" && quiet[0].messages[1].text === "on it", "ordered visible transmissions for stepping", quiet[0].messages);
+    check(Codec.transmissions([]).length === 0, "empty transmissions", "");
+    check(!quiet[0].live && quiet[0].state === "idle" && quiet[0].activeSide === "right", "idle, the agent spoke last", quiet[0]);
+    const writing = Codec.channels(input([said("you", "fix it"), said("concierge", "", {kind: "turn", streaming: true, partial: "looking at"})]));
+    check(writing[0].live && writing[0].text === "looking at" && writing[0].state === "running", "a turn being written", writing[0]);
+    check(Codec.latestSpeech([]).text === "" && Codec.displayName("front-desk") === "Front Desk" && Codec.displayName("you") === "You", "names and nothing said", "");
+    check(Codec.initials("you", {subject: "ana-maria"}) === "AM" && Codec.initials("surgeon") === "SU" && Codec.initials("you") === "ME" && Codec.initials("you", {subject: "1000"}) === "ME", "monograms", "");
+    """)
+  end
+
+  test "a work handed down has a channel, and one that asks you needs you" do
+    run!("""
+    const works = [
+      {id: "root", state: "open", assignee: "concierge", title: "Fix the check"},
+      {id: "w1", parent_id: "root", state: "open", assignee: "implementer", title: "Audit the signature check"},
+      {id: "w2", parent_id: "root", state: "open", assignee: "editor", title: "Docs"}
+    ];
+    const lanes = {w1: {steps: [{agent: "implementer"}, {agent: "reviewer"}], at: 1}};
+    const asks = {id: "q", status: "pending", arbiter: human, requester: agent("editor"), work_id: "w2", reason: "May I write there?", origins: {}, created_at: "2026-11-02T11:00:00Z"};
+    const list = Codec.channels({works, runs: [], requests: [asks], me: human, rootAgent: "concierge", lanes, entriesOf: key => key === "w1" ? [{kind: "turn", who: "reviewer", text: "Looks solid", stamp: "09:05", at: 5, streaming: false, partial: "", note: false}] : [], now: Date.parse("2026-11-02T12:00:00Z")});
+    check(list.map(channel => channel.id).join() === ",w1,w2", "a root work has no channel of its own", list.map(channel => channel.id));
+    const [direct, first, second] = list;
+    check(first.left === "implementer" && first.right === "reviewer" && first.text === "Looks solid" && first.speaker === "Reviewer \u2192 Implementer", "two agents of a lane", first);
+    check(first.frequency !== "140.85" && first.frequency !== second.frequency && first.slug === "Audit the signatu\u2026", "its own frequency and short name", [first.frequency, second.frequency, first.slug]);
+    check(second.needsYou && second.left === "you" && second.right === "editor" && second.activeSide === "left" && second.state === "needs-you", "a work that asks you", second);
+    check(second.text === "May I write there?" && second.pairLabel.endsWith("Needs approval") && !direct.needsYou, "its question, and the direct one is quiet", second);
+    for (const id of ["a", "w1", "0123456789abcdef", "\u00e9"]) {
+      const value = Number(Codec.frequency(id));
+      check(value >= 140.9 && value <= 141.98 && Codec.frequency(id) === Codec.frequency(id), "a frequency in range", [id, value]);
+    }
+    """)
+  end
+
+  test "the Codec tunes one channel and ranks the rest by need, then run, then age" do
+    run!("""
+    const channel = (id, fields) => Object.assign({id, kind: "work", needsYou: false, live: false, state: "open", updatedAt: 0}, fields);
+    const list = [
+      channel("", {kind: "direct", state: "idle", updatedAt: 9}),
+      channel("done-old", {state: "done", updatedAt: 1}),
+      channel("running", {live: true, state: "running", updatedAt: 2}),
+      channel("asks", {needsYou: true, state: "needs-you", updatedAt: 1}),
+      channel("done-new", {state: "done", updatedAt: 8}),
+      channel("open", {updatedAt: 3})
+    ];
+    const first = Codec.select(list, "");
+    check(first.current.id === "", "the direct channel by default", first.current);
+    check(first.parallel.map(each => each.id).join() === "asks,running,open,done-new,done-old", "need, run, open, then the newest", first.parallel.map(each => each.id));
+    const tuned = Codec.select(list, "running");
+    check(tuned.current.id === "running" && tuned.parallel[0].id === "asks" && tuned.parallel.some(each => each.id === ""), "tuned onto a work; the direct one beside it", tuned.parallel.map(each => each.id));
+    check(Codec.select(list, "gone").current.id === "", "an unknown channel falls back", "");
+    check(Codec.select([], "").current === null && Codec.select([], "").parallel.length === 0, "none at all", "");
+    const many = [channel("", {kind: "direct"})].concat([1, 2, 3, 4, 5, 6, 7, 8].map(n => channel("d" + n, {state: "done", updatedAt: n})));
+    check(Codec.select(many, "").parallel.length === 6 && Codec.select(many, "").parallel[0].id === "d8", "six of the settled", Codec.select(many, "").parallel.length);
+    """)
+  end
+
+  test "Analytics.merge aggregates totals, models, daily trends, projects, and resources across nodes" do
+    run!("""
+    const repA = {
+      totals: { spend_usd: 1.5, input_tokens: 1000, output_tokens: 500, cache_read_tokens: 200, runs: 3, works: 2, done_works: 1, artifacts: 4, saved_artifacts: 2, temp_artifacts: 2, commits: 1, lines_added: 10, lines_removed: 3 },
+      top_agents: [{ agent: "concierge", project_id: "alpha", model: "sonnet", runs: 3, works: 2, spend_usd: 1.5, tokens: 1500 }],
+      top_projects: [{ project_id: "alpha", runs: 3, works: 2, spend_usd: 1.5, artifacts: 4, rss_bytes: 100, peak_rss_bytes: 200, cpu_ms: 50 }],
+      top_models: [{ model: "sonnet", provider: "anthropic", calls: 2, tokens: 1000, cache_hit_pct: 50.0, spend_usd: 1.0 }],
+      daily: [{ date: "2026-12-08", runs: 2, works: 1, spend_usd: 1.0 }, { date: "2026-12-07", runs: 1, works: 1, spend_usd: 0.5 }],
+      resources: [{ project_id: "alpha", active_processes: 1, rss_bytes: 100, peak_rss_bytes: 200, cpu_ms: 50 }]
+    };
+    const repB = {
+      totals: { spend_usd: 2.5, input_tokens: 3000, output_tokens: 1000, cache_read_tokens: 600, runs: 5, works: 3, done_works: 3, artifacts: 2, saved_artifacts: 2, temp_artifacts: 0, commits: 4, lines_added: 40, lines_removed: 5 },
+      top_agents: [{ agent: "worker", project_id: "beta", model: "sonnet", runs: 5, works: 3, spend_usd: 2.5, tokens: 4000 }],
+      top_projects: [{ project_id: "alpha", runs: 5, works: 3, spend_usd: 2.5, artifacts: 2, rss_bytes: 300, peak_rss_bytes: 400, cpu_ms: 80 }],
+      top_models: [{ model: "sonnet", provider: "anthropic", calls: 4, tokens: 3000, cache_hit_pct: 10.0, spend_usd: 2.5 }],
+      daily: [{ date: "2026-12-08", runs: 5, works: 3, spend_usd: 2.5 }],
+      resources: [{ project_id: "alpha", active_processes: 2, rss_bytes: 300, peak_rss_bytes: 400, cpu_ms: 80 }]
+    };
+    const merged = Analytics.merge([{ nodeId: "", report: repA }, { nodeId: "gpu-remote", report: repB }]);
+    check(merged.totals.spend_usd === 4.0 && merged.totals.runs === 8 && merged.totals.commits === 5, "summed totals", merged.totals);
+    check(merged.daily.map(d => d.date).join() === "2026-12-07,2026-12-08", "sorted daily dates", merged.daily);
+    check(merged.daily[1].runs === 7 && merged.daily[1].spend_usd === 3.5, "merged daily sums", merged.daily[1]);
+    check(merged.top_models.length === 1 && merged.top_models[0].calls === 6 && merged.top_models[0].cache_hit_pct === 20.0, "weighted cache hit pct", merged.top_models[0]);
+    check(merged.top_projects.length === 2 && merged.top_projects[0].node_id === "gpu-remote" && merged.top_projects[1].node_id === "", "distinct project node tags", merged.top_projects);
+    check(merged.resources.length === 2 && merged.resources[0].node_id === "gpu-remote", "resources ranked by peak rss with node tag", merged.resources);
     """)
   end
 end

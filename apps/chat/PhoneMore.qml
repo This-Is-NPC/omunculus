@@ -1,10 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "kit/client/Usage.js" as Usage
 import "kit/ui"
 
 // PhoneMore is the full Obsidian mobile menu sheet giving instant 1-tap access
-// to Analytics, Scheduled Jobs, Settings (8/8), Cost, Exchanges toggle,
+// to Analytics, Scheduled Jobs, Settings (9/9), Cost, Exchanges toggle,
 // Command Palette (Ctrl+K), Project Setup, and + New Chat.
 ScrollPage {
   id: page
@@ -169,8 +170,8 @@ ScrollPage {
     MoreRow {
       icon: "settings"
       title: "SETTINGS"
-      subtitle: "Workflows, Tools/MCP, Auth, Nodes, Models, Agents & Policy"
-      badge: "8/8"
+      subtitle: "Workspace, Capabilities, Access & Runtime"
+      badge: "9/9"
       onTriggered: page.navigateWorkbench("settings", null, true)
     }
 
@@ -185,7 +186,7 @@ ScrollPage {
       icon: "cost"
       title: "COST"
       subtitle: Omunculus.projectSpend.total.usd > 0
-        ? "US$ " + Omunculus.projectSpend.total.usd.toFixed(2) + Theme.type.meta.separator + Omunculus.projectSpend.total.replies + " replies"
+        ? Usage.money(Omunculus.projectSpend.total.usd) + Theme.type.meta.separator + Omunculus.projectSpend.total.replies + " replies"
         : "Project-wide token usage & model ledger"
       onTriggered: Omunculus.openPanel("cost")
     }
@@ -200,7 +201,7 @@ ScrollPage {
     }
 
     MoreRow {
-      icon: "search"
+      icon: "step"
       title: "COMMAND PALETTE"
       subtitle: "Quick jump to views, panels & actions"
       badge: "CTRL+K"
@@ -225,7 +226,7 @@ ScrollPage {
     MoreRow {
       visible: Omunculus.canWrite && Omunculus.chatKnown
       icon: "plus"
-      title: "+ NEW CHAT"
+      title: "NEW CHAT"
       subtitle: "Start an additional conversation in " + Omunculus.project
       accent: true
       onTriggered: {
@@ -243,7 +244,7 @@ ScrollPage {
       { id: "artifacts", group: "Navigate", title: "Artifacts Workbench", subtitle: "Browse project artifacts & versions", icon: "artifacts" },
       { id: "analytics", group: "Navigate", title: "Analytics", subtitle: "Usage, spend & telemetry", icon: "analytics" },
       { id: "jobs", group: "Navigate", title: "Scheduled Jobs", subtitle: "View and schedule recurring jobs", icon: "jobs" },
-      { id: "settings", group: "Navigate", title: "Settings (8/8)", subtitle: "Unified project settings workbench", icon: "settings" },
+      { id: "settings", group: "Navigate", title: "Settings (9/9)", subtitle: "Unified project settings workbench", icon: "settings" },
       { id: "cost", group: "Panels", title: "Cost & Model Ledger", subtitle: "Open project spend panel", icon: "cost" },
       { id: "tree", group: "Panels", title: "Work Tree", subtitle: "Open branch & agent work explorer", icon: "git-branch" },
       { id: "setup", group: "Actions", title: "Project Setup", subtitle: "Open read-only setup dialog", icon: "info" },
