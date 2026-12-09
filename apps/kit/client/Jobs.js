@@ -2,7 +2,7 @@
 .import "Time.js" as Time
 .import "Usage.js" as Usage
 
-// Scheduled jobs as the Console shows them, from what the jobs routes give:
+// Scheduled jobs as the chat shows them, from what the jobs routes give:
 // a job's schedule in words, its state and its fires' states as an icon and a
 // word, the totals, the fire and version history folded from a job's events,
 // the form that makes or changes a job and the proposal an agent's

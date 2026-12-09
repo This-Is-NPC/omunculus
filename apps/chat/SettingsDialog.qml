@@ -4,7 +4,7 @@ import "kit/ui"
 
 // SettingsDialog is the project's setup as the server read it: where the window
 // is bound, who talks with the person, the agents at each depth, and the
-// workspaces and workflows the project runs. It is read-only: the studio owns
+// workspaces and workflows the project runs. It is read-only: the Settings workbench owns
 // editing, and there is no launch path from this window. The kit has no
 // settings dialog, so the setup the chat already reads is framed by the kit's
 // ModalDialog and DialogPanel; long lists scroll. It closes with its button,
@@ -41,7 +41,7 @@ ModalDialog {
       }
       Label {
         Layout.fillWidth: true
-        text: "read-only · edit it in the studio"
+        text: "read-only · edit it in Settings"
         color: Theme.dim
         font.pixelSize: Theme.type.log.size
         elide: Text.ElideRight

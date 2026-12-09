@@ -55,7 +55,7 @@ package_omunculus() {
 }
 
 package_omunculus-apps() {
-  pkgdesc='The console, chat, mailbox and studio apps of omunculus'
+  pkgdesc='The chat app of omunculus'
   arch=('any')
   depends=('omunculus' 'quickshell' 'qt6-declarative' 'curl')
   cd "$srcdir/tree"
@@ -63,7 +63,7 @@ package_omunculus-apps() {
   cp -a apps "$pkgdir/usr/share/omunculus/apps"
   install -d "$pkgdir/usr/bin"
   local app
-  for app in chat console mailbox studio; do
+  for app in chat; do
     ln -s ../share/omunculus/apps/kit/run "$pkgdir/usr/bin/omunculus-$app"
     install -Dm644 "packaging/omunculus-$app.desktop" "$pkgdir/usr/share/applications/omunculus-$app.desktop"
   done

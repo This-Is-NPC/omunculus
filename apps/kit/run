@@ -3,11 +3,10 @@
 #   apps/kit/run <app> --config <server.toml> [--project <id>]
 # The app gets the project's id and local socket as OMUNCULUS_PROJECT and
 # OMUNCULUS_SOCKET; GET /v1/projects there lists the registry's others.
-# Without --project, a registry of one opens on it; of several, the console
-# and the chat open on the registry (an empty id, a socket of it), the other
-# apps refuse.
+# Without --project, a registry of one opens on it; of several, the chat opens
+# on the registry (an empty id, a socket of it), any other app refuses.
 # The packaged launchers omunculus-<app> are links to this file: they take the
-# app from their own name, so `omunculus-console --config <server.toml>`.
+# app from their own name, so `omunculus-chat --config <server.toml>`.
 set -euo pipefail
 
 usage() {
@@ -52,9 +51,9 @@ if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
 fi
 [[ -n ${WAYLAND_DISPLAY:-} ]] || { printf '%s: no Wayland session found\n' "$name" >&2; exit 1; }
 
-# Only the console and the chat list the projects themselves.
+# Only the chat lists the projects itself.
 any=()
-[[ $name == console || $name == chat ]] && any=(--any)
+[[ $name == chat ]] && any=(--any)
 # The last line: a compile before the task prints its own lines first. It is
 # split by hand, as read would drop the leading tab of an empty id.
 IFS= read -r line < <("$omunculus" socket "$config" "${project[@]}" "${any[@]}" | tail -n 1) || true

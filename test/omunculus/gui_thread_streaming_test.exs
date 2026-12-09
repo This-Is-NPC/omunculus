@@ -138,11 +138,10 @@ defmodule Omunculus.GuiThreadStreamingTest do
     assert {"", 0} = Omunculus.GuiModules.run(@modules, script)
   end
 
-  test "Conversation, ThreadView, and TimelineView wire live streaming updates and layout sync" do
+  test "Conversation and ThreadView wire live streaming updates and layout sync" do
     root = Path.expand("../..", __DIR__)
     conversation = File.read!(Path.join(root, "apps/kit/client/Conversation.qml"))
     thread_view = File.read!(Path.join(root, "apps/kit/views/ThreadView.qml"))
-    timeline_view = File.read!(Path.join(root, "apps/console/TimelineView.qml"))
 
     # ListModel mutations happen before revision counters increment so bindings read fresh values.
     assert conversation =~
@@ -167,9 +166,5 @@ defmodule Omunculus.GuiThreadStreamingTest do
     assert thread_view =~ "onVisibleChanged:"
     assert thread_view =~ "function recheck()"
     assert thread_view =~ "forceLayout()"
-
-    # Console TimelineView resets when switching project or conversation.
-    assert timeline_view =~ "onProjectChanged()"
-    assert timeline_view =~ "onConversationIdChanged()"
   end
 end

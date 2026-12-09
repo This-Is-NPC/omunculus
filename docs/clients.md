@@ -122,30 +122,20 @@ id:
   none; the cursor is any event's, and each read decides again which
   conversations the principal may read.
 
-The console keeps its conversation-scoped reads and its
-conversation-scoped `CostView` and `ArtifactsView`; the chat reads the
-project-wide routes above and sets those views to their `project` scope. The
-routes and fields the console uses are unchanged, so both clients can read
-the same project at once.
-
 ## The apps in this repository
 
-`apps/` holds the clients that come with Omunculus, each a folder that
+`apps/` holds the client that comes with Omunculus, a folder that
 `apps/kit/run <app> --config <server.toml> [--project <id>]` opens on a
 project, given as `OMUNCULUS_PROJECT` and its local socket as
 `OMUNCULUS_SOCKET`. Without `--project`, a registry of one project opens on
-it; of several, the console and the chat open on the registry, with an empty
-`OMUNCULUS_PROJECT` and the socket of one of its projects, while the mailbox
-and the studio ask for `--project`:
+it; of several, the chat opens on the registry, with an empty
+`OMUNCULUS_PROJECT` and the socket of one of its projects:
 
 | App | Is |
 | --- | --- |
-| [`apps/console`](console.md) | the window on one project: its conversations, each as threads of its agents' runs with their tool calls and the works they handed down, the progress of its works, and the tree page, its agents as a tree of who handed work to whom with their works and requests; and a board of the works of every project of the registry, by state |
 | [`apps/chat`](chat.md) | the unified workspace app: projects by what they need, chats with onboarding and streaming stop, cross-project Approvals, Artifacts Workbench with `v1 <-> v2` compare, Scheduled Jobs, configurable Analytics, Conflict Resolver, 8-section Settings workbench, and global `Ctrl+K` Command Palette |
-| [`apps/mailbox`](mailbox.md) | an e-mail client over every project: a thread is a conversation with one agent of depth 0, and its requests to you are e-mails you reply to |
-| [`apps/studio`](studio.md) | the settings of a project: its flowchart on a canvas, then one item of the config at a time |
 
-All are QML on Quickshell and share `apps/kit`:
+It is QML on Quickshell and uses `apps/kit`:
 
 - `apps/kit/ui`: the theme and the controls of the apps, taken from eco's
   kit and kept to what Omunculus shows. `Theme` holds the colours — text
@@ -161,7 +151,7 @@ All are QML on Quickshell and share `apps/kit`:
   spacing of a `name`, `stamp`, `body`, `cardBody`, `kicker`, `meta`,
   `header`, `section`, `tab` and its digit, and `input`). `mise run
   check:spacing` (part of `mise run check`) fails on a margin, padding,
-  spacing or height written as a number in the console, the chat or the kit, but 0, 1
+  spacing or height written as a number in the chat or the kit, but 0, 1
   and a negative reach past an item; `scripts/check-spacing.allow` lists the
   kit's drawn geometry it leaves out.
 
@@ -218,10 +208,10 @@ All are QML on Quickshell and share `apps/kit`:
   requests, the progress, the tones and the drafts, takes it as one required
   property, `app`, and names the members it reads in a comment at its top; a
   view that holds others hands them the same `app`, which each app sets to
-  its `Conversation` (`apps/kit/client/Conversation.qml`): the console's is
-  `Omunculus.talk`, the chat's the same name. `ArtifactsView` and `CostView`
+  its `Conversation` (`apps/kit/client/Conversation.qml`), the chat's
+  `Omunculus.talk`. `ArtifactsView` and `CostView`
   take `scope: "project"` for every readable conversation and keep the
-  conversation as the default; the chat's panel sets it, the console does not.
+  conversation as the default; the chat's panel sets it.
   The kit never names an app. An app imports them with
   `import "kit/views"`.
 - `apps/kit/client`: `Http`, which makes each request through `curl` to either
@@ -280,10 +270,10 @@ All are QML on Quickshell and share `apps/kit`:
   of an edit or a write from its args; `Phrases.js`, which says a tool call
   in plain words and in brief; `Events.js`, which says any event in one
   plain sentence for the log, and tells a hook's call from a tool's; `Project`, the project a window is on, or
-  only the registry it was opened on, and whether the server answers, which
-  the console and the studio share; `Notices`, what a window tells, as its
+  only the registry it was opened on, and whether the server answers;
+  `Notices`, what a window tells, as its
   `ToastStack` shows them, with a pinned error while the server does not
-  answer, which the three apps use; and `Model.js`, which reads the text a
+  answer; and `Model.js`, which reads the text a
   model event carries.
 
 `Conversation` is the state of one conversation and the calls on it, and the
@@ -303,8 +293,7 @@ for `runId` or `activeRunId`), `note`, `reply`, `escalate`, `fold`, `copy`,
 `openAttachment` and `openArtifact`. `derive(works,
 runs, requests)` is the `Progress.build` of the conversation's state, for the
 conversation's own works or, in the chat's panel, a project's merged. What
-only an app does with it goes out as signals: `recorded(event)` (the console
-makes of each event a row of its log), `cleared()`, `replayed()`,
+only an app does with it goes out as signals: `recorded(event)`, `cleared()`, `replayed()`,
 `created(id)`, `openFailed(id)`, `summarized(id, summary)`, `acted()`,
 `deviceAuthReceived(payload)` and `budgetWarningReceived(payload)`. It refuses a message to a work that is not its own, and one before the project's setup is read. The first message of
 a conversation not made yet makes it.

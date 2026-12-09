@@ -29,7 +29,7 @@ supports, not written yet ·
 | | Multiple projects and workspaces | **P** registry + workspaces with their own model and ceiling | ◐ | **P** | **P** profiles |
 | | Decisions recorded as data | **P** requests, options, arbiter, grants | ◐ approval log | ◐ | ◐ logs |
 | **Interfaces** | CLI / API / real time | **P** / **P** OpenAPI / **P** WebSocket | **P** / ◐ / **P** | **P** / **P** / **P** | **P** / **P** / **P** SSE |
-| | Graphical client | **P** Quickshell apps: console, mailbox, studio | **P** | **P** | **P** |
+| | Graphical client | **P** Quickshell app: the chat | **P** | **P** | **P** |
 | | Messaging channels | deferred: events and hooks are there; requests could become buttons | ✗ | ✗ | **P** ~25 |
 | | IDE (ACP) | **—** out of scope: the project has its own apps | **P** | **P** | **P** |
 | | Installation | deferred: a checkout and mise for now | **P** npm | **P** brew/npm | **P** |
@@ -42,7 +42,7 @@ supports, not written yet ·
 | **Context** | Context per run | **P** rebuilt each run: agent, tools, work, goal, last comment, last run; or a paused session continued (`session_ttl_ms`) | Accumulated session | Accumulated session | Accumulated session |
 | | Compaction | **—** the work tree is the compaction: every run starts from the work's goal, last comment, last run, children and results (`docs/cycle.md`), not from a long chat history | **P** | **P** | **P** |
 | | Tool output cut | **P** whole output kept in the event | **P** | **P** | **P** |
-| | History search beyond the last run | **—** by design: the work tree, `runs`, `read_work`, `recall`, `grep` and `find` for the agents, and the console and the events API for the person; a text search across conversations is not needed | **P** | **P** | **P** FTS5 |
+| | History search beyond the last run | **—** by design: the work tree, `runs`, `read_work`, `recall`, `grep` and `find` for the agents, and the chat and the events API for the person; a text search across conversations is not needed | **P** | **P** | **P** FTS5 |
 | | Long-term memory / skills | **P** Agent Skills (`[skills] paths`, `skill`) for authored procedures; `remember`, `recall` and `forget` for what agents learn, by scope and kind, searched by words, optionally in the prompt (`[policy] memory_bytes`) | ◐ | ◐ | **P** |
 | **Coding: reading** | Read with offset/limit | **P** | **P** | **P** | **P** |
 | | Image / PDF | **P** `read`, `read_attachment`, `get_artifact` and `browser_check` show images and PDFs to the model, through each adapter, within `[policy] media_bytes`; artifacts hold bytes | **P** | **P** | **P** |

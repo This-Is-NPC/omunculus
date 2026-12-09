@@ -1074,7 +1074,7 @@ reply says what to change) and `deny`. A job approved is owned by `owner`, else
 by whoever approves it. It refuses a proposal the person already answered
 without approving, and one from a run that a job's fire opened, before it asks. Where `[jobs] agent_may_create` is true the job is created
 at once and nothing is asked. It works from any conversation, which is how a
-mailbox sends one: the card is an ordinary request.
+client sends one: the card is an ordinary request.
 
 **Delivery.** A job whose `delivery` is `owner_inbox` hands the final reply of
 each fire to its owner as a message of the job's thread, with the job as

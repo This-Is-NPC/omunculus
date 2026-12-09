@@ -33,12 +33,9 @@ Read the modules of §3 in the order they are listed.
 ```text
 bin/omunculus        shell wrapper: mise exec -- mix omunculus
 apps/chat/           the unified workspace app: QML on Quickshell, a client of local sockets and HTTP(S) nodes
-apps/console/        the window: QML on Quickshell, a client of the server's local socket
-apps/mailbox/        the mailbox: an e-mail client over the projects
-apps/studio/         the studio: the project's settings
 apps/kit/            what the apps share: ui/, the theme and controls, client/, the curl
                      requests to the server's sockets and HTTP(S) nodes, the request helpers and the scripts
-                     that send and open attached files, and run, the launcher of every app
+                     that send and open attached files, and run, the launcher of the app
 lib/omunculus/       core, config, artifacts, server, tool, tools, hooks, models, execution, store
 lib/mix/tasks/       the omunculus mix task
 priv/tools/          builtin tool and hook manifests
@@ -258,12 +255,10 @@ mise run pre-push               # validate:regular
 bin/omunculus preset default
 bin/omunculus send "text" --agent concierge
 bin/omunculus serve --config server.toml
-apps/kit/run console --config server.toml [--project <id>]
-apps/kit/run mailbox --config server.toml [--project <id>]
-apps/kit/run studio --config server.toml [--project <id>]
+apps/kit/run chat --config server.toml [--project <id>]
 mise run package                # the Arch packages of HEAD into target/arch/pkg
 mise run test:install           # install, use and remove them in a disposable container
-mise run up                     # the dev server; the apps open with dev:chat, dev:console, dev:studio, dev:mailbox
+mise run up                     # the dev server; the chat opens with dev:chat
 ```
 
 `<id>` is a placeholder for a project id of the registry. Before a commit,

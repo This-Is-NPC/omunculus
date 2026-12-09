@@ -32,7 +32,7 @@ release number such as `0.1.0`.
 
    The script downloads two packages, `omunculus` (the server, the command
    line, the builtin tools and the system pack) and `omunculus-apps` (the
-   console, the chat, the mailbox and the studio), checks both against the
+   chat app), checks both against the
    release's `SHA256SUMS`, and installs them in one `pacman -U`. It asks
    for your password through `sudo`. Expected last lines:
 
@@ -72,13 +72,10 @@ release number such as `0.1.0`.
 
    Expected: `active (running)`.
 
-4. Open an app. The package puts a launcher and a menu entry for each:
+4. Open the app. The package puts a launcher and a menu entry for it:
 
    ```bash
    omunculus-chat
-   omunculus-console
-   omunculus-mailbox
-   omunculus-studio
    ```
 
    What each shows is [the screens](screens.md); `omunculus-chat` is

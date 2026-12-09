@@ -141,7 +141,7 @@ In the chat:
 - What you and the agent you talk to said are bubbles; the notes its team left
   are quoted cards apart from them. A day marker stands before the first line
   of each day, and the chat opens on a mark that says when it started. The
-  thread is the kit's `ThreadView`, the same code as the console's chat. Web
+  thread is the kit's `ThreadView`. Web
   and `mailto:` links open in the desktop handler, while internal
   `omunculus://` links navigate directly inside the app.
 - Each work the team took on is a line of the hierarchy under its words: the
@@ -366,8 +366,7 @@ phone, shows the project's setup as a compact read-only summary: the project's
 id, who you are and whether the server answers, the socket, the default agent
 when one is set, every agent with its depth, whether it is workflow-only and
 its model, the workspaces with their roots, and the workflows. To edit project
-configuration, use the **Settings** workbench in the sidebar (or
-[the studio](studio.md)).
+configuration, use the **Settings** workbench in the sidebar.
 
 ## On a phone
 
@@ -405,7 +404,7 @@ from `TREE` switches straight to its full-screen Work Item View.
 - A new chat has no title of its own: the header numbers it by creation order
   and shows when it began.
 - PROJECT SETUP is a compact read-only dialog; edit configuration in the
-  Settings workbench or in the studio.
+  Settings workbench.
 - The chat has no keys dialog and no Quickshell IPC of its own.
 
 ## What it keeps

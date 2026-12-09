@@ -100,12 +100,11 @@ has "omunculus $version-1"; has "omunculus-apps $version-1"
 step "files, launchers, contents"
 ok user 'omunculus version'
 has "$version"; lacks "latin1"; lacks "warning"
-ok user 'for f in /usr/bin/omunculus /usr/bin/omunculus-chat /usr/bin/omunculus-console /usr/bin/omunculus-mailbox /usr/bin/omunculus-studio \
-  /usr/lib/systemd/user/omunculus.service /usr/share/applications/omunculus-chat.desktop /usr/share/applications/omunculus-console.desktop \
-  /usr/share/applications/omunculus-mailbox.desktop /usr/share/applications/omunculus-studio.desktop \
+ok user 'for f in /usr/bin/omunculus /usr/bin/omunculus-chat \
+  /usr/lib/systemd/user/omunculus.service /usr/share/applications/omunculus-chat.desktop \
   /usr/share/icons/hicolor/scalable/apps/omunculus.svg /usr/share/omunculus/apps/kit/run \
   /usr/share/licenses/omunculus/LICENSE; do test -e "$f" || { echo "missing $f"; exit 1; }; done
-for app in chat console mailbox studio; do
+for app in chat; do
   test -e /usr/share/omunculus/apps/$app/shell.qml || { echo "missing $app/shell.qml"; exit 1; }
   test -L /usr/share/omunculus/apps/$app/kit || { echo "$app/kit is not a link"; exit 1; }
 done'
