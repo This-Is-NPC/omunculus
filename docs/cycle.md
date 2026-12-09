@@ -125,7 +125,10 @@ Every run opens in a process of its own, so the runs one command asks
 for run concurrently: the children of one `work` call, a parent reopened
 by a child, a reply, a retry. At most `[execution] max_concurrent` are
 open at once; the rest wait in the queue (`max_queue`,
-`queue_timeout_ms`). The command returns once every run it opened,
+`queue_timeout_ms`). A run's `start-run` event records what it waited
+for its slot in `queue`: `wait_ms`, `depth` (its place in the queue, 0 when it
+opened at once) and `running` (the runs open
+once it did). The command returns once every run it opened,
 directly or through other runs, has finished, and fails with the error
 of any of them, several one per line.
 
