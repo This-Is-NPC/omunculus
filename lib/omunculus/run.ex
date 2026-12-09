@@ -175,12 +175,13 @@ defmodule Omunculus.Run do
 
   defp admitted(project, opening) do
     with {:ok, config} <- Config.load(project.config_path),
-         {:ok, global_lease} <- acquire_global(project.global_limits) do
+         {:ok, global_lease, global_stats} <- acquire_global(project.global_limits) do
       local_limits = Map.put(config.execution, :scope, {:project, config.store.path})
 
       try do
-        with {:ok, lease} <- Limiter.acquire(local_limits, self(), :run) do
+        with {:ok, lease, local_stats} <- Limiter.acquire_with_stats(local_limits, self(), :run) do
           scratch = scratch(config)
+          opening = Map.put(opening, :queue, queue_stats(local_stats, global_stats))
 
           try do
             start(project, config, opening, scratch)
@@ -195,6 +196,15 @@ defmodule Omunculus.Run do
     end
   end
 
+  # What the run waited for its slots, as its `start-run` event records it.
+  defp queue_stats(local, global) do
+    %{
+      wait_ms: local.queue_wait_ms + ((global && global.queue_wait_ms) || 0),
+      depth: max(local.queue_depth, (global && global.queue_depth) || 0),
+      running: local.running
+    }
+  end
+
   @doc "Where the scratch of a run of the project at `config` goes: beside its store."
   @spec scratch_root(Config.t()) :: String.t()
   def scratch_root(config), do: config.store.path <> ".scratch"
@@ -205,8 +215,8 @@ defmodule Omunculus.Run do
     dir
   end
 
-  defp acquire_global(nil), do: {:ok, nil}
-  defp acquire_global(limits), do: Limiter.acquire(limits, self(), :run)
+  defp acquire_global(nil), do: {:ok, nil, nil}
+  defp acquire_global(limits), do: Limiter.acquire_with_stats(limits, self(), :run)
 
   @doc "Total USD spend recorded in `conn` for the UTC month of `now`."
   @spec monthly_spend(Omunculus.Store.Connection.t(), Config.t(), DateTime.t()) ::
@@ -342,7 +352,8 @@ defmodule Omunculus.Run do
              request_id: request_id,
              inbox_id: Map.get(opening, :inbox_id),
              cause_id: Map.get(opening, :cause_id),
-             tools: names
+             tools: names,
+             queue: Map.get(opening, :queue)
            }) do
       Cycle.register_run(project, run.id, self())
 

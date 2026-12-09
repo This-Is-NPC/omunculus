@@ -125,6 +125,23 @@ defmodule Omunculus.Execution.ProcessTest do
     assert :ok = Limiter.release(limits, lease, :tool)
   end
 
+  test "tells each caller what its slot cost" do
+    limits = %{max_concurrent: 1, max_queue: 2, queue_timeout_ms: 1_000, scope: make_ref()}
+
+    assert {:ok, first, %{queue_wait_ms: 0, queue_depth: 0, running: 1}} =
+             Limiter.acquire_with_stats(limits, self(), :tool)
+
+    waiting = Task.async(fn -> Limiter.acquire_with_stats(limits, self(), :tool) end)
+    await_waiting(limits, 1)
+    assert :ok = Limiter.release(limits, first, :tool)
+
+    assert {:ok, {:ok, lease, %{queue_wait_ms: waited, queue_depth: 1, running: 1}}} =
+             Task.yield(waiting, 1_000)
+
+    assert waited >= 0
+    assert :ok = Limiter.release(limits, lease, :tool)
+  end
+
   test "removes a timed-out queue entry before admitting another execution" do
     limits = %{max_concurrent: 1, max_queue: 2, queue_timeout_ms: 20}
     assert {:ok, first} = Limiter.acquire(limits, self(), :tool)
@@ -175,6 +192,29 @@ defmodule Omunculus.Execution.ProcessTest do
 
     assert :ok = Limiter.release(limits, next, :coordinator)
     assert :ok = Limiter.release(limits, tool, :tool)
+  end
+
+  # Waits, for at most a second, until `count` callers queue for a slot of the `:tool` pool.
+  defp await_waiting(limits, count) do
+    [{server, _value}] =
+      Registry.lookup(Omunculus.Execution.Registry, Limiter.key(limits, :tool))
+
+    deadline = System.monotonic_time(:millisecond) + 1_000
+
+    Stream.repeatedly(fn -> :queue.len(:sys.get_state(server).waiting) end)
+    |> Enum.reduce_while(nil, fn waiting, _acc ->
+      cond do
+        waiting >= count ->
+          {:halt, :ok}
+
+        System.monotonic_time(:millisecond) > deadline ->
+          flunk("only #{waiting} of #{count} callers queue")
+
+        true ->
+          :timer.sleep(2)
+          {:cont, nil}
+      end
+    end)
   end
 
   defp policy(overrides \\ []) do

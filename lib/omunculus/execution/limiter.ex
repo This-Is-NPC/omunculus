@@ -8,17 +8,36 @@ defmodule Omunculus.Execution.Limiter do
 
   @type class :: :tool | :coordinator | :run | :resident
 
-  @spec acquire(
-          %{
-            max_concurrent: pos_integer,
-            max_queue: non_neg_integer,
-            queue_timeout_ms: pos_integer
-          },
-          pid,
-          class
-        ) :: {:ok, reference} | {:error, :queue_full | :queue_timeout | term}
-  def acquire(limits, owner, class) when class in [:tool, :coordinator, :run, :resident] do
-    if unbounded?(limits, class), do: {:ok, make_ref()}, else: admit(limits, owner, class)
+  @typedoc """
+  What a lease cost its caller: the milliseconds it waited in the queue, the
+  queue length it joined (0 when admitted at once) and how many leases of its
+  pool were held once it was admitted.
+  """
+  @type stats :: %{
+          queue_wait_ms: non_neg_integer,
+          queue_depth: non_neg_integer,
+          running: pos_integer
+        }
+
+  @type limits :: %{
+          max_concurrent: pos_integer,
+          max_queue: non_neg_integer,
+          queue_timeout_ms: pos_integer
+        }
+
+  @spec acquire(limits, pid, class) ::
+          {:ok, reference} | {:error, :queue_full | :queue_timeout | term}
+  def acquire(limits, owner, class) do
+    with {:ok, lease, _stats} <- acquire_with_stats(limits, owner, class), do: {:ok, lease}
+  end
+
+  @spec acquire_with_stats(limits, pid, class) ::
+          {:ok, reference, stats} | {:error, :queue_full | :queue_timeout | term}
+  def acquire_with_stats(limits, owner, class)
+      when class in [:tool, :coordinator, :run, :resident] do
+    if unbounded?(limits, class),
+      do: {:ok, make_ref(), %{queue_wait_ms: 0, queue_depth: 0, running: 1}},
+      else: admit(limits, owner, class)
   end
 
   defp admit(limits, owner, class) do
@@ -120,13 +139,23 @@ defmodule Omunculus.Execution.Limiter do
     def handle_call({:acquire, owner, lease}, from, state) do
       cond do
         map_size(state.running) < state.max_concurrent ->
-          {:reply, {:ok, lease}, admit(state, owner, lease)}
+          admitted = admit(state, owner, lease)
+          stats = %{queue_wait_ms: 0, queue_depth: 0, running: map_size(admitted.running)}
+          {:reply, {:ok, lease, stats}, admitted}
 
         :queue.len(state.waiting) >= state.max_queue ->
           {:reply, {:error, :queue_full}, state}
 
         true ->
-          waiting = %{owner: owner, from: from, lease: lease, monitor: Process.monitor(owner)}
+          waiting = %{
+            owner: owner,
+            from: from,
+            lease: lease,
+            monitor: Process.monitor(owner),
+            queued_at: System.monotonic_time(:millisecond),
+            queue_depth: :queue.len(state.waiting) + 1
+          }
+
           {:noreply, %{state | waiting: :queue.in(waiting, state.waiting)}}
       end
     end
@@ -187,10 +216,18 @@ defmodule Omunculus.Execution.Limiter do
     defp admit_waiting(state) do
       if map_size(state.running) < state.max_concurrent do
         case :queue.out(state.waiting) do
-          {{:value, %{owner: owner, from: from, lease: lease, monitor: monitor}}, waiting} ->
+          {{:value, %{owner: owner, from: from, lease: lease, monitor: monitor} = entry}, waiting} ->
             if Process.alive?(owner) do
-              GenServer.reply(from, {:ok, lease})
-              %{state | waiting: waiting} |> admit(owner, lease) |> admit_waiting()
+              admitted = admit(%{state | waiting: waiting}, owner, lease)
+
+              stats = %{
+                queue_wait_ms: max(System.monotonic_time(:millisecond) - entry.queued_at, 0),
+                queue_depth: entry.queue_depth,
+                running: map_size(admitted.running)
+              }
+
+              GenServer.reply(from, {:ok, lease, stats})
+              admit_waiting(admitted)
             else
               Process.demonitor(monitor, [:flush])
               %{state | waiting: waiting} |> admit_waiting()

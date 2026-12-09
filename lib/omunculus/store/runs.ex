@@ -580,13 +580,20 @@ defmodule Omunculus.Store.Runs do
              request_id: params.request_id,
              inbox_id: Map.get(params, :inbox_id),
              body:
-               Jason.encode!(%{
-                 agent: params.agent,
-                 depth: params.depth,
-                 own: Map.get(params, :own, false),
-                 ceiling: params.ceiling,
-                 execution: params.execution
-               })
+               Jason.encode!(
+                 Map.merge(
+                   %{
+                     agent: params.agent,
+                     depth: params.depth,
+                     own: Map.get(params, :own, false),
+                     ceiling: params.ceiling,
+                     execution: params.execution
+                   },
+                   params
+                   |> Map.take([:queue])
+                   |> Map.reject(fn {_key, value} -> is_nil(value) end)
+                 )
+               )
            }),
          :ok <-
            Query.insert(conn, :runs, %{
