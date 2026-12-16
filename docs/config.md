@@ -221,11 +221,16 @@ is looked up among the package's own `priv/tools` folders, and used when
 its `triggers` include that trigger. A name in the ceiling that is not in
 the catalog is blocked.
 
-`[[mcp.servers]]` is `name`, `command` and `protocol_version` per server,
-and an optional `secrets` table binding the variables its process
-receives to `[auth]` providers, as `[secrets.<tool>]` does for a tool.
+`[[mcp.servers]]` is `name`, `protocol_version`, either `command` (stdio) or
+`url` (Streamable HTTP), an optional `headers` map (HTTP only, supporting
+`${VAR}` interpolation from resolved `secrets`), an optional `timeout_ms`
+(positive integer), and an optional `secrets` table binding variables to
+`[auth]` providers, as `[secrets.<tool>]` does for a tool. Individual
+`[agents.<name>]` tables may also declare `mcp_secrets = { <server> = { <VAR> = "<provider>" } }`
+to override or bind per-agent credentials for that MCP server.
 The version goes on `initialize`. There is no global protocol constant.
-MCP discovery runs in a restricted sandbox; a server that fails to list,
+Stdio MCP discovery runs in a restricted sandbox; HTTP MCP requires
+`sandbox.network` (`policy.network != "none"`). A server that fails to list,
 or whose secrets do not resolve, is skipped and logged, not fatal to the
 run.
 
@@ -276,6 +281,22 @@ name = "github"
 command = ["github-mcp-server", "stdio"]
 protocol_version = "2025-03-26"
 secrets = { GITHUB_PERSONAL_ACCESS_TOKEN = "github" }
+
+[[mcp.servers]]
+name = "juriweb"
+url = "https://api.example.com/mcp/advanced"
+protocol_version = "2025-03-26"
+headers = { Authorization = "Bearer ${MCP_TOKEN}" }
+timeout_ms = 30000
+secrets = { MCP_TOKEN = "juriweb_default" }
+```
+
+To bind a separate credential per agent (for example, one bot token per agent):
+
+```toml
+[agents.bot_a.mcp_secrets.juriweb]
+MCP_TOKEN = "juriweb_bot_a"
+
 ```
 
 A provider resolves as a model's does: `$VAR`, `omapass://<account>`, `!cmd`, a

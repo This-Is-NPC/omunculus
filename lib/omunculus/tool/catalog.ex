@@ -91,9 +91,9 @@ defmodule Omunculus.Tool.Catalog do
   # the command line sees no MCP tool, as expected.
   defp discover_mcp(acc, _servers, nil, _secrets), do: acc
 
-  defp server_secrets(%{secrets: binding}, _secrets) when map_size(binding) == 0, do: {:ok, %{}}
+  defp server_secrets(server, secrets) when is_function(secrets, 1), do: secrets.(server)
+  defp server_secrets(%{secrets: binding}, nil) when map_size(binding) == 0, do: {:ok, %{}}
   defp server_secrets(_server, nil), do: {:error, :secrets_unresolved}
-  defp server_secrets(server, secrets), do: secrets.(server)
 
   # What fails is logged; a secret the server printed is not.
   defp listed(server, policy, values) do

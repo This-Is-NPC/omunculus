@@ -130,7 +130,7 @@ defmodule Omunculus.Tools.ConfigureTest do
   test "refuses an item it does not edit, a null inside a table and text that is not JSON",
        ctx do
     message =
-      "the item is not agents, models, workflows, workspaces, auth or secrets .<name>, policy or access, " <>
+      "the item is not agents, models, workflows, workspaces, auth or secrets .<name>, policy, access or mcp, " <>
         "with a JSON table or null"
 
     for {item, value} <- [

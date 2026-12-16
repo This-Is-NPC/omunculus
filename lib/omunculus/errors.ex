@@ -15,7 +15,7 @@ defmodule Omunculus.Errors do
 
   def format({:config, :invalid_item}),
     do:
-      "the item is not agents, models, workflows, workspaces, auth or secrets .<name>, policy or access, " <>
+      "the item is not agents, models, workflows, workspaces, auth or secrets .<name>, policy, access or mcp, " <>
         "with a JSON table or null"
 
   def format({:tool_failed, output}), do: output
@@ -168,6 +168,30 @@ defmodule Omunculus.Errors do
 
   def format({:agent, name, {:invalid, :model}}) do
     "omunculus.toml agent #{name} is missing model"
+  end
+
+  def format({:agent, name, {:unknown_mcp_server, server}}) do
+    "omunculus.toml agent #{name} mcp_secrets names unknown MCP server #{server}"
+  end
+
+  def format({:agent, name, {:invalid, :mcp_secrets}}) do
+    "omunculus.toml agent #{name} mcp_secrets must map MCP server names to secret bindings"
+  end
+
+  def format({:mcp, {:invalid, :transport}}) do
+    "omunculus.toml [[mcp.servers]] entry must set exactly one of command or url"
+  end
+
+  def format({:mcp, {:invalid, :url}}) do
+    "omunculus.toml [[mcp.servers]] url must be a valid http or https URL"
+  end
+
+  def format({:mcp, {:invalid, :headers}}) do
+    "omunculus.toml [[mcp.servers]] headers must map valid HTTP header names to single-line strings"
+  end
+
+  def format({:mcp, {:invalid, :timeout_ms}}) do
+    "omunculus.toml [[mcp.servers]] timeout_ms must be a positive integer"
   end
 
   def format({:auth, :not_logged_in, id}), do: "not logged in to #{id}"

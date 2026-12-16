@@ -228,7 +228,7 @@ defmodule Omunculus.Config.Packs do
 
     with :ok <- covers(name, :models, roles, models),
          :ok <- covers(name, :auth, providers, auth),
-         {:ok, agents} <- roles(name, Map.get(pack, "agents", %{}), models, dir),
+         {:ok, agents} <- roles(name, Map.get(pack, "agents", %{}), models, auth, dir),
          {:ok, secrets} <- providers(name, Map.get(pack, "secrets", %{}), auth),
          {:ok, servers} <- server_secrets(name, get_in(pack, ["mcp", "servers"]) || [], auth) do
       servers = Enum.map(servers, &found_command(&1, dir))
@@ -247,18 +247,42 @@ defmodule Omunculus.Config.Packs do
   defp covers(name, kind, _declared, _mapped), do: {:error, {name, kind, :not_a_table}}
 
   # Each agent on the model its role is bound to, its image found in the pack's folder.
-  defp roles(name, agents, models, dir) do
+  defp roles(name, agents, models, auth, dir) do
     Enum.reduce_while(agents, {:ok, %{}}, fn {agent, table}, {:ok, acc} ->
       case Map.fetch(models, Map.get(table, "model")) do
         {:ok, model} ->
-          table = Map.put(table, "model", model)
-          {:cont, {:ok, Map.put(acc, agent, found_image(table, dir))}}
+          table = table |> Map.put("model", model) |> found_image(dir)
+
+          case remap_agent_mcp_secrets(table, auth) do
+            {:ok, updated} -> {:cont, {:ok, Map.put(acc, agent, updated)}}
+            :error -> {:halt, {:error, {name, :agents, {:no_provider, agent}}}}
+          end
 
         :error ->
           {:halt, {:error, {name, :agents, {:no_role, agent}}}}
       end
     end)
   end
+
+  defp remap_agent_mcp_secrets(%{"mcp_secrets" => mcp_secrets} = table, auth)
+       when is_map(mcp_secrets) do
+    Enum.reduce_while(mcp_secrets, {:ok, %{}}, fn
+      {server_name, binding}, {:ok, acc} when is_map(binding) ->
+        case mapped(binding, auth) do
+          {:ok, resolved} -> {:cont, {:ok, Map.put(acc, server_name, resolved)}}
+          :error -> {:halt, :error}
+        end
+
+      _, _ ->
+        {:halt, :error}
+    end)
+    |> case do
+      {:ok, resolved} -> {:ok, Map.put(table, "mcp_secrets", resolved)}
+      :error -> :error
+    end
+  end
+
+  defp remap_agent_mcp_secrets(table, _auth), do: {:ok, table}
 
   defp found_image(%{"image" => image} = table, dir) when is_binary(image) and image != "",
     do: Map.put(table, "image", Path.expand(image, dir))

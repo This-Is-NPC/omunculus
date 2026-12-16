@@ -1946,7 +1946,7 @@ defmodule Omunculus.ConfigTest do
       assert {:error, {:mcp, {:invalid, :name}}} = load(dir)
     end
 
-    test "a server missing a command is invalid", %{dir: dir} do
+    test "a server missing both command and url is invalid", %{dir: dir} do
       write_toml(dir, """
       [agents.concierge]
       depth = 0
@@ -1956,7 +1956,7 @@ defmodule Omunculus.ConfigTest do
       name = "github"
       """)
 
-      assert {:error, {:mcp, {:invalid, :command}}} = load(dir)
+      assert {:error, {:mcp, {:invalid, :transport}}} = load(dir)
     end
 
     test "a server with a non-list command is invalid", %{dir: dir} do

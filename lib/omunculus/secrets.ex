@@ -15,10 +15,13 @@ defmodule Omunculus.Secrets do
   @type values :: %{String.t() => String.t()}
 
   @doc "The values a call of the tool `manifest` hands to its process."
-  @spec for_tool(Config.t(), Manifest.t()) :: {:ok, values} | {:error, term}
-  def for_tool(config, %Manifest{mcp: %{secrets: binding}}), do: resolve(config, binding)
+  @spec for_tool(Config.t(), Manifest.t(), String.t() | nil) :: {:ok, values} | {:error, term}
+  def for_tool(config, manifest, agent \\ nil)
 
-  def for_tool(config, %Manifest{name: tool, secrets: names}) do
+  def for_tool(config, %Manifest{mcp: %{secrets: _} = server}, agent),
+    do: resolve(config, Config.mcp_secrets_for(config, server, agent))
+
+  def for_tool(config, %Manifest{name: tool, secrets: names}, _agent) do
     binding = Map.get(config.secrets, tool, %{})
 
     cond do

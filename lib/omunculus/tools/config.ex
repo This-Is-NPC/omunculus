@@ -31,7 +31,7 @@ defmodule Omunculus.Tools.Config do
   alias Omunculus.Tools.{Args, Out}
 
   @named ~w(agents workflows models workspaces auth secrets packs tools)
-  @single ~w(policy access names)
+  @single ~w(policy access mcp names)
 
   @spec run(map) :: map
   def run(%{config_path: path} = input) when is_binary(path) do
@@ -181,6 +181,7 @@ defmodule Omunculus.Tools.Config do
       "packs" => Map.new(whole.packs, &{&1.name, Map.delete(&1, :name)}),
       "policy" => policy(file, whole.default_agent),
       "access" => %{file: file["access"]},
+      "mcp" => %{file: file["mcp"]},
       "names" => whole.names
     }
   end
@@ -249,7 +250,7 @@ defmodule Omunculus.Tools.Config do
   end
 
   defp agent({name, agent}) do
-    %{
+    base = %{
       name: name,
       depth: agent.depth,
       model: agent.model,
@@ -261,6 +262,10 @@ defmodule Omunculus.Tools.Config do
       text: agent.text,
       image: image(agent.image)
     }
+
+    if map_size(agent.mcp_secrets) > 0,
+      do: Map.put(base, :mcp_secrets, agent.mcp_secrets),
+      else: base
   end
 
   # An agent's image by its SHA-256, so a client keeps one copy until it changes.

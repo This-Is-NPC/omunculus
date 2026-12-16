@@ -374,8 +374,14 @@ defmodule Omunculus.Harness do
   # The catalog a call sees: a run's overrides come from its mounted
   # snapshot; outside a run only the policy and workspace layers apply.
   defp catalog(project, run, config, workspace, execution) do
+    agent = run && run.agent
+
     config.tools
-    |> Catalog.discover(config.mcp, execution, &Secrets.resolve(config, &1.secrets))
+    |> Catalog.discover(
+      config.mcp,
+      execution,
+      &Secrets.resolve(config, Config.mcp_secrets_for(config, &1, agent))
+    )
     |> Overrides.apply(run_overrides(project, run, config, workspace))
   end
 
@@ -948,7 +954,7 @@ defmodule Omunculus.Harness do
       }
 
       # A secret goes to the tool's process alone, and out of what it returns.
-      with {:ok, secrets} <- Secrets.for_tool(env.config, manifest) do
+      with {:ok, secrets} <- Secrets.for_tool(env.config, manifest, Map.get(env.ctx, :agent)) do
         {ephemeral, ephemeral_scopes} = ephemeral_for_env(env)
         all_secrets = Map.merge(secrets, ephemeral)
 

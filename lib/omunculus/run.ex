@@ -311,7 +311,7 @@ defmodule Omunculus.Run do
              config.tools,
              config.mcp,
              discovery,
-             &Secrets.resolve(config, &1.secrets)
+             &Secrets.resolve(config, Config.mcp_secrets_for(config, &1, name))
            ),
          snapshot =
            Ceiling.mount(
