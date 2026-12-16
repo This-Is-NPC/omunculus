@@ -161,7 +161,10 @@ defmodule Omunculus.Server do
       {:ok,
        [
          {Bandit,
-          plug: {Endpoint, auth: auth, stream_key: stream_key}, ip: http.host, port: http.port}
+          plug:
+            {Endpoint, auth: auth, stream_key: stream_key, projects_root: config.projects_root},
+          ip: http.host,
+          port: http.port}
        ]}
     end
   end

@@ -24,6 +24,20 @@ defmodule Omunculus.Server.Auth do
     end
   end
 
+  @doc """
+  Returns true when `principal` belongs to the configured `[auth] admin_subjects`
+  for the server's issuer.
+  """
+  @spec server_admin?(map | nil, map) :: boolean
+  def server_admin?(%{issuer: issuer, admin_subjects: subjects}, %{
+        issuer: issuer,
+        subject: subject
+      })
+      when is_list(subjects),
+      do: subject in subjects
+
+  def server_admin?(_config, _principal), do: false
+
   defp validate(config, claims) do
     now = System.system_time(:second)
     audience = claims["aud"]

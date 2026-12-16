@@ -54,6 +54,16 @@ defmodule Omunculus.Server.Project do
   @doc "Whether `principal` sees the project."
   def visible?(id, principal), do: Access.visible?(project(id), principal)
 
+  @doc "Returns true when `principal` holds `project.manage_config` on project `id`."
+  @spec can_manage_config?(String.t(), Access.principal()) :: boolean
+  def can_manage_config?(id, principal) do
+    Access.check(project(id), principal, "project.manage_config") == :ok
+  rescue
+    _ -> false
+  catch
+    :exit, _ -> false
+  end
+
   @doc "The project's local socket."
   def socket(id) do
     with {:ok, config} <- Config.load(project(id).config_path),
