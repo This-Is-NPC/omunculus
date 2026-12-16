@@ -271,19 +271,30 @@ defmodule Omunculus.Tools.Pack do
 
     title = Enum.join(Enum.reject([header["name"], header["version"]], &is_nil/1), " ")
 
+    agent_secrets =
+      for {agent, %{"mcp_secrets" => mcp_map}} <- Map.get(pack, "agents", %{}),
+          is_map(mcp_map),
+          {srv, table} <- mcp_map,
+          is_map(table),
+          map_size(table) > 0,
+          do: {"agents.#{agent}.mcp_secrets.#{srv}", table}
+
     secrets =
       Enum.to_list(Map.get(pack, "secrets", %{})) ++
-        for server <- servers, table = server["secrets"], do: {server["name"], table}
+        for(server <- servers, table = server["secrets"], do: {server["name"], table}) ++
+        agent_secrets
 
     [
       if(header["description"], do: "#{title}: #{header["description"]}", else: title),
       listed("agents", pack |> Map.get("agents", %{}) |> Map.keys()),
       "runs these executables:" <>
         case tools(files, read) ++
-               for(
-                 %{"command" => command} <- servers,
-                 do: "mcp server #{Enum.join(command, " ")}"
-               ) do
+               Enum.flat_map(servers, fn server ->
+                 case mcp_server_line(server) do
+                   nil -> []
+                   line -> [line]
+                 end
+               end) do
           [] -> " none"
           lines -> "\n" <> Enum.map_join(lines, "\n", &"  #{&1}")
         end,
@@ -309,6 +320,14 @@ defmodule Omunculus.Tools.Pack do
       "#{name}: #{Enum.join([path | args], " ")}"
     end
   end
+
+  defp mcp_server_line(%{"command" => command}) when is_list(command),
+    do: "mcp server #{Enum.join(command, " ")}"
+
+  defp mcp_server_line(%{"url" => url}) when is_binary(url),
+    do: "mcp server (http) #{url}"
+
+  defp mcp_server_line(_server), do: nil
 
   defp listed(label, items) do
     "#{label}: " <> if(items == [], do: "none", else: items |> Enum.sort() |> Enum.join(", "))

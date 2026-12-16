@@ -33,8 +33,12 @@ defmodule Omunculus.Tools.Tools do
         |> Enum.sort_by(& &1.name)
         |> Enum.map(&entry(config, &1)),
       mcp:
-        Enum.map(config.mcp, fn server ->
-          %{name: server.name, command: server.command, secrets: server.secrets}
+        Enum.map(config.mcp, fn
+          %{url: url} = server when is_binary(url) ->
+            %{name: server.name, url: url, secrets: server.secrets}
+
+          server ->
+            %{name: server.name, command: server.command, secrets: server.secrets}
         end)
     }
   end

@@ -99,6 +99,7 @@ defmodule Omunculus.Config do
           model: String.t(),
           assemble: String.t() | nil,
           node: String.t() | nil,
+          mcp_secrets: %{String.t() => %{String.t() => String.t()}},
           ceiling: Layer.t()
         }
   @type price :: %{
@@ -144,12 +145,22 @@ defmodule Omunculus.Config do
           overlay: map,
           resolved: t() | nil
         }
-  @type mcp_server :: %{
-          name: String.t(),
-          command: [String.t()],
-          protocol_version: String.t(),
-          secrets: %{String.t() => String.t()}
-        }
+  @type mcp_server ::
+          %{
+            required(:name) => String.t(),
+            required(:command) => [String.t()],
+            required(:protocol_version) => String.t(),
+            required(:secrets) => %{String.t() => String.t()},
+            optional(:timeout_ms) => pos_integer
+          }
+          | %{
+              required(:name) => String.t(),
+              required(:url) => String.t(),
+              required(:headers) => %{String.t() => String.t()},
+              required(:protocol_version) => String.t(),
+              required(:secrets) => %{String.t() => String.t()},
+              optional(:timeout_ms) => pos_integer
+            }
   @type sandbox :: %{
           script: String.t(),
           command: [String.t()],
@@ -248,11 +259,11 @@ defmodule Omunculus.Config do
   @execution_optional_keys ~w(host deny_read read write variables max_resident node)
   @known_execution_resources ~w(sandbox.write sandbox.network)
   @sandbox_keys ~w(script command runner exec)
-  @mcp_server_keys ~w(name command protocol_version secrets)
+  @mcp_server_keys ~w(name command url headers protocol_version secrets timeout_ms)
   @workspace_overlay_keys ~w(execution models agents workflows tools policy mcp auth)
   @workspace_file_keys ~w(policy agents workflows mcp execution project tools models auth)
   @policy_extra_keys ~w(depth workflows workspace assemble max_retries max_reopens reply_before_done last_run_output_bytes tool_output_bytes conversation_bytes memory_bytes media_bytes send_catalog session_ttl_ms session_max_bytes default_agent report_required budget)
-  @agent_extra_keys ~w(depth text workflow_only model assemble image node)
+  @agent_extra_keys ~w(depth text workflow_only model assemble image node mcp_secrets)
   # The files an agent's image may be.
   @image_extensions ~w(.png .jpg .jpeg .webp .gif)
   @http_model_keys ~w(api url model timeout_ms temperature headers body provider stream retries code_mode media_types)
@@ -261,9 +272,11 @@ defmodule Omunculus.Config do
   @command_model_keys ~w(api command model provider params)
   @step_extra_keys ~w(name agent)
   # What a client edits, item by item; the process's own tables (project,
-  # execution, store, tools, mcp) and `[auth] store` stay in the file alone.
+  # execution, store, tools) and `[auth] store` stay in the file alone.
   @named_items ~w(agents models workflows workspaces auth secrets)
-  @single_items ~w(policy access)
+  @single_items ~w(policy access mcp)
+  @sensitive_headers ~w(authorization proxy-authorization x-api-key api-key cookie)
+  @http_header_name ~r/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
 
   @spec load(String.t()) :: {:ok, t} | {:error, term}
   def load(path) do
@@ -275,6 +288,24 @@ defmodule Omunculus.Config do
   @doc "The sandbox capabilities `[execution] resources` may name."
   @spec known_resources() :: [String.t()]
   def known_resources, do: @known_execution_resources
+
+  @doc """
+  Returns the effective secret bindings for an MCP `server` when invoked by
+  `agent`, merging any per-agent `mcp_secrets` overrides over `server.secrets`.
+  """
+  @spec mcp_secrets_for(t, mcp_server, String.t() | nil) :: %{String.t() => String.t()}
+  def mcp_secrets_for(%__MODULE__{agents: agents}, %{name: server_name, secrets: base}, agent)
+      when is_binary(agent) do
+    override =
+      agents
+      |> Map.get(agent, %{})
+      |> Map.get(:mcp_secrets, %{})
+      |> Map.get(server_name, %{})
+
+    Map.merge(base || %{}, override)
+  end
+
+  def mcp_secrets_for(_config, %{secrets: base}, _agent), do: base || %{}
 
   @spec effective_workspace(t, map | nil) :: String.t() | nil
   def effective_workspace(%__MODULE__{policy_workspace: policy_workspace}, work),
@@ -572,6 +603,7 @@ defmodule Omunculus.Config do
           "auth",
           Map.new(providers, fn {name, provider} -> {name, unkeyed(provider, name in literal)} end)
         )
+        |> redact_mcp_headers()
 
       {:ok, %{document: document, literal_keys: Enum.sort(literal), revision: revision(text)}}
     end
@@ -646,6 +678,10 @@ defmodule Omunculus.Config do
   defp editable(_value), do: {:error, {:config, :invalid_item}}
 
   defp put_item(data, [section], nil, nil), do: Map.delete(data, section)
+
+  defp put_item(data, ["mcp"], value, nil),
+    do: Map.put(data, "mcp", preserve_mcp_headers(value, Map.get(data, "mcp")))
+
   defp put_item(data, [section], value, nil), do: Map.put(data, section, value)
 
   defp put_item(data, [section, name], value, from) do
@@ -677,6 +713,72 @@ defmodule Omunculus.Config do
       do: Map.put(value, "key", held["key"]),
       else: value
   end
+
+  defp literal_sensitive_header?({key, value}) when is_binary(key) and is_binary(value) do
+    String.downcase(key) in @sensitive_headers and value != "" and
+      not String.contains?(value, "${")
+  end
+
+  defp literal_sensitive_header?(_entry), do: false
+
+  defp redact_mcp_headers(%{"mcp" => %{"servers" => servers} = mcp} = document)
+       when is_list(servers) do
+    redacted =
+      Enum.map(servers, fn
+        %{"headers" => headers} = server when is_map(headers) ->
+          kept = Map.reject(headers, &literal_sensitive_header?/1)
+
+          if kept == %{},
+            do: Map.delete(server, "headers"),
+            else: Map.put(server, "headers", kept)
+
+        server ->
+          server
+      end)
+
+    Map.put(document, "mcp", Map.put(mcp, "servers", redacted))
+  end
+
+  defp redact_mcp_headers(document), do: document
+
+  defp preserve_mcp_headers(%{"servers" => servers} = value, %{"servers" => existing})
+       when is_list(servers) and is_list(existing) do
+    by_name = Map.new(existing, &{Map.get(&1, "name"), &1})
+
+    merged =
+      Enum.map(servers, fn
+        %{"name" => name} = server when is_binary(name) ->
+          preserve_server_headers(server, Map.get(by_name, name))
+
+        server ->
+          server
+      end)
+
+    Map.put(value, "servers", merged)
+  end
+
+  defp preserve_mcp_headers(value, _existing), do: value
+
+  defp preserve_server_headers(server, %{"headers" => held_headers}) when is_map(held_headers) do
+    literal = Enum.filter(held_headers, &literal_sensitive_header?/1)
+
+    if literal == [] do
+      server
+    else
+      incoming = Map.get(server, "headers")
+      incoming_map = if is_map(incoming), do: incoming, else: %{}
+      present = MapSet.new(Map.keys(incoming_map), &String.downcase/1)
+
+      restored =
+        Enum.reduce(literal, incoming_map, fn {k, v}, acc ->
+          if MapSet.member?(present, String.downcase(k)), do: acc, else: Map.put(acc, k, v)
+        end)
+
+      if restored == %{}, do: server, else: Map.put(server, "headers", restored)
+    end
+  end
+
+  defp preserve_server_headers(server, _held), do: server
 
   # TOML has no null: every value is a string, number, boolean, array or table.
   defp toml?(value) when is_binary(value) or is_number(value) or is_boolean(value), do: true
@@ -842,7 +944,7 @@ defmodule Omunculus.Config do
              {:ok, workspaces} <-
                parse_workspaces(Map.get(data, "workspaces", %{}), root, nodes),
              {:ok, agents} <-
-               parse_agents(Map.get(data, "agents", %{}), models, config_dir, nodes),
+               parse_agents(Map.get(data, "agents", %{}), models, config_dir, nodes, auth),
              {:ok, workflows, isolated} <-
                parse_workflows(Map.get(data, "workflows", %{}), agents),
              {:ok, policy, depths, policy_workflows, policy_workspace, depth_workflows, assemble,
@@ -864,6 +966,7 @@ defmodule Omunculus.Config do
              {:ok, memory_bytes} <- fetch_positive(Map.get(data, "policy", %{}), :memory_bytes),
              {:ok, media_bytes} <- fetch_positive(Map.get(data, "policy", %{}), :media_bytes),
              {:ok, mcp} <- parse_mcp(Map.get(data, "mcp", %{}), auth),
+             :ok <- validate_agent_mcp_secrets(agents, mcp),
              {:ok, secrets} <- parse_secrets(Map.get(data, "secrets", %{}), auth),
              :ok <- check_settings(Map.get(data, "settings", %{})),
              {:ok, tools} <- parse_tools(Map.get(data, "tools"), config_dir),
@@ -1434,11 +1537,17 @@ defmodule Omunculus.Config do
       [] ->
         with {:ok, name} <- mcp_string(data, "name"),
              :ok <- check_unique_mcp_name(acc, name),
-             {:ok, command} <- mcp_command(data),
+             {:ok, transport} <- mcp_transport(data),
+             {:ok, timeout_ms} <- mcp_timeout(data),
              {:ok, protocol_version} <- mcp_string(data, "protocol_version"),
              {:ok, secrets} <- secret_binding(Map.get(data, "secrets", %{}), auth) do
-          {:ok,
-           %{name: name, command: command, protocol_version: protocol_version, secrets: secrets}}
+          base =
+            Map.merge(
+              %{name: name, protocol_version: protocol_version, secrets: secrets},
+              transport
+            )
+
+          {:ok, if(timeout_ms, do: Map.put(base, :timeout_ms, timeout_ms), else: base)}
         else
           {:error, {:mcp, _reason}} = error -> error
           {:error, reason} -> {:error, {:mcp, name_of(data), reason}}
@@ -1508,6 +1617,28 @@ defmodule Omunculus.Config do
     end
   end
 
+  defp mcp_transport(data) do
+    case {Map.has_key?(data, "command"), Map.has_key?(data, "url")} do
+      {true, false} ->
+        if Map.has_key?(data, "headers") do
+          {:error, {:mcp, {:unknown_key, "headers"}}}
+        else
+          with {:ok, command} <- mcp_command(data) do
+            {:ok, %{command: command}}
+          end
+        end
+
+      {false, true} ->
+        with {:ok, url} <- mcp_url(data),
+             {:ok, headers} <- mcp_headers(Map.get(data, "headers", %{})) do
+          {:ok, %{url: url, headers: headers}}
+        end
+
+      _ ->
+        {:error, {:mcp, {:invalid, :transport}}}
+    end
+  end
+
   defp mcp_command(data) do
     case Map.fetch(data, "command") do
       {:ok, [_ | _] = list} ->
@@ -1517,6 +1648,46 @@ defmodule Omunculus.Config do
 
       _ ->
         {:error, {:mcp, {:invalid, :command}}}
+    end
+  end
+
+  defp mcp_url(data) do
+    case Map.fetch(data, "url") do
+      {:ok, url} when is_binary(url) and url != "" ->
+        case URI.parse(url) do
+          %URI{scheme: scheme, host: host}
+          when scheme in ["http", "https"] and is_binary(host) and host != "" ->
+            {:ok, url}
+
+          _ ->
+            {:error, {:mcp, {:invalid, :url}}}
+        end
+
+      _ ->
+        {:error, {:mcp, {:invalid, :url}}}
+    end
+  end
+
+  defp mcp_headers(headers) when is_map(headers) do
+    if valid_http_headers?(headers),
+      do: {:ok, headers},
+      else: {:error, {:mcp, {:invalid, :headers}}}
+  end
+
+  defp mcp_headers(_headers), do: {:error, {:mcp, {:invalid, :headers}}}
+
+  defp valid_http_headers?(headers) when is_map(headers) do
+    Enum.all?(headers, fn {key, value} ->
+      is_binary(key) and key =~ @http_header_name and
+        is_binary(value) and not String.contains?(value, ["\r", "\n", <<0>>])
+    end)
+  end
+
+  defp mcp_timeout(data) do
+    case Map.fetch(data, "timeout_ms") do
+      :error -> {:ok, nil}
+      {:ok, ms} when is_integer(ms) and ms > 0 -> {:ok, ms}
+      _ -> {:error, {:mcp, {:invalid, :timeout_ms}}}
     end
   end
 
@@ -3034,11 +3205,7 @@ defmodule Omunculus.Config do
         {:ok, nil}
 
       {:ok, headers} when is_map(headers) ->
-        if Enum.all?(headers, fn {key, value} -> is_binary(key) and is_binary(value) end) do
-          {:ok, headers}
-        else
-          {:error, {:invalid, :headers}}
-        end
+        if valid_http_headers?(headers), do: {:ok, headers}, else: {:error, {:invalid, :headers}}
 
       _ ->
         {:error, {:invalid, :headers}}
@@ -3063,16 +3230,16 @@ defmodule Omunculus.Config do
     end
   end
 
-  defp parse_agents(agents, models, config_dir, nodes) when is_map(agents) do
+  defp parse_agents(agents, models, config_dir, nodes, auth) when is_map(agents) do
     Enum.reduce_while(agents, {:ok, %{}}, fn {name, data}, {:ok, acc} ->
-      case parse_agent(name, data, models, config_dir, nodes) do
+      case parse_agent(name, data, models, config_dir, nodes, auth) do
         {:ok, agent} -> {:cont, {:ok, Map.put(acc, name, agent)}}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp parse_agent(name, data, models, config_dir, nodes) when is_map(data) do
+  defp parse_agent(name, data, models, config_dir, nodes, auth) when is_map(data) do
     case Map.keys(data) -- (@agent_extra_keys ++ @layer_keys) do
       [key | _] ->
         {:error, {:agent, name, {:unknown_key, key}}}
@@ -3085,6 +3252,7 @@ defmodule Omunculus.Config do
              {:ok, assemble} <- fetch_assemble(data["assemble"]),
              {:ok, image} <- fetch_image(data, config_dir),
              {:ok, node} <- fetch_node_ref(data, nodes),
+             {:ok, mcp_secrets} <- fetch_agent_mcp_secrets(data, auth),
              {:ok, ceiling} <- parse_layer(Map.drop(data, @agent_extra_keys), nil) do
           {:ok,
            %{
@@ -3095,6 +3263,7 @@ defmodule Omunculus.Config do
              model: model,
              assemble: assemble,
              node: node,
+             mcp_secrets: mcp_secrets,
              ceiling: ceiling
            }}
         else
@@ -3103,8 +3272,42 @@ defmodule Omunculus.Config do
     end
   end
 
-  defp parse_agent(name, _data, _models, _config_dir, _nodes),
+  defp parse_agent(name, _data, _models, _config_dir, _nodes, _auth),
     do: {:error, {:agent, name, {:invalid, :depth}}}
+
+  defp fetch_agent_mcp_secrets(data, auth) do
+    case Map.fetch(data, "mcp_secrets") do
+      :error ->
+        {:ok, %{}}
+
+      {:ok, map} when is_map(map) ->
+        Enum.reduce_while(map, {:ok, %{}}, fn
+          {server_name, binding}, {:ok, acc}
+          when is_binary(server_name) and server_name != "" ->
+            case secret_binding(binding, auth) do
+              {:ok, resolved} -> {:cont, {:ok, Map.put(acc, server_name, resolved)}}
+              {:error, _reason} = error -> {:halt, error}
+            end
+
+          _, _ ->
+            {:halt, {:error, {:invalid, :mcp_secrets}}}
+        end)
+
+      _ ->
+        {:error, {:invalid, :mcp_secrets}}
+    end
+  end
+
+  defp validate_agent_mcp_secrets(agents, mcp) do
+    known = MapSet.new(mcp, & &1.name)
+
+    Enum.reduce_while(agents, :ok, fn {agent_name, %{mcp_secrets: mcp_secrets}}, :ok ->
+      case Enum.find(Map.keys(mcp_secrets), &(not MapSet.member?(known, &1))) do
+        nil -> {:cont, :ok}
+        unknown -> {:halt, {:error, {:agent, agent_name, {:unknown_mcp_server, unknown}}}}
+      end
+    end)
+  end
 
   # An agent's image: a picture file, relative to the config's directory.
   defp fetch_image(data, config_dir) do
