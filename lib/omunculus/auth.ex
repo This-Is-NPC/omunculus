@@ -71,6 +71,7 @@ defmodule Omunculus.Auth do
              form: form,
              headers: [{"accept", "application/json"}],
              receive_timeout: Keyword.get(opts, :receive_timeout, 30_000),
+             redirect: false,
              retry: Keyword.get(opts, :retry, false)
            ) do
         {:ok, %{status: status, body: body}} when status in 200..299 ->
@@ -113,6 +114,7 @@ defmodule Omunculus.Auth do
              form: form,
              headers: [{"accept", "application/json"}],
              receive_timeout: Keyword.get(opts, :receive_timeout, 30_000),
+             redirect: false,
              retry: Keyword.get(opts, :retry, false)
            ) do
         {:ok, %{status: status, body: body}} ->
@@ -273,7 +275,8 @@ defmodule Omunculus.Auth do
                client_id: client_id
              ],
              headers: [{"accept", "application/json"}],
-             receive_timeout: 30_000
+             receive_timeout: 30_000,
+             redirect: false
            ) do
         {:ok, %{status: status, body: body}} when status in 200..299 and is_map(body) ->
           with {:ok, updated} <- map_token_response(body, provider, record),

@@ -82,7 +82,7 @@ defmodule Omunculus.Model.HTTP do
   def post(client, body) do
     case Req.post(
            client.url,
-           [json: body, headers: client.headers, receive_timeout: client.timeout] ++
+           [json: body, headers: client.headers, receive_timeout: client.timeout, redirect: false] ++
              Retry.options(client.retries)
          ) do
       {:ok, %Req.Response{status: status, body: response_body}} when status in 200..299 ->

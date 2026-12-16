@@ -413,6 +413,7 @@ defmodule Omunculus.Execution.Remote do
            headers: headers,
            receive_timeout: timeout_ms,
            connect_options: [timeout: min(timeout_ms, 5_000)],
+           redirect: false,
            retry: false,
            compressed: false,
            into: into
