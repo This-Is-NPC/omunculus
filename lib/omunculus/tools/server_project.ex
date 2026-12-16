@@ -182,7 +182,7 @@ defmodule Omunculus.Tools.ServerProject do
          {:ok, git_init} <- parse_bool(attrs, "git_init", default_git_init),
          {:ok, reuse_existing} <- parse_bool(attrs, "reuse_existing", default_reuse_existing),
          git_remote = Args.present(attrs, "git_remote"),
-         owner = Args.present(attrs, "owner") || env_present("USER") || "owner",
+         {:ok, owner} <- parse_owner(attrs),
          {:ok, server} <- Server.Config.load(server_config),
          :ok <- ensure_unused_id(server, server_config, id),
          config_path = Path.join(project_dir, "omunculus.toml"),
@@ -602,6 +602,7 @@ defmodule Omunculus.Tools.ServerProject do
         data
         |> ensure_main_workspace(project_dir)
         |> ensure_access_table()
+        |> ensure_auth_store()
 
       Config.replace(config_path, data)
     end
@@ -627,6 +628,55 @@ defmodule Omunculus.Tools.ServerProject do
       data
     else
       Map.put(data, "access", @default_access)
+    end
+  end
+
+  defp ensure_auth_store(data) do
+    auth = Map.get(data, "auth")
+
+    cond do
+      is_map(auth) and is_binary(auth["store"]) and auth["store"] != "" ->
+        data
+
+      is_map(auth) ->
+        Map.put(data, "auth", Map.put(auth, "store", ".omunculus/auth.json"))
+
+      true ->
+        Map.put(data, "auth", %{"store" => ".omunculus/auth.json"})
+    end
+  end
+
+  defp parse_owner(attrs) do
+    case Map.get(attrs, "owner") do
+      nil ->
+        {:ok, env_present("USER") || "owner"}
+
+      owner when is_binary(owner) ->
+        case String.trim(owner) do
+          "" -> {:ok, env_present("USER") || "owner"}
+          trimmed -> {:ok, trimmed}
+        end
+
+      %{"issuer" => issuer, "subject" => subject}
+      when is_binary(issuer) and issuer != "" and is_binary(subject) and subject != "" ->
+        {:ok, %{issuer: issuer, subject: subject}}
+
+      %{issuer: issuer, subject: subject}
+      when is_binary(issuer) and issuer != "" and is_binary(subject) and subject != "" ->
+        {:ok, %{issuer: issuer, subject: subject}}
+
+      _ ->
+        {:error, "owner must be a non-empty string or {issuer, subject} object"}
+    end
+  end
+
+  defp bootstrap_store(config, %{issuer: _issuer, subject: _subject} = owner_principal) do
+    with {:ok, project} <- Project.open(config) do
+      try do
+        bootstrap_once(project, owner_principal)
+      after
+        Project.close(project)
+      end
     end
   end
 

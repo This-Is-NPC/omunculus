@@ -19,13 +19,15 @@ defmodule Omunculus.Server.OpenAPI do
       request: "LocalCommand"
     },
     register_project: %{
-      summary: "Add a project to the running server and its registry, on a local socket",
+      summary:
+        "Add a project to the running server and its registry, on a local socket or for a configured service admin",
       status: 201,
       response: "RegisteredProject",
       request: "RegisterProject"
     },
     list_project_presets: %{
-      summary: "List bundled project presets available on a local socket",
+      summary:
+        "List bundled project presets available on a local socket or for a configured service admin",
       status: 200,
       response: "ProjectPresets"
     },
@@ -37,13 +39,20 @@ defmodule Omunculus.Server.OpenAPI do
     },
     create_project: %{
       summary:
-        "Scaffold or clone a project into a folder, bootstrap access, and register it live on a local socket",
+        "Scaffold or clone a project into a folder, bootstrap access, and register it live on a local socket or for a configured service admin",
       status: 201,
       response: "CreatedProject",
       request: "CreateProject"
     },
     bootstrap_access: %{
       summary: "Seed the first administrator of the local socket's project",
+      status: 200,
+      response: "Bootstrapped",
+      request: "Principal"
+    },
+    bootstrap_project_access: %{
+      summary:
+        "Seed the first administrator of a named project, on a local socket or for a configured service admin",
       status: 200,
       response: "Bootstrapped",
       request: "Principal"
@@ -281,7 +290,7 @@ defmodule Omunculus.Server.OpenAPI do
       response: "ConfigView"
     },
     put_config_table: %{
-      summary: "Write the policy or access table of the project's config",
+      summary: "Write the policy, access or mcp table of the project's config",
       status: 200,
       response: "Updated",
       request: "ConfigWrite"
@@ -293,7 +302,7 @@ defmodule Omunculus.Server.OpenAPI do
       request: "ConfigWrite"
     },
     delete_config_table: %{
-      summary: "Remove the policy or access table of the project's config",
+      summary: "Remove the policy, access or mcp table of the project's config",
       status: 200,
       response: "Updated",
       revision: true
@@ -678,7 +687,7 @@ defmodule Omunculus.Server.OpenAPI do
           git_remote: string(),
           clone_url: string(),
           reuse_existing: %{type: "boolean"},
-          owner: string()
+          owner: %{anyOf: [string(), ref("Principal")]}
         }),
       "CreatedProject" =>
         object(

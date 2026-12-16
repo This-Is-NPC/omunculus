@@ -53,11 +53,13 @@ defmodule Omunculus.Server.Router do
   OpenAPI.route :get, "/v1/nodes", :list_nodes do
     opts = Keyword.merge(opts, conn.assigns.server_opts)
 
-    with {:ok, _principal} <- authenticate(conn, opts) do
+    with {:ok, principal} <- authenticate(conn, opts),
+         true <- can_list_nodes?(opts, principal) do
       nodes = Keyword.get_lazy(opts, :nodes, fn -> Server.nodes(opts[:stream_key]) end)
       reply(conn, 200, %{items: Contract.nodes(nodes)})
     else
       {:error, :unauthorized} -> reply(conn, 401, %{error: "unauthorized"})
+      false -> reply(conn, 404, %{error: "not_found"})
       error -> v1_error_reply(conn, error)
     end
   end
@@ -121,26 +123,41 @@ defmodule Omunculus.Server.Router do
     end
   end
 
-  # Only the local user, who owns the registry file, may add to it.
+  # Registering projects requires either the local Unix socket or a JWT whose
+  # subject is listed in `[auth] admin_subjects`.
   OpenAPI.route :post, "/v1/projects", :register_project do
-    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local),
+    server_opts = Keyword.merge(opts, conn.assigns.server_opts)
+
+    with {:ok, mode, _principal, _local_id} <- authorize_server_admin(conn, opts),
+         stream_key when is_binary(stream_key) <- server_opts[:stream_key],
          %{"id" => id, "config" => config} when is_binary(id) and is_binary(config) <-
-           conn.body_params do
-      case Server.register(Keyword.fetch!(conn.assigns.server_opts, :stream_key), id, config) do
+           conn.body_params,
+         :ok <- enforce_register_root(mode, server_opts, stream_key, config) do
+      case Server.register(stream_key, id, config) do
         :ok -> reply(conn, 201, %{id: id})
         {:error, reason} -> command_failed(conn, reason)
       end
     else
-      :error -> reply(conn, 404, %{error: "not_found"})
-      _invalid -> reply(conn, 400, %{error: "invalid"})
+      {:error, :unauthorized} ->
+        reply(conn, 401, %{error: "unauthorized"})
+
+      {:error, :not_found} ->
+        reply(conn, 404, %{error: "not_found"})
+
+      {:error, {:outside_projects_root, message}} ->
+        reply(conn, 422, %{error: "command_failed", message: message})
+
+      _invalid ->
+        reply(conn, 400, %{error: "invalid"})
     end
   end
 
   OpenAPI.route :get, "/v1/projects/presets", :list_project_presets do
-    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local) do
+    with {:ok, _mode, _principal, _local_id} <- authorize_server_admin(conn, opts) do
       reply(conn, 200, %{items: Omunculus.Tools.ServerProject.list_presets()})
     else
-      :error -> reply(conn, 404, %{error: "not_found"})
+      {:error, :unauthorized} -> reply(conn, 401, %{error: "unauthorized"})
+      {:error, :not_found} -> reply(conn, 404, %{error: "not_found"})
     end
   end
 
@@ -154,12 +171,15 @@ defmodule Omunculus.Server.Router do
   end
 
   OpenAPI.route :post, "/v1/projects/create", :create_project do
-    with {:ok, _project_id} <- Keyword.fetch(conn.assigns.server_opts, :local),
-         stream_key when is_binary(stream_key) <- conn.assigns.server_opts[:stream_key],
+    server_opts = Keyword.merge(opts, conn.assigns.server_opts)
+
+    with {:ok, mode, principal, _local_id} <- authorize_server_admin(conn, opts),
+         stream_key when is_binary(stream_key) <- server_opts[:stream_key],
          params when is_map(params) <- conn.body_params,
          [] <-
            Map.keys(params) --
-             ~w(id path parent_dir preset git_init git_remote clone_url reuse_existing owner) do
+             ~w(id path parent_dir preset git_init git_remote clone_url reuse_existing owner),
+         {:ok, params} <- prepare_create_params(mode, principal, server_opts, params) do
       case Omunculus.Tools.ServerProject.create_project(stream_key, params,
              default_git_init: false,
              default_reuse_existing: true
@@ -174,9 +194,20 @@ defmodule Omunculus.Server.Router do
           command_failed(conn, reason)
       end
     else
-      :error -> reply(conn, 404, %{error: "not_found"})
-      nil -> reply(conn, 404, %{error: "not_found"})
-      _invalid -> reply(conn, 400, %{error: "invalid"})
+      {:error, :unauthorized} ->
+        reply(conn, 401, %{error: "unauthorized"})
+
+      {:error, :not_found} ->
+        reply(conn, 404, %{error: "not_found"})
+
+      {:error, {:outside_projects_root, message}} ->
+        reply(conn, 422, %{error: "command_failed", message: message})
+
+      nil ->
+        reply(conn, 404, %{error: "not_found"})
+
+      _invalid ->
+        reply(conn, 400, %{error: "invalid"})
     end
   end
 
@@ -203,6 +234,24 @@ defmodule Omunculus.Server.Router do
       end
     else
       :error -> reply(conn, 404, %{error: "not_found"})
+      _invalid -> reply(conn, 400, %{error: "invalid"})
+    end
+  end
+
+  OpenAPI.route :post, "/v1/projects/:project_id/access/bootstrap", :bootstrap_project_access do
+    server_opts = Keyword.merge(opts, conn.assigns.server_opts)
+
+    with {:ok, _mode, _principal, _local_id} <- authorize_server_admin(conn, opts),
+         true <- project_id in served(server_opts),
+         {:ok, target} <- target(conn.body_params) do
+      case Project.bootstrap_access(project_id, target) do
+        :ok -> reply(conn, 200, %{status: "bootstrapped"})
+        {:error, reason} -> command_failed(conn, reason)
+      end
+    else
+      {:error, :unauthorized} -> reply(conn, 401, %{error: "unauthorized"})
+      {:error, :not_found} -> reply(conn, 404, %{error: "not_found"})
+      false -> reply(conn, 404, %{error: "not_found"})
       _invalid -> reply(conn, 400, %{error: "invalid"})
     end
   end
@@ -870,6 +919,141 @@ defmodule Omunculus.Server.Router do
       {:error, ["Bearer " <> token]} -> Auth.verify(Keyword.fetch!(opts, :auth), token)
       _ -> {:error, :unauthorized}
     end
+  end
+
+  defp authorize_server_admin(conn, opts) do
+    opts = Keyword.merge(opts, conn.assigns.server_opts)
+
+    case Keyword.fetch(opts, :local) do
+      {:ok, project_id} ->
+        {:ok, :local, Operations.local_principal(), project_id}
+
+      :error ->
+        auth = opts[:auth]
+
+        if is_nil(auth) or Map.get(auth, :admin_subjects, []) == [] do
+          {:error, :not_found}
+        else
+          with {:ok, principal} <- authenticate(conn, opts) do
+            if Auth.server_admin?(auth, principal),
+              do: {:ok, :tcp, principal, nil},
+              else: {:error, :not_found}
+          end
+        end
+    end
+  end
+
+  defp can_list_nodes?(opts, principal) do
+    Keyword.has_key?(opts, :local) or
+      Auth.server_admin?(opts[:auth], principal) or
+      Enum.any?(served(opts), &Project.can_manage_config?(&1, principal))
+  end
+
+  defp server_projects_root(opts) do
+    case Keyword.fetch(opts, :projects_root) do
+      {:ok, root} ->
+        root
+
+      :error ->
+        case opts[:stream_key] do
+          key when is_binary(key) ->
+            case Omunculus.Server.Config.load(key) do
+              {:ok, %Omunculus.Server.Config{projects_root: root}} -> root
+              _ -> nil
+            end
+
+          _ ->
+            nil
+        end
+    end
+  end
+
+  defp enforce_register_root(:local, _opts, _stream_key, _config), do: :ok
+
+  defp enforce_register_root(:tcp, opts, stream_key, config) do
+    case server_projects_root(opts) do
+      nil ->
+        :ok
+
+      root ->
+        expanded = Path.expand(config, Path.dirname(stream_key))
+
+        if path_inside?(expanded, root),
+          do: :ok,
+          else: {:error, {:outside_projects_root, "project config must be inside projects_root"}}
+    end
+  end
+
+  defp prepare_create_params(:local, _principal, _opts, params), do: {:ok, params}
+
+  defp prepare_create_params(:tcp, principal, opts, params) do
+    params =
+      if is_nil(Map.get(params, "owner")) do
+        Map.put(params, "owner", %{"issuer" => principal.issuer, "subject" => principal.subject})
+      else
+        params
+      end
+
+    case server_projects_root(opts) do
+      nil -> {:ok, params}
+      root -> confine_create_params(params, root)
+    end
+  end
+
+  defp confine_create_params(params, root) do
+    params = default_create_location(params, root)
+
+    with :ok <- check_optional_child_path(Map.get(params, "path"), root),
+         :ok <- check_optional_parent_path(Map.get(params, "parent_dir"), root) do
+      {:ok, params}
+    end
+  end
+
+  defp default_create_location(params, root) do
+    has_path = is_binary(params["path"]) and String.trim(params["path"]) != ""
+    has_parent = is_binary(params["parent_dir"]) and String.trim(params["parent_dir"]) != ""
+    has_clone = is_binary(params["clone_url"]) and String.trim(params["clone_url"]) != ""
+    id = params["id"]
+
+    cond do
+      not has_path and not has_parent and has_clone ->
+        Map.put(params, "parent_dir", root)
+
+      not has_path and not has_parent and is_binary(id) and id =~ ~r/^[a-z0-9][a-z0-9_-]*$/ ->
+        Map.put(params, "path", Path.join(root, id))
+
+      true ->
+        params
+    end
+  end
+
+  defp check_optional_child_path(nil, _root), do: :ok
+
+  defp check_optional_child_path(path, root) when is_binary(path) do
+    if path_inside?(path, root),
+      do: :ok,
+      else: {:error, {:outside_projects_root, "project path must be inside projects_root"}}
+  end
+
+  defp check_optional_child_path(_path, _root), do: {:error, :invalid}
+
+  defp check_optional_parent_path(nil, _root), do: :ok
+
+  defp check_optional_parent_path(parent_dir, root) when is_binary(parent_dir) do
+    expanded_parent = Path.expand(parent_dir)
+    expanded_root = Path.expand(root)
+
+    if expanded_parent == expanded_root or path_inside?(expanded_parent, expanded_root),
+      do: :ok,
+      else: {:error, {:outside_projects_root, "parent_dir must be inside projects_root"}}
+  end
+
+  defp check_optional_parent_path(_parent, _root), do: {:error, :invalid}
+
+  defp path_inside?(path, root) do
+    expanded_path = Path.expand(path)
+    expanded_root = String.trim_trailing(Path.expand(root), "/")
+    String.starts_with?(expanded_path, expanded_root <> "/")
   end
 
   defp projects(opts, principal) do

@@ -5,7 +5,7 @@ defmodule Omunculus.Server.Config do
   with the `[auth]` token verifier.
   """
 
-  @enforce_keys [:limits, :max_connections, :projects, :http, :auth, :nodes]
+  @enforce_keys [:limits, :max_connections, :projects, :http, :auth, :nodes, :projects_root]
   defstruct @enforce_keys
 
   @type node_entry :: %{
@@ -21,12 +21,14 @@ defmodule Omunculus.Server.Config do
           max_connections: pos_integer,
           projects: %{String.t() => String.t()},
           http: %{host: :inet.ip_address(), port: pos_integer} | nil,
+          projects_root: String.t() | nil,
           auth:
             %{
               issuer: String.t(),
               audience: String.t(),
               algorithm: String.t(),
-              public_key: String.t()
+              public_key: String.t(),
+              admin_subjects: [String.t()]
             }
             | nil,
           nodes: [node_entry]
@@ -39,7 +41,7 @@ defmodule Omunculus.Server.Config do
     with true <- File.regular?(path) || {:error, {:server, :missing, path}},
          {:ok, data} <- Toml.decode_file(path),
          :ok <- keys(data, ~w(server auth projects nodes)),
-         {:ok, server} <- server(data["server"]),
+         {:ok, server} <- server(data["server"], dir),
          {:ok, auth} <- auth(data["auth"], server.http, dir),
          {:ok, projects} <- projects(data["projects"], dir),
          {:ok, nodes} <- nodes(data["nodes"], dir) do
@@ -48,10 +50,14 @@ defmodule Omunculus.Server.Config do
     end
   end
 
-  defp server(data) when is_map(data) do
+  defp server(data, dir) when is_map(data) do
     with :ok <-
-           keys(data, ~w(host port max_concurrent max_queue queue_timeout_ms max_connections)),
+           keys(
+             data,
+             ~w(host port max_concurrent max_queue queue_timeout_ms max_connections projects_root)
+           ),
          {:ok, http} <- http(data["host"], data["port"]),
+         {:ok, projects_root} <- projects_root(data["projects_root"], dir),
          concurrent when is_integer(concurrent) and concurrent > 0 <- data["max_concurrent"],
          queue when is_integer(queue) and queue >= 0 <- data["max_queue"],
          timeout when is_integer(timeout) and timeout > 0 <- data["queue_timeout_ms"],
@@ -59,6 +65,7 @@ defmodule Omunculus.Server.Config do
       {:ok,
        %{
          http: http,
+         projects_root: projects_root,
          max_connections: connections,
          limits: %{max_concurrent: concurrent, max_queue: queue, queue_timeout_ms: timeout}
        }}
@@ -67,7 +74,14 @@ defmodule Omunculus.Server.Config do
     end
   end
 
-  defp server(_), do: {:error, {:server, :missing_listener}}
+  defp server(_, _dir), do: {:error, {:server, :missing_listener}}
+
+  defp projects_root(nil, _dir), do: {:ok, nil}
+
+  defp projects_root(path, dir) when is_binary(path) and path != "",
+    do: {:ok, Path.expand(path, dir)}
+
+  defp projects_root(_path, _dir), do: :error
 
   defp http(nil, nil), do: {:ok, nil}
 
@@ -81,20 +95,38 @@ defmodule Omunculus.Server.Config do
   defp auth(_data, nil, _dir), do: {:error, {:server, :auth_without_listener}}
 
   defp auth(data, _http, dir) when is_map(data) do
-    with :ok <- keys(data, ~w(issuer audience algorithm public_key)),
+    with :ok <- keys(data, ~w(issuer audience algorithm public_key admin_subjects)),
          issuer when is_binary(issuer) and issuer != "" <- data["issuer"],
          audience when is_binary(audience) and audience != "" <- data["audience"],
          algorithm when algorithm in ~w(RS256 ES256) <- data["algorithm"],
          key when is_binary(key) and key != "" <- data["public_key"],
          key_path = Path.expand(key, dir),
-         true <- File.regular?(key_path) do
-      {:ok, %{issuer: issuer, audience: audience, algorithm: algorithm, public_key: key_path}}
+         true <- File.regular?(key_path),
+         {:ok, admin_subjects} <- admin_subjects(Map.get(data, "admin_subjects")) do
+      {:ok,
+       %{
+         issuer: issuer,
+         audience: audience,
+         algorithm: algorithm,
+         public_key: key_path,
+         admin_subjects: admin_subjects
+       }}
     else
       _ -> {:error, {:server, :invalid_auth}}
     end
   end
 
   defp auth(_, _http, _dir), do: {:error, {:server, :missing_auth}}
+
+  defp admin_subjects(nil), do: {:ok, []}
+
+  defp admin_subjects(subjects) when is_list(subjects) do
+    if Enum.all?(subjects, &(is_binary(&1) and &1 != "")),
+      do: {:ok, Enum.uniq(subjects)},
+      else: {:error, :invalid_admin_subjects}
+  end
+
+  defp admin_subjects(_subjects), do: {:error, :invalid_admin_subjects}
 
   @doc """
   Writes `[projects.<id>] config = "<config>"` into the registry file at
