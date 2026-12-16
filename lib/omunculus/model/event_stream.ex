@@ -24,6 +24,7 @@ defmodule Omunculus.Model.EventStream do
              json: body,
              headers: client.headers,
              receive_timeout: client.timeout,
+             redirect: false,
              compressed: false,
              into: into
            ] ++ Omunculus.Model.Retry.options(client.retries)

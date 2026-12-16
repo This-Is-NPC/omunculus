@@ -236,7 +236,7 @@ defmodule Omunculus.Tools.Login do
       ]
       |> maybe_put_verifier(pkce)
 
-    case Req.post(provider.token_url, form: form, receive_timeout: 30_000) do
+    case Req.post(provider.token_url, form: form, receive_timeout: 30_000, redirect: false) do
       {:ok, %{status: status, body: body}} when status in 200..299 and is_map(body) ->
         {:ok, body}
 

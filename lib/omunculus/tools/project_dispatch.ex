@@ -571,7 +571,7 @@ defmodule Omunculus.Tools.ProjectDispatch do
   defp resolve_remote_conversation(base_url, headers, project_id, nil, create?) do
     url = "#{base_url}/v1/projects/#{URI.encode(project_id)}/conversations"
 
-    case Req.get(url, headers: headers, retry: false, receive_timeout: 10_000) do
+    case Req.get(url, headers: headers, redirect: false, retry: false, receive_timeout: 10_000) do
       {:ok, %Req.Response{status: 200, body: %{"items" => [%{"id" => cid} | _]}}} ->
         {:ok, cid}
 
@@ -581,6 +581,7 @@ defmodule Omunculus.Tools.ProjectDispatch do
         case Req.post(url,
                json: %{},
                headers: create_headers,
+               redirect: false,
                retry: false,
                receive_timeout: 10_000
              ) do
@@ -614,6 +615,7 @@ defmodule Omunculus.Tools.ProjectDispatch do
     case Req.post(url,
            json: payload,
            headers: post_headers,
+           redirect: false,
            retry: false,
            receive_timeout: 10_000
          ) do
@@ -634,7 +636,9 @@ defmodule Omunculus.Tools.ProjectDispatch do
     if now >= deadline do
       :ok
     else
-      case fetch_remote_snapshot(base_url, headers, project_id, conversation_id) do
+      timeout_ms = min(deadline - now, 10_000)
+
+      case fetch_remote_snapshot(base_url, headers, project_id, conversation_id, timeout_ms) do
         {:ok, %{"runs" => [_ | _] = runs}} ->
           if Enum.any?(runs, &(&1["status"] == "open")) do
             receive do
@@ -721,11 +725,16 @@ defmodule Omunculus.Tools.ProjectDispatch do
     end
   end
 
-  defp fetch_remote_snapshot(base_url, headers, project_id, conversation_id) do
+  defp fetch_remote_snapshot(base_url, headers, project_id, conversation_id, timeout_ms \\ 10_000) do
     url =
       "#{base_url}/v1/projects/#{URI.encode(project_id)}/conversations/#{URI.encode(conversation_id)}/snapshot"
 
-    case Req.get(url, headers: headers, retry: false, receive_timeout: 10_000) do
+    case Req.get(url,
+           headers: headers,
+           redirect: false,
+           retry: false,
+           receive_timeout: max(timeout_ms, 1)
+         ) do
       {:ok, %Req.Response{status: 200, body: body}} when is_map(body) ->
         {:ok, body}
 
@@ -737,11 +746,16 @@ defmodule Omunculus.Tools.ProjectDispatch do
     end
   end
 
-  defp fetch_remote_events(base_url, headers, project_id, conversation_id) do
+  defp fetch_remote_events(base_url, headers, project_id, conversation_id, timeout_ms \\ 10_000) do
     url =
       "#{base_url}/v1/projects/#{URI.encode(project_id)}/conversations/#{URI.encode(conversation_id)}/events"
 
-    case Req.get(url, headers: headers, retry: false, receive_timeout: 10_000) do
+    case Req.get(url,
+           headers: headers,
+           redirect: false,
+           retry: false,
+           receive_timeout: max(timeout_ms, 1)
+         ) do
       {:ok, %Req.Response{status: 200, body: %{"events" => events}}} when is_list(events) ->
         {:ok, events}
 

@@ -315,7 +315,12 @@ defmodule Omunculus.Providers do
   end
 
   defp fetch_models_http(endpoint, headers, timeout) do
-    case Req.get(endpoint, headers: headers, receive_timeout: timeout, retry: false) do
+    case Req.get(endpoint,
+           headers: headers,
+           receive_timeout: timeout,
+           redirect: false,
+           retry: false
+         ) do
       {:ok, %Req.Response{status: status, body: body}} when status in 200..299 ->
         parse_models_body(body)
 

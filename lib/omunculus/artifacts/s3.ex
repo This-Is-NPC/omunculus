@@ -186,7 +186,14 @@ defmodule Omunculus.Artifacts.S3 do
     url = url(settings, key) <> if(query, do: "?" <> query, else: "")
 
     Req.request(
-      [method: method, url: url, aws_sigv4: signer, retry: false, receive_timeout: 30_000] ++
+      [
+        method: method,
+        url: url,
+        aws_sigv4: signer,
+        redirect: false,
+        retry: false,
+        receive_timeout: 30_000
+      ] ++
         options
     )
   end
